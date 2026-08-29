@@ -1,0 +1,77 @@
+{
+    "version": "1.0",
+    "status": "LOCKED",
+    "datasets": {
+        "UCI_HAR": {
+            "task": "activity_recognition",
+            "sampling_rate_hz": 50,
+            "window_samples": 128,
+            "window_seconds": 2.56,
+            "channels": [
+                "acc_x",
+                "acc_y",
+                "acc_z",
+                "gyro_x",
+                "gyro_y",
+                "gyro_z"
+            ],
+            "classes": {
+                "1": "WALKING",
+                "2": "WALKING_UPSTAIRS",
+                "3": "WALKING_DOWNSTAIRS",
+                "4": "SITTING",
+                "5": "STANDING",
+                "6": "LAYING"
+            }
+        },
+        "HAR70plus": {
+            "task": "elderly_activity_recognition",
+            "sampling_rate_hz": 50,
+            "window_samples": 128,
+            "window_seconds": 2.56,
+            "channels": [
+                "back_x",
+                "back_y",
+                "back_z"
+            ],
+            "classes": {
+                "0": "WALKING",
+                "1": "WALKING_UPSTAIRS",
+                "2": "WALKING_DOWNSTAIRS",
+                "3": "SITTING",
+                "4": "STANDING",
+                "5": "LAYING",
+                "6": "SHUFFLING"
+            }
+        },
+        "SisFall": {
+            "task": "binary_fall_detection",
+            "sampling_rate_hz": 200,
+            "window_samples": 200,
+            "window_seconds": 1.0,
+            "channels": [
+                "acc_x",
+                "acc_y",
+                "acc_z",
+                "gyro_x",
+                "gyro_y",
+                "gyro_z"
+            ],
+            "classes": {
+                "0": "NON_FALL",
+                "1": "FALL"
+            }
+        }
+    },
+    "rules": {
+        "dataset_combination": "Do not blindly concatenate UCI HAR, HAR70+ and SisFall raw tensors.",
+        "uci_har_role": "General six-class activity recognition using accelerometer + gyroscope.",
+        "har70plus_role": "Older-adult mobility/activity recognition using lower-back accelerometer.",
+        "sisfall_role": "Dedicated binary Fall vs Non-Fall detection using accelerometer + gyroscope.",
+        "normalization": "Every dataset uses scaler statistics derived from its own training split only.",
+        "subject_leakage": "UCI HAR and HAR70+ use subject-independent evaluation.",
+        "sisfall_limitation": "SisFall elderly fall detection is recording-independent rather than fully subject-independent because SE06 is the only elderly fall subject.",
+        "window_boundaries": "No generated window may cross a recording, activity or temporal boundary.",
+        "hardware_target": "EFRPS wearable provides accelerometer XYZ and gyroscope XYZ near the waist."
+    }
+}

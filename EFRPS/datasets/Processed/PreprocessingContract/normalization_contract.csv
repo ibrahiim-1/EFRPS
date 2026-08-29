@@ -1,0 +1,4 @@
+dataset,method,fit_source
+UCI_HAR,per-channel z-score,training split only
+HAR70plus,per-channel z-score,training split only
+SisFall,per-channel z-score,training split only

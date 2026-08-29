@@ -1,0 +1,4 @@
+dataset,task,sensor_location,accelerometer,gyroscope,model_channels,sampling_rate_hz,window_samples,window_seconds,overlap_percent
+UCI_HAR,activity_recognition,waist,True,True,6,50,128,2.56,50
+HAR70plus,elderly_activity_recognition,lower_back,True,False,3,50,128,2.56,50
+SisFall,binary_fall_detection,waist,True,True,6,200,200,1.0,50

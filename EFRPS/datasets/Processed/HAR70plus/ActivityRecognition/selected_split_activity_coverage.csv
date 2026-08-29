@@ -1,0 +1,8 @@
+,Train,Validation,Test,Total
+Walking,10270,2708,2653,15631
+Shuffling,215,41,47,303
+Stairs_Up,32,7,6,45
+Stairs_Down,29,7,5,41
+Standing,3203,700,823,4726
+Sitting,4845,1217,1383,7445
+Lying,2187,563,392,3142

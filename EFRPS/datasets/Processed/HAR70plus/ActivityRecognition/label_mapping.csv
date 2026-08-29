@@ -1,0 +1,8 @@
+source_label,source_activity,canonical_label,canonical_activity
+1,Walking,0,WALKING
+4,Stairs_Up,1,WALKING_UPSTAIRS
+5,Stairs_Down,2,WALKING_DOWNSTAIRS
+7,Sitting,3,SITTING
+6,Standing,4,STANDING
+8,Lying,5,LAYING
+3,Shuffling,6,SHUFFLING

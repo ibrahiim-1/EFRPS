@@ -1,0 +1,4 @@
+pipeline,dataset,input,output
+ActivityRecognition_UCI,UCI_HAR,128x6,Walking / Upstairs / Downstairs / Sitting / Standing / Laying
+ActivityRecognition_Elderly,HAR70plus,128x3,Walking / Upstairs / Downstairs / Sitting / Standing / Laying / Shuffling
+FallDetection,SisFall,200x6,Non-Fall / Fall

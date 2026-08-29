@@ -1,0 +1,8 @@
+label,activity,segments,samples,windows
+1,Walking,847,1079312,15631
+3,Shuffling,935,66058,303
+4,Stairs_Up,19,4560,45
+5,Stairs_Down,27,4978,41
+6,Standing,1565,418055,4726
+7,Sitting,76,483452,7445
+8,Lying,22,203182,3142
