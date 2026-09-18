@@ -1,6 +1,10 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../patient/presentation/patient_dashboard_screen.dart';
+import 'forgot_password_screen.dart';
+import 'hospital_registration_screen.dart';
 import 'registration_screen.dart';
 
 /// Login screen matching Figure 4.8(a) from the project report.
@@ -190,8 +194,11 @@ class _LoginScreenState extends State<LoginScreen> {
                             alignment: Alignment.centerRight,
                             child: TextButton(
                               onPressed: () {
-                                _showMessage(
-                                  'The forgot password screen will be added next.',
+                                Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) =>
+                                        const ForgotPasswordScreen(),
+                                  ),
                                 );
                               },
                               style: TextButton.styleFrom(
@@ -224,12 +231,34 @@ class _LoginScreenState extends State<LoginScreen> {
                           const SizedBox(height: 8),
                           TextButton(
                             onPressed: () {
-                              _showMessage(
-                                'The register hospital screen will be added next.',
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) =>
+                                      const HospitalRegistrationScreen(),
+                                ),
                               );
                             },
                             child: const Text('Register a hospital'),
                           ),
+                          if (kDebugMode) ...[
+                            const SizedBox(height: 16),
+                            TextButton(
+                              onPressed: () {
+                                Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) =>
+                                        const PatientDashboardScreen(
+                                          isDevelopmentPreview: true,
+                                        ),
+                                  ),
+                                );
+                              },
+                              child: const Text(
+                                'Development preview: Patient dashboard',
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),

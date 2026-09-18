@@ -12,10 +12,19 @@ abstract final class AppColors {
   static const Color white = Color(0xFFFFFFFF);
   static const Color roleSelectedFill = Color(0xFFE8F4F3);
   static const Color roleSelectedText = Color(0xFF125D65);
+  static const Color noticeFill = Color(0xFFFFF6DF);
+  static const Color noticeBorder = Color(0xFFD4BA76);
+  static const Color noticeText = Color(0xFF6B531A);
+  static const Color statusDisconnectedFill = Color(0xFFFFF0EB);
+  static const Color statusDisconnectedBorder = Color(0xFFD8A38F);
+  static const Color statusDisconnectedTitle = Color(0xFF943F25);
+  static const Color cardFill = Color(0xFFF8FAFC);
+  static const Color cardBorder = Color(0xFFCCD5DE);
 }
 
 abstract final class AppTheme {
   static const double formMaxWidth = 440;
+  static const double dashboardMaxWidth = 480;
 
   static ThemeData light() {
     final base = ThemeData(
