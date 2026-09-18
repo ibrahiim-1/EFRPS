@@ -1,0 +1,350 @@
+import 'package:flutter/material.dart';
+
+import '../../../core/theme/app_theme.dart';
+import 'activity_history_screen.dart';
+
+/// Patient dashboard showing the disconnected / no-data state from Figure 4.9(b).
+///
+/// Monitoring start/stop controls are intentionally omitted: monitoring is
+/// expected to run automatically when the system is active and ready.
+class PatientDashboardScreen extends StatelessWidget {
+  const PatientDashboardScreen({super.key, this.isDevelopmentPreview = false});
+
+  /// When true, labels this screen as a development preview entry (not login).
+  final bool isDevelopmentPreview;
+
+  void _showMessage(BuildContext context, String message) {
+    final messenger = ScaffoldMessenger.of(context);
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.white,
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            return SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: constraints.maxHeight - 48,
+                ),
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: AppTheme.dashboardMaxWidth,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (isDevelopmentPreview) ...[
+                          const _PreviewBanner(),
+                          const SizedBox(height: 16),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: TextButton(
+                              onPressed: () => Navigator.of(context).pop(),
+                              style: TextButton.styleFrom(
+                                padding: EdgeInsets.zero,
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
+                              child: const Text('‹  Back to sign in'),
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                        ],
+                        Row(
+                          children: [
+                            const Expanded(
+                              child: Text(
+                                'EFRPS',
+                                style: TextStyle(
+                                  color: AppColors.teal,
+                                  fontSize: 28,
+                                  fontWeight: FontWeight.w700,
+                                  height: 1.2,
+                                ),
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: () {
+                                _showMessage(
+                                  context,
+                                  'The profile screen will be added later.',
+                                );
+                              },
+                              style: TextButton.styleFrom(
+                                padding: EdgeInsets.zero,
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
+                              child: const Text('Profile'),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 20),
+                        const Text(
+                          'Your dashboard',
+                          style: TextStyle(
+                            color: AppColors.navy,
+                            fontSize: 26,
+                            fontWeight: FontWeight.w700,
+                            height: 1.2,
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+                        const _StatusCard(
+                          title: 'Wearable disconnected',
+                          lines: [
+                            'Sensor monitoring unavailable',
+                            'No sensor data received yet',
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                        const DashboardInfoCard(
+                          label: 'Current activity',
+                          value: 'Unavailable',
+                          detail:
+                              'Connect your wearable to receive movement observations.',
+                        ),
+                        const SizedBox(height: 16),
+                        const DashboardInfoCard(
+                          label: 'Latest risk assessment',
+                          value: 'No assessment available',
+                          detail:
+                              'The risk score is not a percentage chance of falling.',
+                        ),
+                        const SizedBox(height: 24),
+                        FilledButton(
+                          onPressed: () {
+                            _showMessage(
+                              context,
+                              'Wearable connection will be added later.',
+                            );
+                          },
+                          child: const Text('Reconnect wearable'),
+                        ),
+                        const SizedBox(height: 12),
+                        _DashboardActionButton(
+                          label: 'Activity history',
+                          onPressed: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const ActivityHistoryScreen(),
+                              ),
+                            );
+                          },
+                        ),
+                        const SizedBox(height: 12),
+                        _DashboardActionButton(
+                          label: 'Risk assessment',
+                          onPressed: () {
+                            _showMessage(
+                              context,
+                              'The risk assessment screen will be added later.',
+                            );
+                          },
+                        ),
+                        const SizedBox(height: 12),
+                        _DashboardActionButton(
+                          label: 'Emergency Incident Log',
+                          onPressed: () {
+                            _showMessage(
+                              context,
+                              'The emergency incident log screen will be added later.',
+                            );
+                          },
+                        ),
+                        const SizedBox(height: 12),
+                        _DashboardActionButton(
+                          label: 'Manage caretaker links',
+                          onPressed: () {
+                            _showMessage(
+                              context,
+                              'Caretaker link management will be added later.',
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+/// Reusable content card used for activity and risk summary blocks.
+class DashboardInfoCard extends StatelessWidget {
+  const DashboardInfoCard({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.detail,
+  });
+
+  final String label;
+  final String value;
+  final String detail;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
+      decoration: BoxDecoration(
+        color: AppColors.cardFill,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.cardBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(
+              color: AppColors.muted,
+              fontSize: 16,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            value,
+            style: const TextStyle(
+              color: AppColors.navy,
+              fontSize: 24,
+              fontWeight: FontWeight.w700,
+              height: 1.2,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            detail,
+            style: const TextStyle(
+              color: AppColors.muted,
+              fontSize: 14,
+              fontWeight: FontWeight.w400,
+              height: 1.35,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatusCard extends StatelessWidget {
+  const _StatusCard({required this.title, required this.lines});
+
+  final String title;
+  final List<String> lines;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: '$title. ${lines.join('. ')}',
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
+        decoration: BoxDecoration(
+          color: AppColors.statusDisconnectedFill,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppColors.statusDisconnectedBorder),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: const TextStyle(
+                color: AppColors.statusDisconnectedTitle,
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+                height: 1.2,
+              ),
+            ),
+            const SizedBox(height: 8),
+            for (final line in lines) ...[
+              Text(
+                line,
+                style: const TextStyle(
+                  color: AppColors.label,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w400,
+                  height: 1.35,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DashboardActionButton extends StatelessWidget {
+  const _DashboardActionButton({required this.label, required this.onPressed});
+
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return OutlinedButton(
+      onPressed: onPressed,
+      style: OutlinedButton.styleFrom(
+        foregroundColor: AppColors.label,
+        backgroundColor: AppColors.cardFill,
+        minimumSize: const Size.fromHeight(52),
+        alignment: Alignment.centerLeft,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        side: const BorderSide(color: AppColors.cardBorder),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+      ),
+      child: Row(
+        children: [
+          Expanded(child: Text(label)),
+          const Icon(Icons.chevron_right, color: AppColors.muted),
+        ],
+      ),
+    );
+  }
+}
+
+class _PreviewBanner extends StatelessWidget {
+  const _PreviewBanner();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: AppColors.noticeFill,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.noticeBorder),
+      ),
+      child: const Text(
+        'Development preview — not an authenticated session.',
+        style: TextStyle(
+          color: AppColors.noticeText,
+          fontSize: 14,
+          fontWeight: FontWeight.w500,
+          height: 1.35,
+        ),
+      ),
+    );
+  }
+}
