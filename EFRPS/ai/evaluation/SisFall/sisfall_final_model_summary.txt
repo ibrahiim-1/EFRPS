@@ -1,0 +1,116 @@
+EFRPS SISFALL FALL DETECTION
+========================================
+
+Selected Model:
+CNN-LSTM
+
+Baseline Model:
+1D CNN
+
+Input Shape:
+(200, 6)
+
+Sampling Frequency:
+200 Hz
+
+Window Duration:
+1.0 second
+
+Window Overlap:
+50%
+
+Decision Threshold:
+0.323
+
+----------------------------------------
+VALIDATION
+----------------------------------------
+
+Recall:
+95.1724%
+
+Precision:
+45.7965%
+
+Specificity:
+90.2970%
+
+F1-score:
+61.8372%
+
+----------------------------------------
+FINAL TEST
+----------------------------------------
+
+Accuracy:
+91.7938%
+
+Fall Recall / Sensitivity:
+94.4573%
+
+Fall Precision:
+40.5352%
+
+Specificity:
+91.6330%
+
+F1-score:
+56.7268%
+
+ROC-AUC:
+0.978243
+
+PR-AUC:
+0.833311
+
+----------------------------------------
+CONFUSION MATRIX
+----------------------------------------
+
+True Negatives:
+6571
+
+False Positives:
+600
+
+False Negatives:
+24
+
+True Positives:
+409
+
+----------------------------------------
+MODEL SELECTION
+----------------------------------------
+
+The initial 1D CNN was retained as the
+baseline comparison model.
+
+CNN-LSTM was selected because temporal
+modeling produced stronger validation
+Fall Recall and allowed the system to
+reach the target >=95% Validation Recall.
+
+The operating threshold of 0.323 was
+selected using Validation data only.
+
+No Test-based threshold optimization
+was performed.
+
+----------------------------------------
+IMPORTANT LIMITATION
+----------------------------------------
+
+The final SisFall evaluation is
+recording-independent but not fully
+subject-independent.
+
+All elderly fall recordings in the
+selected SisFall elderly subset originate
+from participant SE06.
+
+----------------------------------------
+STATUS
+----------------------------------------
+
+FINAL / LOCKED

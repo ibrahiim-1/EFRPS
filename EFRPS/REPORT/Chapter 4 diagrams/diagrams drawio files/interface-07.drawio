@@ -1,0 +1,191 @@
+<mxfile host="app.diagrams.net">
+  <diagram id="efrps-interface-07"
+    name="Administrator Hospital Registration Review">
+    <mxGraphModel dx="1350" dy="1100" grid="1" gridSize="10"
+      guides="1" tooltips="1" connect="1" arrows="1" fold="1"
+      page="1" pageScale="1" pageWidth="1350" pageHeight="1100"
+      math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+
+        <!-- Figure heading -->
+        <mxCell id="title"
+          value="EFRPS — Proposed Administrator Hospital Review"
+          style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=25;fontStyle=1;fontColor=#172B4D;"
+          vertex="1" parent="1">
+          <mxGeometry x="40" y="20" width="1270" height="45" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="subtitle"
+          value="Illustrative registration requests — administrator access is assigned through the account system"
+          style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=15;fontColor=#596579;"
+          vertex="1" parent="1">
+          <mxGeometry x="70" y="75" width="1210" height="35" as="geometry"/>
+        </mxCell>
+
+        <!-- SCREEN A: REQUEST LIST -->
+        <mxCell id="frameA" value=""
+          style="rounded=1;arcSize=5;html=1;fillColor=#FFFFFF;strokeColor=#243746;strokeWidth=2;"
+          vertex="1" parent="1">
+          <mxGeometry x="60" y="140" width="550" height="780" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="brandA" value="EFRPS"
+          style="text;html=1;align=left;fontFamily=Arial;fontSize=25;fontStyle=1;fontColor=#156F78;"
+          vertex="1" parent="1">
+          <mxGeometry x="90" y="165" width="230" height="40" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="roleA" value="Administrator"
+          style="text;html=1;align=right;fontFamily=Arial;fontSize=16;fontColor=#596579;"
+          vertex="1" parent="1">
+          <mxGeometry x="360" y="170" width="220" height="30" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="headingA" value="Hospital requests"
+          style="text;html=1;align=left;fontFamily=Arial;fontSize=27;fontStyle=1;fontColor=#172B4D;"
+          vertex="1" parent="1">
+          <mxGeometry x="90" y="230" width="490" height="45" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="pendingTab" value="Pending (2)"
+          style="rounded=1;arcSize=12;html=1;fillColor=#E8F4F3;strokeColor=#156F78;strokeWidth=2;fontFamily=Arial;fontSize=17;fontStyle=1;fontColor=#125D65;"
+          vertex="1" parent="1">
+          <mxGeometry x="90" y="300" width="155" height="48" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="approvedTab" value="Approved"
+          style="rounded=1;arcSize=12;html=1;fillColor=#FFFFFF;strokeColor=#A8B5C2;fontFamily=Arial;fontSize=17;fontColor=#243746;"
+          vertex="1" parent="1">
+          <mxGeometry x="255" y="300" width="155" height="48" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="rejectedTab" value="Rejected"
+          style="rounded=1;arcSize=12;html=1;fillColor=#FFFFFF;strokeColor=#A8B5C2;fontFamily=Arial;fontSize=17;fontColor=#243746;"
+          vertex="1" parent="1">
+          <mxGeometry x="420" y="300" width="160" height="48" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="requestOne"
+          value="&lt;b&gt;Example Hospital A&lt;/b&gt;&lt;br&gt;&lt;br&gt;Request: HREQ-DEMO-001&lt;br&gt;Status: Pending review&lt;br&gt;&lt;br&gt;Open request  ›"
+          style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#CCD5DE;align=left;spacing=18;fontFamily=Arial;fontSize=18;fontColor=#243746;"
+          vertex="1" parent="1">
+          <mxGeometry x="90" y="385" width="490" height="165" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="requestTwo"
+          value="&lt;b&gt;Example Hospital B&lt;/b&gt;&lt;br&gt;&lt;br&gt;Request: HREQ-DEMO-002&lt;br&gt;Status: Pending review&lt;br&gt;&lt;br&gt;Open request  ›"
+          style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#CCD5DE;align=left;spacing=18;fontFamily=Arial;fontSize=18;fontColor=#243746;"
+          vertex="1" parent="1">
+          <mxGeometry x="90" y="575" width="490" height="165" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="listNotice"
+          value="Pending requests do not provide access to hospital-response functions."
+          style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#FFF6DF;strokeColor=#D4BA76;align=left;spacing=15;fontFamily=Arial;fontSize=17;fontColor=#6B531A;"
+          vertex="1" parent="1">
+          <mxGeometry x="90" y="780" width="490" height="80" as="geometry"/>
+        </mxCell>
+
+        <!-- SCREEN B: REQUEST REVIEW -->
+        <mxCell id="frameB" value=""
+          style="rounded=1;arcSize=5;html=1;fillColor=#FFFFFF;strokeColor=#243746;strokeWidth=2;"
+          vertex="1" parent="1">
+          <mxGeometry x="680" y="140" width="610" height="780" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="backB" value="‹  Hospital requests"
+          style="text;html=1;align=left;fontFamily=Arial;fontSize=16;fontColor=#156F78;"
+          vertex="1" parent="1">
+          <mxGeometry x="710" y="165" width="550" height="35" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="headingB" value="Review registration"
+          style="text;html=1;align=left;fontFamily=Arial;fontSize=27;fontStyle=1;fontColor=#172B4D;"
+          vertex="1" parent="1">
+          <mxGeometry x="710" y="215" width="550" height="45" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="requestIdentity"
+          value="HREQ-DEMO-001 · Pending review"
+          style="text;html=1;align=left;fontFamily=Arial;fontSize=16;fontColor=#596579;"
+          vertex="1" parent="1">
+          <mxGeometry x="710" y="270" width="550" height="35" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="details"
+          value="&lt;b&gt;Submitted hospital details&lt;/b&gt;&lt;br&gt;&lt;br&gt;Hospital: Example Hospital A&lt;br&gt;Email: hospital-a@example.com&lt;br&gt;Contact number: [submitted number]&lt;br&gt;Address: [submitted address and city]"
+          style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#CCD5DE;align=left;spacing=16;fontFamily=Arial;fontSize=17;fontColor=#243746;"
+          vertex="1" parent="1">
+          <mxGeometry x="710" y="325" width="550" height="180" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="reviewLabel"
+          value="Review note"
+          style="text;html=1;align=left;fontFamily=Arial;fontSize=18;fontStyle=1;fontColor=#243746;"
+          vertex="1" parent="1">
+          <mxGeometry x="710" y="530" width="550" height="30" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="reviewInput"
+          value="Record the checks completed and the reason for your decision."
+          style="rounded=1;arcSize=8;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#A8B5C2;align=left;verticalAlign=top;spacing=15;fontFamily=Arial;fontSize=17;fontColor=#667588;"
+          vertex="1" parent="1">
+          <mxGeometry x="710" y="570" width="550" height="95" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="approvalNotice"
+          value="Approval permits hospital account activation. Access to each incident still requires authorisation."
+          style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#FFF6DF;strokeColor=#D4BA76;align=left;spacing=13;fontFamily=Arial;fontSize=16;fontColor=#6B531A;"
+          vertex="1" parent="1">
+          <mxGeometry x="710" y="685" width="550" height="75" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="approve"
+          value="Approve request"
+          style="rounded=1;arcSize=12;html=1;fillColor=#156F78;strokeColor=#156F78;fontFamily=Arial;fontSize=19;fontStyle=1;fontColor=#FFFFFF;"
+          vertex="1" parent="1">
+          <mxGeometry x="710" y="785" width="265" height="60" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="reject"
+          value="Reject request"
+          style="rounded=1;arcSize=12;html=1;fillColor=#FFFFFF;strokeColor=#A4452D;strokeWidth=2;fontFamily=Arial;fontSize=19;fontStyle=1;fontColor=#A4452D;"
+          vertex="1" parent="1">
+          <mxGeometry x="995" y="785" width="265" height="60" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="auditNote"
+          value="Your administrator account and decision time will be recorded."
+          style="text;html=1;align=left;whiteSpace=wrap;fontFamily=Arial;fontSize=14;fontColor=#596579;"
+          vertex="1" parent="1">
+          <mxGeometry x="710" y="865" width="550" height="35" as="geometry"/>
+        </mxCell>
+
+        <!-- Panel labels -->
+        <mxCell id="captionA"
+          value="(a) Hospital registration requests"
+          style="text;html=1;align=center;whiteSpace=wrap;fontFamily=Arial;fontSize=17;fontStyle=1;fontColor=#172B4D;"
+          vertex="1" parent="1">
+          <mxGeometry x="60" y="940" width="550" height="45" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="captionB"
+          value="(b) Request review and decision"
+          style="text;html=1;align=center;whiteSpace=wrap;fontFamily=Arial;fontSize=17;fontStyle=1;fontColor=#172B4D;"
+          vertex="1" parent="1">
+          <mxGeometry x="680" y="940" width="610" height="45" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="figureNote"
+          value="Proposed administrator interfaces. Hospital names, identifiers and contact details are illustrative. Review notes and decision auditing are proposed design details. Hospital verification criteria and account activation procedures remain to be specified and implemented."
+          style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=14;fontColor=#596579;"
+          vertex="1" parent="1">
+          <mxGeometry x="70" y="1000" width="1210" height="65" as="geometry"/>
+        </mxCell>
+
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

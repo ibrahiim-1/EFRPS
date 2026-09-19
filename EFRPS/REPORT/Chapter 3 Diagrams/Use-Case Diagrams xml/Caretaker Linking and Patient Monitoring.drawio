@@ -1,0 +1,84 @@
+<mxfile host="app.diagrams.net">
+  <diagram id="efrps-uc04" name="UC04 - Caretaker Linking and Patient Monitoring">
+    <mxGraphModel dx="2233" dy="1009" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1400" pageHeight="1000" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=23;fontStyle=1;fontColor=#172B4D;" value="EFRPS — Caretaker Linking and Patient Monitoring" vertex="1">
+          <mxGeometry height="45" width="1200" x="100" y="20" as="geometry" />
+        </mxCell>
+        <mxCell id="subtitle" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=14;fontColor=#505F79;" value="Proposed application behaviour — patient-approved access to monitoring information" vertex="1">
+          <mxGeometry height="30" width="1040" x="180" y="70" as="geometry" />
+        </mxCell>
+        <mxCell id="boundary" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#344563;strokeWidth=2;verticalAlign=top;align=center;spacingTop=15;fontFamily=Arial;fontSize=19;fontStyle=1;fontColor=#172B4D;" value="EFRPS — Caretaker Linking and Monitoring" vertex="1">
+          <mxGeometry height="660" width="910" x="245" y="120" as="geometry" />
+        </mxCell>
+        <mxCell id="caretaker" parent="1" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;outlineConnect=0;fillColor=#FFFFFF;strokeColor=#172B4D;strokeWidth=2;fontFamily=Arial;fontSize=18;" value="Caretaker" vertex="1">
+          <mxGeometry height="110" width="65" x="85" y="380" as="geometry" />
+        </mxCell>
+        <mxCell id="patient" parent="1" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;outlineConnect=0;fillColor=#FFFFFF;strokeColor=#172B4D;strokeWidth=2;fontFamily=Arial;fontSize=18;" value="Patient" vertex="1">
+          <mxGeometry height="110" width="65" x="1250" y="290" as="geometry" />
+        </mxCell>
+        <mxCell id="requestLink" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#EAF2F8;strokeColor=#344563;strokeWidth=2;fontFamily=Arial;fontSize=17;fontColor=#172B4D;spacing=12;" value="Send Patient-Link Request" vertex="1">
+          <mxGeometry height="85" width="280" x="300" y="190" as="geometry" />
+        </mxCell>
+        <mxCell id="viewLinks" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#EAF2F8;strokeColor=#344563;strokeWidth=2;fontFamily=Arial;fontSize=17;fontColor=#172B4D;spacing=12;" value="View Linked Patients&lt;br&gt;and Link-Request Status" vertex="1">
+          <mxGeometry height="90" width="280" x="300" y="320" as="geometry" />
+        </mxCell>
+        <mxCell id="viewMonitoring" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#EAF2F8;strokeColor=#344563;strokeWidth=2;fontFamily=Arial;fontSize=17;fontColor=#172B4D;spacing=12;" value="View Patient Monitoring&lt;br&gt;Summary" vertex="1">
+          <mxGeometry height="90" width="280" x="300" y="470" as="geometry" />
+        </mxCell>
+        <mxCell id="endLink" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#EAF2F8;strokeColor=#344563;strokeWidth=2;fontFamily=Arial;fontSize=17;fontColor=#172B4D;spacing=12;" value="End Patient–Caretaker Link" vertex="1">
+          <mxGeometry height="90" width="280" x="690" y="340" as="geometry" />
+        </mxCell>
+        <mxCell id="reviewRequest" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#EAF2F8;strokeColor=#344563;strokeWidth=2;fontFamily=Arial;fontSize=17;fontColor=#172B4D;spacing=12;" value="Review Link Request&lt;br&gt;Approve or Reject" vertex="1">
+          <mxGeometry height="90" width="280" x="825" y="190" as="geometry" />
+        </mxCell>
+        <mxCell id="checkAccess" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#EAF2F8;strokeColor=#344563;strokeWidth=2;fontFamily=Arial;fontSize=17;fontColor=#172B4D;spacing=12;" value="Verify Active Link&lt;br&gt;and Access Permission" vertex="1">
+          <mxGeometry height="90" width="280" x="825" y="470" as="geometry" />
+        </mxCell>
+        <mxCell id="caretakerRequest" edge="1" parent="1" source="caretaker" style="edgeStyle=none;html=1;endArrow=none;startArrow=none;strokeColor=#344563;strokeWidth=1.5;exitX=1;exitY=0.25;entryX=0;entryY=0.5;" target="requestLink">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="caretakerViewLinks" edge="1" parent="1" source="caretaker" style="edgeStyle=none;html=1;endArrow=none;startArrow=none;strokeColor=#344563;strokeWidth=1.5;exitX=1;exitY=0.4;entryX=0;entryY=0.5;" target="viewLinks">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="caretakerMonitor" edge="1" parent="1" source="caretaker" style="edgeStyle=none;html=1;endArrow=none;startArrow=none;strokeColor=#344563;strokeWidth=1.5;exitX=1;exitY=0.65;entryX=0;entryY=0.5;" target="viewMonitoring">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="caretakerEndLink" edge="1" parent="1" source="caretaker" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=none;startArrow=none;strokeColor=#344563;strokeWidth=1.5;exitX=1;exitY=0.85;entryX=0.5;entryY=1;" target="endLink">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="195" y="474" />
+              <mxPoint x="195" y="595" />
+              <mxPoint x="690" y="595" />
+              <mxPoint x="690" y="450" />
+              <mxPoint x="830" y="450" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="patientReview" edge="1" parent="1" source="patient" style="edgeStyle=none;html=1;endArrow=none;startArrow=none;strokeColor=#344563;strokeWidth=1.5;exitX=0;exitY=0.3;entryX=1;entryY=0.5;" target="reviewRequest">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="patientEndLink" edge="1" parent="1" source="patient" style="edgeStyle=none;html=1;endArrow=none;startArrow=none;strokeColor=#344563;strokeWidth=1.5;exitX=0;exitY=0.7;entryX=1;entryY=0.5;" target="endLink">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="monitorIncludesAccess" edge="1" parent="1" source="viewMonitoring" style="edgeStyle=none;html=1;dashed=1;dashPattern=6 4;endArrow=open;endFill=0;strokeColor=#344563;strokeWidth=1.5;fontFamily=Arial;fontSize=14;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="checkAccess" value="«include»">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="consentNote" parent="1" style="shape=note;whiteSpace=wrap;html=1;size=20;fillColor=#FFFBE6;strokeColor=#B59B40;fontFamily=Arial;fontSize=14;align=left;verticalAlign=top;spacing=12;" value="&lt;b&gt;Proposed linking rule&lt;/b&gt;&lt;br&gt;A pending or rejected request grants no monitoring access. Patient approval activates the link. Either participant may end their link." vertex="1">
+          <mxGeometry height="115" width="385" x="290" y="635" as="geometry" />
+        </mxCell>
+        <mxCell id="monitorNote" parent="1" style="shape=note;whiteSpace=wrap;html=1;size=20;fillColor=#FFFBE6;strokeColor=#B59B40;fontFamily=Arial;fontSize=14;align=left;verticalAlign=top;spacing=12;" value="&lt;b&gt;Monitoring summary&lt;/b&gt;&lt;br&gt;Show available activity, risk category and monitoring status with the latest update time. Missing or stale data must be clearly identified." vertex="1">
+          <mxGeometry height="115" width="390" x="715" y="635" as="geometry" />
+        </mxCell>
+        <mxCell id="implementationNote" parent="1" style="shape=note;whiteSpace=wrap;html=1;size=20;fillColor=#FFFBE6;strokeColor=#B59B40;fontFamily=Arial;fontSize=14;align=left;verticalAlign=top;spacing=12;" value="&lt;b&gt;Implementation status:&lt;/b&gt; Patient–caretaker linking, permission enforcement and the caretaker dashboard are planned frontend/backend features. Existing Python runtime outputs provide the factual basis for the monitoring information; remote synchronisation has not yet been verified." vertex="1">
+          <mxGeometry height="95" width="910" x="245" y="815" as="geometry" />
+        </mxCell>
+        <mxCell id="scopeNote" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontFamily=Arial;fontSize=14;fontColor=#505F79;" value="Precondition: users are authenticated in their respective roles. Ending a link removes monitoring access; it does not delete patient records or cancel an existing emergency. Emergency notifications are covered in Diagram 5; detailed history and risk records are covered in Diagram 6." vertex="1">
+          <mxGeometry height="65" width="910" x="245" y="925" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

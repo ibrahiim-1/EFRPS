@@ -1,0 +1,29 @@
+{
+    "dataset": "HAR70+",
+    "task": "elderly_activity_recognition",
+    "model": "EFRPS HAR70+ 1D CNN",
+    "conversion": "TFLITE_BUILTINS",
+    "requires_flex_delegate": false,
+    "precision": "Float32",
+    "input_shape": [
+        1,
+        128,
+        3
+    ],
+    "input_dtype": "<class 'numpy.float32'>",
+    "output_shape": [
+        1,
+        7
+    ],
+    "verification_source": "validation",
+    "verification_samples": 512,
+    "max_abs_difference": 5.364418029785156e-07,
+    "mean_abs_difference": 1.2170092489327544e-08,
+    "class_agreement": 1.0,
+    "class_disagreements": 0,
+    "keras_size_mb": 1.216451644897461,
+    "tflite_size_mb": 0.3911094665527344,
+    "keras_pc_ms_per_sample": 0.3850375001093198,
+    "tflite_pc_ms_per_sample": 0.11254355467826826,
+    "verification_passed": true
+}

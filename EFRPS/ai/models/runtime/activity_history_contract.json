@@ -1,0 +1,43 @@
+{
+    "version": "1.0",
+    "purpose": "EFRPS persistent activity-history and personal mobility-baseline contract.",
+    "input": "stable activity segments produced after temporal smoothing and activity-state confirmation",
+    "valid_activities": [
+        "LAYING",
+        "SHUFFLING",
+        "SITTING",
+        "STANDING",
+        "WALKING",
+        "WALKING_DOWNSTAIRS",
+        "WALKING_UPSTAIRS"
+    ],
+    "active_mobility_classes": [
+        "WALKING",
+        "WALKING_DOWNSTAIRS",
+        "WALKING_UPSTAIRS"
+    ],
+    "waking_eligible_classes": [
+        "SHUFFLING",
+        "SITTING",
+        "STANDING",
+        "WALKING",
+        "WALKING_DOWNSTAIRS",
+        "WALKING_UPSTAIRS"
+    ],
+    "laying_in_mobility_denominator": false,
+    "daily_active_mobility_ratio": {
+        "numerator": "duration(WALKING + WALKING_UPSTAIRS + WALKING_DOWNSTAIRS)",
+        "denominator": "duration(WALKING + WALKING_UPSTAIRS + WALKING_DOWNSTAIRS + SITTING + STANDING + SHUFFLING)"
+    },
+    "valid_day": {
+        "minimum_waking_eligible_hours": 4.0
+    },
+    "personal_baseline": {
+        "minimum_valid_days": 3,
+        "preferred_valid_days": 7,
+        "selection": "most_recent_valid_days_before_current_day",
+        "statistic": "median",
+        "current_day_must_be_valid": true
+    },
+    "important_methodology_note": "The minimum valid-day coverage and baseline rules are EFRPS application-level engineering heuristics and are not claimed to be clinically validated fall-risk thresholds."
+}

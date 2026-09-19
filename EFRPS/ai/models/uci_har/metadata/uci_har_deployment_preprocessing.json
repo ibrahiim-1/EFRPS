@@ -1,0 +1,50 @@
+{
+    "dataset": "UCI HAR",
+    "task": "general_activity_recognition",
+    "input_shape": [
+        128,
+        6
+    ],
+    "sampling_rate_hz": 50,
+    "window_samples": 128,
+    "window_duration_seconds": 2.56,
+    "channels": [
+        "body_acc_x",
+        "body_acc_y",
+        "body_acc_z",
+        "body_gyro_x",
+        "body_gyro_y",
+        "body_gyro_z"
+    ],
+    "normalization": {
+        "type": "StandardScaler",
+        "formula": "(value - mean) / scale",
+        "fit_scope": "UCI HAR model-development Training subjects only",
+        "mean": [
+            -0.0007060690631992468,
+            -0.00014724173259379083,
+            -0.0002541667759939449,
+            0.001990145942186493,
+            -0.0016825766105266209,
+            -0.0004420167476680512
+        ],
+        "scale": [
+            0.19920402258643166,
+            0.12400026248496146,
+            0.11057922354157479,
+            0.4105036971334064,
+            0.40174018416792556,
+            0.2665776937144853
+        ]
+    },
+    "model_labels": {
+        "0": "WALKING",
+        "1": "WALKING_UPSTAIRS",
+        "2": "WALKING_DOWNSTAIRS",
+        "3": "SITTING",
+        "4": "STANDING",
+        "5": "LAYING"
+    },
+    "source_label_mapping": "UCI source labels 1-6 correspond to model labels 0-5",
+    "tensor_dtype": "float32"
+}

@@ -1,0 +1,33 @@
+{
+    "version": "1.0",
+    "master_sampling_rate_hz": 200,
+    "expected_sample_interval_ms": 5.0,
+    "normal_jitter_tolerance_ms": 2.5,
+    "normal_interval_ms": {
+        "min": 2.5,
+        "max": 7.5
+    },
+    "missing_sample_policy": {
+        "method": "linear_interpolation",
+        "maximum_missing_samples": 2,
+        "maximum_gap_ms": 15.0
+    },
+    "large_gap_policy": {
+        "action": "invalidate_and_rebuild",
+        "reset": [
+            "sisfall_window_buffer",
+            "activity_window_buffer",
+            "resampler_filter_state",
+            "uci_gravity_filter_state",
+            "activity_smoothing_buffer"
+        ],
+        "sisfall_fresh_samples_required": 200,
+        "activity_fresh_samples_required": 128
+    },
+    "safety": {
+        "gap_is_fall": false,
+        "gap_is_nonfall": false,
+        "gap_is_valid_activity": false,
+        "active_emergency_cancelled_by_disconnect": false
+    }
+}

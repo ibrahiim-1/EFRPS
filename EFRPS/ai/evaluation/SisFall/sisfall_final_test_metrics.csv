@@ -1,0 +1,2 @@
+architecture,threshold,accuracy,precision_fall,recall_sensitivity,specificity,f1_fall,roc_auc,pr_auc,true_negative,false_positive,false_negative,true_positive
+CNN-LSTM,0.323,0.917937927406628,0.4053518334985134,0.9445727482678984,0.9163296611351276,0.5672676837725381,0.9782431354412805,0.8333111884569586,6571,600,24,409

@@ -1,0 +1,32 @@
+{
+    "dataset": "UCI HAR",
+    "task": "general_activity_recognition",
+    "model": "EFRPS UCI HAR 1D CNN",
+    "conversion": "TFLITE_BUILTINS",
+    "requires_flex_delegate": false,
+    "precision": "float32",
+    "input_shape": [
+        1,
+        128,
+        6
+    ],
+    "input_dtype": "<class 'numpy.float32'>",
+    "output_shape": [
+        1,
+        6
+    ],
+    "output_dtype": "<class 'numpy.float32'>",
+    "verification_source": "validation",
+    "verification_samples": 512,
+    "max_abs_difference": 1.996755599975586e-06,
+    "mean_abs_difference": 5.636678679366014e-08,
+    "class_agreement": 1.0,
+    "class_disagreements": 0,
+    "keras_size_mb": 1.2310867309570312,
+    "tflite_size_mb": 0.3958320617675781,
+    "size_reduction_percent": 67.84693947112376,
+    "keras_pc_ms_per_sample": 0.8457330079636449,
+    "tflite_pc_ms_per_sample": 0.2617650391130155,
+    "preprocessing_metadata": "uci_har_deployment_preprocessing.json",
+    "verification_passed": true
+}

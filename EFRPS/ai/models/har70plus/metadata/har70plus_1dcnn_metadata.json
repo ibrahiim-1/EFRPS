@@ -1,0 +1,53 @@
+{
+    "dataset": "HAR70+",
+    "task": "elderly_activity_recognition",
+    "status": "FINAL_TEST_EVALUATED",
+    "architecture": "1D CNN",
+    "input_shape": [
+        128,
+        3
+    ],
+    "input_channels": [
+        "lower_back_acc_x",
+        "lower_back_acc_y",
+        "lower_back_acc_z"
+    ],
+    "sampling_rate_hz": 50,
+    "window_samples": 128,
+    "window_duration_seconds": 2.56,
+    "window_overlap_percent": 50,
+    "num_classes": 7,
+    "label_mapping": {
+        "0": "WALKING",
+        "1": "WALKING_UPSTAIRS",
+        "2": "WALKING_DOWNSTAIRS",
+        "3": "SITTING",
+        "4": "STANDING",
+        "5": "LAYING",
+        "6": "SHUFFLING"
+    },
+    "model_selection": {
+        "primary_metric": "validation_macro_f1",
+        "validation_macro_f1": 0.685986,
+        "architecture_comparison": [
+            "1D CNN",
+            "CNN-LSTM"
+        ],
+        "selected": "1D CNN",
+        "test_used_for_selection": false
+    },
+    "test_metrics": {
+        "accuracy": 0.8958372574872857,
+        "balanced_accuracy": 0.6398443091464973,
+        "macro_precision": 0.7275683376065686,
+        "macro_recall": 0.6398443091464973,
+        "macro_f1": 0.6360456182854788,
+        "weighted_f1": 0.9017089050506593
+    },
+    "test_subjects": [
+        "503",
+        "507",
+        "518"
+    ],
+    "known_limitation": "HAR70+ is severely class-imbalanced, with very limited stair and shuffling windows. Rare-class metrics should be interpreted with their support counts."
+}

@@ -1,0 +1,380 @@
+<mxfile host="app.diagrams.net">
+  <diagram id="efrps-sequence-07"
+    name="Activity History and Risk Assessment Sequence">
+    <mxGraphModel dx="1600" dy="1800" grid="1" gridSize="10"
+      guides="1" tooltips="1" connect="1" arrows="1" fold="1"
+      page="1" pageScale="1" pageWidth="1600" pageHeight="1800"
+      math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+
+        <!-- Heading -->
+        <mxCell id="title"
+          value="EFRPS — Activity History and Risk Assessment Sequence"
+          style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=25;fontStyle=1;fontColor=#172B4D;"
+          vertex="1" parent="1">
+          <mxGeometry x="40" y="20" width="1520" height="45" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="subtitle"
+          value="Reference processing and persistence, followed by a separate proposed assessment-viewing interaction"
+          style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=15;fontColor=#505F79;"
+          vertex="1" parent="1">
+          <mxGeometry x="80" y="70" width="1440" height="35" as="geometry"/>
+        </mxCell>
+
+        <!-- Participants -->
+        <mxCell id="p1"
+          value="Processing Caller /&lt;br&gt;Application Controller"
+          style="rounded=0;whiteSpace=wrap;html=1;fillColor=#EAF2F8;strokeColor=#527DA8;strokeWidth=2;fontFamily=Arial;fontSize=15;fontStyle=1;"
+          vertex="1" parent="1">
+          <mxGeometry x="20" y="130" width="220" height="75" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="p2"
+          value="Model-output Bridge /&lt;br&gt;Patient Decision Engine"
+          style="rounded=0;whiteSpace=wrap;html=1;fillColor=#F0F8F1;strokeColor=#51865A;strokeWidth=2;fontFamily=Arial;fontSize=15;fontStyle=1;"
+          vertex="1" parent="1">
+          <mxGeometry x="280" y="130" width="230" height="75" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="p3"
+          value="Activity History /&lt;br&gt;Baseline Logic"
+          style="rounded=0;whiteSpace=wrap;html=1;fillColor=#F0F8F1;strokeColor=#51865A;strokeWidth=2;fontFamily=Arial;fontSize=16;fontStyle=1;"
+          vertex="1" parent="1">
+          <mxGeometry x="565" y="130" width="220" height="75" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="p4"
+          value="Risk Engine"
+          style="rounded=0;whiteSpace=wrap;html=1;fillColor=#F0F8F1;strokeColor=#51865A;strokeWidth=2;fontFamily=Arial;fontSize=16;fontStyle=1;"
+          vertex="1" parent="1">
+          <mxGeometry x="840" y="130" width="190" height="75" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="p5"
+          value="Persistence /&lt;br&gt;Stored State"
+          style="rounded=0;whiteSpace=wrap;html=1;fillColor=#F0F8F1;strokeColor=#51865A;strokeWidth=2;fontFamily=Arial;fontSize=16;fontStyle=1;"
+          vertex="1" parent="1">
+          <mxGeometry x="1090" y="130" width="200" height="75" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="p6"
+          value="Patient Interface /&lt;br&gt;Authorised Record View"
+          style="rounded=0;whiteSpace=wrap;html=1;fillColor=#EAF2F8;strokeColor=#527DA8;strokeWidth=2;fontFamily=Arial;fontSize=15;fontStyle=1;"
+          vertex="1" parent="1">
+          <mxGeometry x="1350" y="130" width="230" height="75" as="geometry"/>
+        </mxCell>
+
+        <!-- Lifelines -->
+        <mxCell id="l1"
+          style="endArrow=none;dashed=1;strokeColor=#8993A4;html=1;"
+          edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="130" y="205" as="sourcePoint"/>
+            <mxPoint x="130" y="1570" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="l2"
+          style="endArrow=none;dashed=1;strokeColor=#8993A4;html=1;"
+          edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="395" y="205" as="sourcePoint"/>
+            <mxPoint x="395" y="1570" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="l3"
+          style="endArrow=none;dashed=1;strokeColor=#8993A4;html=1;"
+          edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="675" y="205" as="sourcePoint"/>
+            <mxPoint x="675" y="1570" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="l4"
+          style="endArrow=none;dashed=1;strokeColor=#8993A4;html=1;"
+          edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="935" y="205" as="sourcePoint"/>
+            <mxPoint x="935" y="1570" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="l5"
+          style="endArrow=none;dashed=1;strokeColor=#8993A4;html=1;"
+          edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1190" y="205" as="sourcePoint"/>
+            <mxPoint x="1190" y="1570" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="l6"
+          style="endArrow=none;dashed=1;strokeColor=#8993A4;html=1;"
+          edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1465" y="205" as="sourcePoint"/>
+            <mxPoint x="1465" y="1570" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- Activity processing loop -->
+        <mxCell id="loopFrame" value=""
+          style="rounded=0;html=1;fillColor=none;strokeColor=#344563;strokeWidth=2;"
+          vertex="1" parent="1">
+          <mxGeometry x="60" y="245" width="1010" height="370" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="loopLabel" value="loop"
+          style="rounded=0;html=1;fillColor=#FFFFFF;strokeColor=#344563;fontFamily=Arial;fontSize=15;fontStyle=1;"
+          vertex="1" parent="1">
+          <mxGeometry x="60" y="245" width="65" height="30" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="loopGuard"
+          value="[eligible, temporally paired activity-model outputs available]"
+          style="text;html=1;align=left;whiteSpace=wrap;fontFamily=Arial;fontSize=14;fontStyle=1;fillColor=#FFFFFF;"
+          vertex="1" parent="1">
+          <mxGeometry x="140" y="250" width="900" height="30" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="m01"
+          value="1. Submit activity probabilities and timing"
+          style="endArrow=block;endFill=1;html=1;strokeColor=#344563;strokeWidth=1.5;fontFamily=Arial;fontSize=13;labelBackgroundColor=#FFFFFF;"
+          edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="130" y="320" as="sourcePoint"/>
+            <mxPoint x="395" y="320" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="smoothingNote"
+          value="Apply existing smoothing, state confirmation and shuffling rules.&lt;br&gt;Do not invent activity evidence when the required UCI output is unavailable."
+          style="text;html=1;align=left;whiteSpace=wrap;fontFamily=Arial;fontSize=13;fillColor=#FFFFFF;fontColor=#505F79;"
+          vertex="1" parent="1">
+          <mxGeometry x="280" y="350" width="740" height="55" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="historyOpt" value=""
+          style="rounded=0;html=1;fillColor=none;strokeColor=#344563;strokeWidth=1.5;"
+          vertex="1" parent="1">
+          <mxGeometry x="300" y="425" width="735" height="160" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="historyOptLabel" value="opt"
+          style="rounded=0;html=1;fillColor=#FFFFFF;strokeColor=#344563;fontFamily=Arial;fontSize=14;fontStyle=1;"
+          vertex="1" parent="1">
+          <mxGeometry x="300" y="425" width="55" height="28" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="historyGuard"
+          value="[an interval is eligible for activity-history credit]"
+          style="text;html=1;align=left;whiteSpace=wrap;fontFamily=Arial;fontSize=13;fontStyle=1;fillColor=#FFFFFF;"
+          vertex="1" parent="1">
+          <mxGeometry x="370" y="428" width="630" height="28" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="m02"
+          value="2. Credit valid elapsed activity interval"
+          style="endArrow=block;endFill=1;html=1;strokeColor=#344563;strokeWidth=1.5;fontFamily=Arial;fontSize=13;labelBackgroundColor=#FFFFFF;"
+          edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="395" y="495" as="sourcePoint"/>
+            <mxPoint x="675" y="495" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="m03"
+          value="3. Updated non-overlapping history"
+          style="endArrow=open;endFill=0;dashed=1;html=1;strokeColor=#344563;strokeWidth=1.5;fontFamily=Arial;fontSize=13;labelBackgroundColor=#FFFFFF;"
+          edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="675" y="545" as="sourcePoint"/>
+            <mxPoint x="395" y="545" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- Assessment invocation -->
+        <mxCell id="assessmentFrame" value=""
+          style="rounded=0;html=1;fillColor=none;strokeColor=#344563;strokeWidth=2;"
+          vertex="1" parent="1">
+          <mxGeometry x="60" y="665" width="1230" height="565" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="assessmentLabel" value="opt"
+          style="rounded=0;html=1;fillColor=#FFFFFF;strokeColor=#344563;fontFamily=Arial;fontSize=15;fontStyle=1;"
+          vertex="1" parent="1">
+          <mxGeometry x="60" y="665" width="60" height="30" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="assessmentGuard"
+          value="[risk assessment invoked; not necessarily after every activity output]"
+          style="text;html=1;align=left;whiteSpace=wrap;fontFamily=Arial;fontSize=14;fontStyle=1;fillColor=#FFFFFF;"
+          vertex="1" parent="1">
+          <mxGeometry x="135" y="670" width="1110" height="30" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="m04"
+          value="4. Request assessment at the relevant time"
+          style="endArrow=block;endFill=1;html=1;strokeColor=#344563;strokeWidth=1.5;fontFamily=Arial;fontSize=13;labelBackgroundColor=#FFFFFF;"
+          edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="130" y="745" as="sourcePoint"/>
+            <mxPoint x="395" y="745" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="m05"
+          value="5. Obtain activity summary and baseline evidence"
+          style="endArrow=block;endFill=1;html=1;strokeColor=#344563;strokeWidth=1.5;fontFamily=Arial;fontSize=12;labelBackgroundColor=#FFFFFF;"
+          edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="395" y="800" as="sourcePoint"/>
+            <mxPoint x="675" y="800" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="m06"
+          value="6. Return evidence and baseline availability"
+          style="endArrow=open;endFill=0;dashed=1;html=1;strokeColor=#344563;strokeWidth=1.5;fontFamily=Arial;fontSize=12;labelBackgroundColor=#FFFFFF;"
+          edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="675" y="855" as="sourcePoint"/>
+            <mxPoint x="395" y="855" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="m07"
+          value="7. Assess activity evidence, event history and assessment time"
+          style="endArrow=block;endFill=1;html=1;strokeColor=#344563;strokeWidth=1.5;fontFamily=Arial;fontSize=13;labelBackgroundColor=#FFFFFF;"
+          edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="395" y="910" as="sourcePoint"/>
+            <mxPoint x="935" y="910" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="riskNote"
+          value="Apply the locked contribution limits, baseline rules and serious-event overrides.&lt;br&gt;Preserve an unavailable-baseline indication when evidence is insufficient."
+          style="text;html=1;align=left;whiteSpace=wrap;fontFamily=Arial;fontSize=13;fillColor=#FFFFFF;fontColor=#505F79;"
+          vertex="1" parent="1">
+          <mxGeometry x="510" y="940" width="730" height="55" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="m08"
+          value="8. Score, category, contributing factors and evidence status"
+          style="endArrow=open;endFill=0;dashed=1;html=1;strokeColor=#344563;strokeWidth=1.5;fontFamily=Arial;fontSize=13;labelBackgroundColor=#FFFFFF;"
+          edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="935" y="1030" as="sourcePoint"/>
+            <mxPoint x="395" y="1030" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="m09"
+          value="9. Return assessment snapshot to caller"
+          style="endArrow=open;endFill=0;dashed=1;html=1;strokeColor=#344563;strokeWidth=1.5;fontFamily=Arial;fontSize=13;labelBackgroundColor=#FFFFFF;"
+          edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="395" y="1085" as="sourcePoint"/>
+            <mxPoint x="130" y="1085" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="m10"
+          value="10. Save updated runtime state through persistence interface"
+          style="endArrow=block;endFill=1;html=1;strokeColor=#344563;strokeWidth=1.5;fontFamily=Arial;fontSize=14;labelBackgroundColor=#FFFFFF;"
+          edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="130" y="1140" as="sourcePoint"/>
+            <mxPoint x="1190" y="1140" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="m11"
+          value="11. Save result"
+          style="endArrow=open;endFill=0;dashed=1;html=1;strokeColor=#344563;strokeWidth=1.5;fontFamily=Arial;fontSize=14;labelBackgroundColor=#FFFFFF;"
+          edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1190" y="1190" as="sourcePoint"/>
+            <mxPoint x="130" y="1190" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- Separate viewing interaction -->
+        <mxCell id="viewFrame" value=""
+          style="rounded=0;html=1;fillColor=none;strokeColor=#527DA8;strokeWidth=2;"
+          vertex="1" parent="1">
+          <mxGeometry x="60" y="1290" width="1490" height="250" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="viewLabel" value="opt"
+          style="rounded=0;html=1;fillColor=#FFFFFF;strokeColor=#527DA8;fontFamily=Arial;fontSize=15;fontStyle=1;"
+          vertex="1" parent="1">
+          <mxGeometry x="60" y="1290" width="60" height="30" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="viewGuard"
+          value="[later: an authorised user opens the assessment view]"
+          style="text;html=1;align=left;whiteSpace=wrap;fontFamily=Arial;fontSize=14;fontStyle=1;fillColor=#FFFFFF;"
+          vertex="1" parent="1">
+          <mxGeometry x="135" y="1295" width="1360" height="30" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="m12"
+          value="12. Request latest available assessment"
+          style="endArrow=block;endFill=1;html=1;strokeColor=#527DA8;strokeWidth=1.5;fontFamily=Arial;fontSize=14;labelBackgroundColor=#FFFFFF;"
+          edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1465" y="1360" as="sourcePoint"/>
+            <mxPoint x="130" y="1360" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="viewNote"
+          value="Controller checks access and retrieves the available assessment from application state.&lt;br&gt;Remote caretaker retrieval uses the backend access checks shown in Figure 4.6."
+          style="text;html=1;align=left;whiteSpace=wrap;fontFamily=Arial;fontSize=13;fillColor=#FFFFFF;fontColor=#505F79;"
+          vertex="1" parent="1">
+          <mxGeometry x="175" y="1390" width="1190" height="55" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="m13"
+          value="13. Return available assessment with timestamp and limitations, or report unavailable / denied"
+          style="endArrow=open;endFill=0;dashed=1;html=1;strokeColor=#527DA8;strokeWidth=1.5;fontFamily=Arial;fontSize=14;labelBackgroundColor=#FFFFFF;"
+          edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="130" y="1480" as="sourcePoint"/>
+            <mxPoint x="1465" y="1480" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- Notes -->
+        <mxCell id="baselineNote"
+          value="&lt;b&gt;History and baseline&lt;/b&gt;&lt;br&gt;Only valid elapsed activity time is credited. Overlapping windows are not counted repeatedly. A valid waking day requires at least 4 hours of eligible observations. Baseline calculation requires at least 3 prior valid days and uses the median of up to the latest 7 valid days."
+          style="shape=note;whiteSpace=wrap;html=1;size=20;fillColor=#FFFBE6;strokeColor=#B59B40;fontFamily=Arial;fontSize=14;align=left;verticalAlign=top;spacing=12;"
+          vertex="1" parent="1">
+          <mxGeometry x="40" y="1600" width="735" height="135" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="statusNote"
+          value="&lt;b&gt;Scope and implementation&lt;/b&gt;&lt;br&gt;Processing, scoring and persistence exist in Python; the application view and its orchestration are proposed. Event-driven risk updates also occur outside this activity sequence. Routine scheduling is not implemented. Viewing an assessment does not add evidence, change incident outcomes or imply a clinically validated fall probability."
+          style="shape=note;whiteSpace=wrap;html=1;size=20;fillColor=#FFFBE6;strokeColor=#B59B40;fontFamily=Arial;fontSize=14;align=left;verticalAlign=top;spacing=12;"
+          vertex="1" parent="1">
+          <mxGeometry x="815" y="1600" width="745" height="135" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="footer"
+          value="Logical component interactions are shown; message labels are not literal method signatures. Saving here is an illustrative persistence point, not a claim that state is saved only after assessment."
+          style="text;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=14;fontColor=#505F79;"
+          vertex="1" parent="1">
+          <mxGeometry x="60" y="1745" width="1480" height="45" as="geometry"/>
+        </mxCell>
+
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

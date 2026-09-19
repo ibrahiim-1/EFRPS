@@ -1,0 +1,264 @@
+<mxfile host="app.diagrams.net">
+  <diagram id="efrps-interface-04"
+    name="Activity History Risk Explanation and Incident Records">
+    <mxGraphModel dx="1500" dy="1150" grid="1" gridSize="10"
+      guides="1" tooltips="1" connect="1" arrows="1" fold="1"
+      page="1" pageScale="1" pageWidth="1500" pageHeight="1150"
+      math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+
+        <!-- Heading -->
+        <mxCell id="title"
+          value="EFRPS — Proposed History and Risk Interfaces"
+          style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=25;fontStyle=1;fontColor=#172B4D;"
+          vertex="1" parent="1">
+          <mxGeometry x="50" y="20" width="1400" height="45" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="subtitle"
+          value="Illustrative records and scores — not actual patient data or evaluation results"
+          style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=15;fontColor=#596579;"
+          vertex="1" parent="1">
+          <mxGeometry x="80" y="75" width="1340" height="35" as="geometry"/>
+        </mxCell>
+
+        <!-- SCREEN A: ACTIVITY HISTORY -->
+        <mxCell id="frameA" value=""
+          style="rounded=1;arcSize=5;html=1;fillColor=#FFFFFF;strokeColor=#243746;strokeWidth=2;"
+          vertex="1" parent="1">
+          <mxGeometry x="65" y="140" width="420" height="820" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="backA" value="‹  Dashboard"
+          style="text;html=1;align=left;fontFamily=Arial;fontSize=16;fontColor=#156F78;"
+          vertex="1" parent="1">
+          <mxGeometry x="95" y="165" width="360" height="35" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="headingA" value="Activity history"
+          style="text;html=1;align=left;fontFamily=Arial;fontSize=26;fontStyle=1;fontColor=#172B4D;"
+          vertex="1" parent="1">
+          <mxGeometry x="95" y="215" width="360" height="45" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="periodA" value="Today · 10:00–10:20"
+          style="rounded=1;arcSize=10;html=1;fillColor=#F8FAFC;strokeColor=#CCD5DE;align=left;spacingLeft=15;fontFamily=Arial;fontSize=17;fontColor=#243746;"
+          vertex="1" parent="1">
+          <mxGeometry x="95" y="280" width="360" height="50" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="coverageA"
+          value="&lt;b&gt;Recorded activity: 15 min&lt;/b&gt;&lt;br&gt;5 min without an activity record"
+          style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#E8F4F3;strokeColor=#A1C9C5;align=left;spacing=15;fontFamily=Arial;fontSize=17;fontColor=#125D65;"
+          vertex="1" parent="1">
+          <mxGeometry x="95" y="350" width="360" height="80" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="activity1"
+          value="&lt;b&gt;Sitting&lt;/b&gt;&lt;br&gt;10:00–10:08 · 8 min"
+          style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#CCD5DE;align=left;spacing=15;fontFamily=Arial;fontSize=18;fontColor=#243746;"
+          vertex="1" parent="1">
+          <mxGeometry x="95" y="455" width="360" height="80" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="activity2"
+          value="&lt;b&gt;Walking&lt;/b&gt;&lt;br&gt;10:08–10:12 · 4 min"
+          style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#CCD5DE;align=left;spacing=15;fontFamily=Arial;fontSize=18;fontColor=#243746;"
+          vertex="1" parent="1">
+          <mxGeometry x="95" y="550" width="360" height="80" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="activityGap"
+          value="&lt;b&gt;No activity record&lt;/b&gt;&lt;br&gt;10:12–10:17 · 5 min"
+          style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#FFF6DF;strokeColor=#D4BA76;align=left;spacing=15;fontFamily=Arial;fontSize=18;fontColor=#6B531A;"
+          vertex="1" parent="1">
+          <mxGeometry x="95" y="645" width="360" height="80" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="activity3"
+          value="&lt;b&gt;Standing&lt;/b&gt;&lt;br&gt;10:17–10:20 · 3 min"
+          style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#CCD5DE;align=left;spacing=15;fontFamily=Arial;fontSize=18;fontColor=#243746;"
+          vertex="1" parent="1">
+          <mxGeometry x="95" y="740" width="360" height="80" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="activityExplanation"
+          value="Unrecorded time is not counted as sitting, walking or another activity."
+          style="text;html=1;align=left;whiteSpace=wrap;fontFamily=Arial;fontSize=16;fontColor=#596579;"
+          vertex="1" parent="1">
+          <mxGeometry x="95" y="850" width="360" height="70" as="geometry"/>
+        </mxCell>
+
+        <!-- SCREEN B: RISK -->
+        <mxCell id="frameB" value=""
+          style="rounded=1;arcSize=5;html=1;fillColor=#FFFFFF;strokeColor=#243746;strokeWidth=2;"
+          vertex="1" parent="1">
+          <mxGeometry x="540" y="140" width="420" height="820" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="backB" value="‹  Dashboard"
+          style="text;html=1;align=left;fontFamily=Arial;fontSize=16;fontColor=#156F78;"
+          vertex="1" parent="1">
+          <mxGeometry x="570" y="165" width="360" height="35" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="headingB" value="Risk assessment"
+          style="text;html=1;align=left;fontFamily=Arial;fontSize=26;fontStyle=1;fontColor=#172B4D;"
+          vertex="1" parent="1">
+          <mxGeometry x="570" y="215" width="360" height="45" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="riskScore"
+          value="&lt;b&gt;34 / 100 — MODERATE&lt;/b&gt;&lt;br&gt;Assessed today at 10:15"
+          style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#FFF6DF;strokeColor=#D4BA76;align=left;spacing=15;fontFamily=Arial;fontSize=20;fontColor=#6B531A;"
+          vertex="1" parent="1">
+          <mxGeometry x="570" y="280" width="360" height="90" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="factorsHeading" value="Contributing factors"
+          style="text;html=1;align=left;fontFamily=Arial;fontSize=19;fontStyle=1;fontColor=#243746;"
+          vertex="1" parent="1">
+          <mxGeometry x="570" y="395" width="360" height="30" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="factor1"
+          value="Serious-event history&lt;br&gt;&lt;b&gt;0 / 40 points&lt;/b&gt;"
+          style="rounded=1;arcSize=8;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#CCD5DE;align=left;spacing=12;fontFamily=Arial;fontSize=16;fontColor=#243746;"
+          vertex="1" parent="1">
+          <mxGeometry x="570" y="440" width="360" height="65" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="factor2"
+          value="Shuffling&lt;br&gt;&lt;b&gt;25 / 25 points&lt;/b&gt;"
+          style="rounded=1;arcSize=8;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#CCD5DE;align=left;spacing=12;fontFamily=Arial;fontSize=16;fontColor=#243746;"
+          vertex="1" parent="1">
+          <mxGeometry x="570" y="515" width="360" height="65" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="factor3"
+          value="Dismissed possible-fall frequency&lt;br&gt;&lt;b&gt;9 / 15 points&lt;/b&gt;"
+          style="rounded=1;arcSize=8;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#CCD5DE;align=left;spacing=12;fontFamily=Arial;fontSize=16;fontColor=#243746;"
+          vertex="1" parent="1">
+          <mxGeometry x="570" y="590" width="360" height="65" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="factor4"
+          value="Mobility decline&lt;br&gt;&lt;b&gt;Unavailable — baseline not established&lt;/b&gt;"
+          style="rounded=1;arcSize=8;whiteSpace=wrap;html=1;fillColor=#FFF6DF;strokeColor=#D4BA76;align=left;spacing=12;fontFamily=Arial;fontSize=15;fontColor=#6B531A;"
+          vertex="1" parent="1">
+          <mxGeometry x="570" y="665" width="360" height="70" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="overrideStatus"
+          value="No serious-event minimum-score override applied."
+          style="text;html=1;align=left;whiteSpace=wrap;fontFamily=Arial;fontSize=14;fontColor=#596579;"
+          vertex="1" parent="1">
+          <mxGeometry x="570" y="745" width="360" height="45" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="coverageLink"
+          value="View monitoring coverage  ›"
+          style="text;html=1;align=left;fontFamily=Arial;fontSize=16;fontColor=#156F78;"
+          vertex="1" parent="1">
+          <mxGeometry x="570" y="805" width="360" height="35" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="riskExplanation"
+          value="Based on available recorded evidence.&lt;br&gt;This is not a percentage chance of falling."
+          style="text;html=1;align=left;whiteSpace=wrap;fontFamily=Arial;fontSize=16;fontColor=#596579;"
+          vertex="1" parent="1">
+          <mxGeometry x="570" y="855" width="360" height="65" as="geometry"/>
+        </mxCell>
+
+        <!-- SCREEN C: INCIDENT RECORDS -->
+        <mxCell id="frameC" value=""
+          style="rounded=1;arcSize=5;html=1;fillColor=#FFFFFF;strokeColor=#243746;strokeWidth=2;"
+          vertex="1" parent="1">
+          <mxGeometry x="1015" y="140" width="420" height="820" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="backC" value="‹  Dashboard"
+          style="text;html=1;align=left;fontFamily=Arial;fontSize=16;fontColor=#156F78;"
+          vertex="1" parent="1">
+          <mxGeometry x="1045" y="165" width="360" height="35" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="headingC" value="Incident history"
+          style="text;html=1;align=left;fontFamily=Arial;fontSize=26;fontStyle=1;fontColor=#172B4D;"
+          vertex="1" parent="1">
+          <mxGeometry x="1045" y="215" width="360" height="45" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="filterC" value="All recorded incidents"
+          style="rounded=1;arcSize=10;html=1;fillColor=#F8FAFC;strokeColor=#CCD5DE;align=left;spacingLeft=15;fontFamily=Arial;fontSize=17;fontColor=#243746;"
+          vertex="1" parent="1">
+          <mxGeometry x="1045" y="280" width="360" height="50" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="incident1"
+          value="&lt;b&gt;Possible-fall alert dismissed&lt;/b&gt;&lt;br&gt;&lt;br&gt;Today · 09:40&lt;br&gt;Response: I'M OK&lt;br&gt;&lt;br&gt;View details  ›"
+          style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#CCD5DE;align=left;spacing=15;fontFamily=Arial;fontSize=17;fontColor=#243746;"
+          vertex="1" parent="1">
+          <mxGeometry x="1045" y="355" width="360" height="155" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="incident2"
+          value="&lt;b&gt;Emergency: help requested&lt;/b&gt;&lt;br&gt;&lt;br&gt;Earlier record · 14:25&lt;br&gt;Response: CALL FOR HELP&lt;br&gt;&lt;br&gt;View response details  ›"
+          style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#FFF0EB;strokeColor=#D8A38F;align=left;spacing=15;fontFamily=Arial;fontSize=17;fontColor=#753822;"
+          vertex="1" parent="1">
+          <mxGeometry x="1045" y="530" width="360" height="155" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="incident3"
+          value="&lt;b&gt;Emergency: no response&lt;/b&gt;&lt;br&gt;&lt;br&gt;Earlier record · 11:05&lt;br&gt;Response period expired&lt;br&gt;&lt;br&gt;View response details  ›"
+          style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#FFF0EB;strokeColor=#D8A38F;align=left;spacing=15;fontFamily=Arial;fontSize=17;fontColor=#753822;"
+          vertex="1" parent="1">
+          <mxGeometry x="1045" y="705" width="360" height="155" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="incidentExplanation"
+          value="An emergency record does not confirm a fall or injury."
+          style="text;html=1;align=left;whiteSpace=wrap;fontFamily=Arial;fontSize=15;fontColor=#596579;"
+          vertex="1" parent="1">
+          <mxGeometry x="1045" y="885" width="360" height="50" as="geometry"/>
+        </mxCell>
+
+        <!-- Panel captions -->
+        <mxCell id="captionA" value="(a) Recorded activity and coverage gaps"
+          style="text;html=1;align=center;whiteSpace=wrap;fontFamily=Arial;fontSize=16;fontStyle=1;fontColor=#172B4D;"
+          vertex="1" parent="1">
+          <mxGeometry x="65" y="980" width="420" height="45" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="captionB" value="(b) Risk factors and baseline availability"
+          style="text;html=1;align=center;whiteSpace=wrap;fontFamily=Arial;fontSize=16;fontStyle=1;fontColor=#172B4D;"
+          vertex="1" parent="1">
+          <mxGeometry x="540" y="980" width="420" height="45" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="captionC" value="(c) Incident outcomes"
+          style="text;html=1;align=center;whiteSpace=wrap;fontFamily=Arial;fontSize=16;fontStyle=1;fontColor=#172B4D;"
+          vertex="1" parent="1">
+          <mxGeometry x="1015" y="980" width="420" height="45" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="figureNote"
+          value="The panels are independent illustrative examples, not a single reconstructed patient history. Risk-factor values demonstrate the presentation of a 34-point assessment; they are not a verified runtime snapshot. Activity labels assume the required processing and calibration are available."
+          style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=14;fontColor=#596579;"
+          vertex="1" parent="1">
+          <mxGeometry x="75" y="1040" width="1350" height="65" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="implementationNote"
+          value="History, scoring and persistence exist in Python. These screens and their application integration remain proposed."
+          style="text;html=1;align=center;whiteSpace=wrap;fontFamily=Arial;fontSize=14;fontColor=#596579;"
+          vertex="1" parent="1">
+          <mxGeometry x="75" y="1110" width="1350" height="30" as="geometry"/>
+        </mxCell>
+
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

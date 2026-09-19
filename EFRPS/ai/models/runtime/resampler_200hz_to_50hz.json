@@ -1,0 +1,33 @@
+{
+    "version": "1.0",
+    "purpose": "EFRPS live 200 Hz to 50 Hz activity-stream decimator",
+    "source_sampling_rate_hz": 200,
+    "target_sampling_rate_hz": 50,
+    "decimation_factor": 4,
+    "filter": {
+        "type": "Butterworth",
+        "mode": "lowpass",
+        "order": 3,
+        "cutoff_hz": 20.0,
+        "implementation": "causal_stateful_sos",
+        "sos_coefficients": [
+            [
+                0.018098933007514428,
+                0.036197866015028855,
+                0.018098933007514428,
+                1.0,
+                -0.5095254494944288,
+                0.0
+            ],
+            [
+                1.0,
+                1.0,
+                0.0,
+                1.0,
+                -1.2505164308487402,
+                0.5457233155094579
+            ]
+        ]
+    },
+    "important_runtime_rule": "Filter state persists continuously. Do not reset filter state for each window."
+}

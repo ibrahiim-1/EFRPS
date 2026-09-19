@@ -1,0 +1,213 @@
+<mxfile host="app.diagrams.net">
+  <diagram id="efrps-uc05" name="UC05 - Emergency Notification and Hospital Response">
+    <mxGraphModel dx="1500" dy="1100" grid="1" gridSize="10"
+      guides="1" tooltips="1" connect="1" arrows="1" fold="1"
+      page="1" pageScale="1" pageWidth="1500" pageHeight="1100"
+      math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+
+        <!-- Heading -->
+        <mxCell id="title"
+          value="EFRPS — Emergency Notification and Hospital Response"
+          style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=23;fontStyle=1;fontColor=#172B4D;"
+          vertex="1" parent="1">
+          <mxGeometry x="100" y="20" width="1300" height="45" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="subtitle"
+          value="Proposed notification and response workflow following an emergency decision"
+          style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=14;fontColor=#505F79;"
+          vertex="1" parent="1">
+          <mxGeometry x="220" y="70" width="1060" height="30" as="geometry"/>
+        </mxCell>
+
+        <!-- System boundary -->
+        <mxCell id="boundary"
+          value="EFRPS — Emergency Notification and Response Management"
+          style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#344563;strokeWidth=2;verticalAlign=top;align=center;spacingTop=15;fontFamily=Arial;fontSize=19;fontStyle=1;fontColor=#172B4D;"
+          vertex="1" parent="1">
+          <mxGeometry x="250" y="120" width="1000" height="740" as="geometry"/>
+        </mxCell>
+
+        <!-- External actors -->
+        <mxCell id="caretaker"
+          value="Linked Caretaker"
+          style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;outlineConnect=0;fillColor=#FFFFFF;strokeColor=#172B4D;strokeWidth=2;fontFamily=Arial;fontSize=17;"
+          vertex="1" parent="1">
+          <mxGeometry x="90" y="360" width="65" height="110" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="hospital"
+          value="Hospital Staff"
+          style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;outlineConnect=0;fillColor=#FFFFFF;strokeColor=#172B4D;strokeWidth=2;fontFamily=Arial;fontSize=17;"
+          vertex="1" parent="1">
+          <mxGeometry x="1340" y="430" width="65" height="110" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="notificationService"
+          value="«actor»&lt;br&gt;Notification Delivery&lt;br&gt;Service"
+          style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#344563;strokeWidth=2;fontFamily=Arial;fontSize=16;align=center;verticalAlign=middle;"
+          vertex="1" parent="1">
+          <mxGeometry x="20" y="185" width="190" height="90" as="geometry"/>
+        </mxCell>
+
+        <!-- Notification use cases -->
+        <mxCell id="notify"
+          value="Send Emergency&lt;br&gt;Notification"
+          style="ellipse;whiteSpace=wrap;html=1;fillColor=#EAF2F8;strokeColor=#344563;strokeWidth=2;fontFamily=Arial;fontSize=17;fontColor=#172B4D;spacing=12;"
+          vertex="1" parent="1">
+          <mxGeometry x="310" y="185" width="270" height="95" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="identifyRecipients"
+          value="Identify Authorised&lt;br&gt;Emergency Recipients"
+          style="ellipse;whiteSpace=wrap;html=1;fillColor=#EAF2F8;strokeColor=#344563;strokeWidth=2;fontFamily=Arial;fontSize=16;fontColor=#172B4D;spacing=12;"
+          vertex="1" parent="1">
+          <mxGeometry x="850" y="185" width="290" height="95" as="geometry"/>
+        </mxCell>
+
+        <!-- Recipient goals -->
+        <mxCell id="viewDetails"
+          value="View Emergency Details"
+          style="ellipse;whiteSpace=wrap;html=1;fillColor=#EAF2F8;strokeColor=#344563;strokeWidth=2;fontFamily=Arial;fontSize=17;fontColor=#172B4D;spacing=12;"
+          vertex="1" parent="1">
+          <mxGeometry x="600" y="335" width="290" height="90" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="acknowledge"
+          value="Acknowledge Emergency"
+          style="ellipse;whiteSpace=wrap;html=1;fillColor=#EAF2F8;strokeColor=#344563;strokeWidth=2;fontFamily=Arial;fontSize=17;fontColor=#172B4D;spacing=12;"
+          vertex="1" parent="1">
+          <mxGeometry x="850" y="485" width="290" height="90" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="updateResponse"
+          value="Update Hospital&lt;br&gt;Response Status"
+          style="ellipse;whiteSpace=wrap;html=1;fillColor=#EAF2F8;strokeColor=#344563;strokeWidth=2;fontFamily=Arial;fontSize=17;fontColor=#172B4D;spacing=12;"
+          vertex="1" parent="1">
+          <mxGeometry x="850" y="650" width="290" height="90" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="viewResponse"
+          value="View Hospital&lt;br&gt;Response Status"
+          style="ellipse;whiteSpace=wrap;html=1;fillColor=#EAF2F8;strokeColor=#344563;strokeWidth=2;fontFamily=Arial;fontSize=17;fontColor=#172B4D;spacing=12;"
+          vertex="1" parent="1">
+          <mxGeometry x="310" y="485" width="270" height="90" as="geometry"/>
+        </mxCell>
+
+        <!-- Shared mandatory behaviour -->
+        <mxCell id="recordResponse"
+          value="Record Response Update&lt;br&gt;with Actor and Time"
+          style="ellipse;whiteSpace=wrap;html=1;fillColor=#EAF2F8;strokeColor=#344563;strokeWidth=2;fontFamily=Arial;fontSize=16;fontColor=#172B4D;spacing=12;"
+          vertex="1" parent="1">
+          <mxGeometry x="310" y="650" width="270" height="90" as="geometry"/>
+        </mxCell>
+
+        <!-- Notification service association -->
+        <mxCell id="serviceNotify"
+          style="edgeStyle=none;html=1;endArrow=none;startArrow=none;strokeColor=#344563;strokeWidth=1.5;exitX=1;exitY=0.5;entryX=0;entryY=0.5;"
+          edge="1" parent="1" source="notificationService" target="notify">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+        <!-- Recipient participation in notification -->
+        <mxCell id="caretakerNotify"
+          style="edgeStyle=none;html=1;endArrow=none;startArrow=none;strokeColor=#344563;strokeWidth=1.5;exitX=1;exitY=0.2;entryX=0.15;entryY=0.9;"
+          edge="1" parent="1" source="caretaker" target="notify">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="hospitalNotify"
+          style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=none;startArrow=none;strokeColor=#344563;strokeWidth=1.5;exitX=0.5;exitY=0;entryX=0.5;entryY=0;"
+          edge="1" parent="1" source="hospital" target="notify">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1373" y="170"/>
+              <mxPoint x="445" y="170"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- Caretaker associations -->
+        <mxCell id="caretakerDetails"
+          style="edgeStyle=none;html=1;endArrow=none;startArrow=none;strokeColor=#344563;strokeWidth=1.5;exitX=1;exitY=0.45;entryX=0;entryY=0.5;"
+          edge="1" parent="1" source="caretaker" target="viewDetails">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="caretakerStatus"
+          style="edgeStyle=none;html=1;endArrow=none;startArrow=none;strokeColor=#344563;strokeWidth=1.5;exitX=1;exitY=0.75;entryX=0;entryY=0.5;"
+          edge="1" parent="1" source="caretaker" target="viewResponse">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+        <!-- Hospital associations -->
+        <mxCell id="hospitalDetails"
+          style="edgeStyle=none;html=1;endArrow=none;startArrow=none;strokeColor=#344563;strokeWidth=1.5;exitX=0;exitY=0.25;entryX=1;entryY=0.5;"
+          edge="1" parent="1" source="hospital" target="viewDetails">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="hospitalAcknowledges"
+          style="edgeStyle=none;html=1;endArrow=none;startArrow=none;strokeColor=#344563;strokeWidth=1.5;exitX=0;exitY=0.55;entryX=1;entryY=0.5;"
+          edge="1" parent="1" source="hospital" target="acknowledge">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="hospitalUpdates"
+          style="edgeStyle=none;html=1;endArrow=none;startArrow=none;strokeColor=#344563;strokeWidth=1.5;exitX=0;exitY=0.85;entryX=1;entryY=0.5;"
+          edge="1" parent="1" source="hospital" target="updateResponse">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+        <!-- Include relationships -->
+        <mxCell id="notifyIncludesRecipients"
+          value="«include»"
+          style="edgeStyle=none;html=1;dashed=1;dashPattern=6 4;endArrow=open;endFill=0;strokeColor=#344563;strokeWidth=1.5;fontFamily=Arial;fontSize=14;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;entryX=0;entryY=0.5;"
+          edge="1" parent="1" source="notify" target="identifyRecipients">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="ackIncludesRecord"
+          value="«include»"
+          style="edgeStyle=none;html=1;dashed=1;dashPattern=6 4;endArrow=open;endFill=0;strokeColor=#344563;strokeWidth=1.5;fontFamily=Arial;fontSize=14;labelBackgroundColor=#FFFFFF;exitX=0;exitY=0.7;entryX=1;entryY=0.2;"
+          edge="1" parent="1" source="acknowledge" target="recordResponse">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="updateIncludesRecord"
+          value="«include»"
+          style="edgeStyle=none;html=1;dashed=1;dashPattern=6 4;endArrow=open;endFill=0;strokeColor=#344563;strokeWidth=1.5;fontFamily=Arial;fontSize=14;labelBackgroundColor=#FFFFFF;exitX=0;exitY=0.5;entryX=1;entryY=0.5;"
+          edge="1" parent="1" source="updateResponse" target="recordResponse">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+        <!-- Access rule -->
+        <mxCell id="accessNote"
+          value="&lt;b&gt;Access rule:&lt;/b&gt; Details and response actions require authentication and incident-specific authorisation. Hospital actions are restricted to approved hospital accounts authorised for that incident."
+          style="shape=note;whiteSpace=wrap;html=1;size=20;fillColor=#FFFBE6;strokeColor=#B59B40;fontFamily=Arial;fontSize=14;align=left;verticalAlign=top;spacing=12;"
+          vertex="1" parent="1">
+          <mxGeometry x="300" y="775" width="900" height="65" as="geometry"/>
+        </mxCell>
+
+        <!-- Trigger and implementation notes -->
+        <mxCell id="triggerNote"
+          value="&lt;b&gt;Trigger:&lt;/b&gt; The patient decision engine records EMERGENCY_USER_REQUESTED or EMERGENCY_NO_RESPONSE. A POSSIBLE_FALL alert alone does not trigger this emergency-notification workflow. An emergency decision does not establish that a fall or injury has been clinically confirmed."
+          style="shape=note;whiteSpace=wrap;html=1;size=20;fillColor=#FFFBE6;strokeColor=#B59B40;fontFamily=Arial;fontSize=14;align=left;verticalAlign=top;spacing=12;"
+          vertex="1" parent="1">
+          <mxGeometry x="250" y="885" width="1000" height="90" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="statusNote"
+          value="&lt;b&gt;Implementation status:&lt;/b&gt; Emergency decision states exist in the Python runtime. Notification delivery, recipient routing, hospital acknowledgement and response tracking are planned. The notification provider and hospital-routing policy remain to be selected."
+          style="shape=note;whiteSpace=wrap;html=1;size=20;fillColor=#FFFBE6;strokeColor=#B59B40;fontFamily=Arial;fontSize=14;align=left;verticalAlign=top;spacing=12;"
+          vertex="1" parent="1">
+          <mxGeometry x="250" y="990" width="1000" height="80" as="geometry"/>
+        </mxCell>
+
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

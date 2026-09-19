@@ -1,0 +1,252 @@
+<mxfile host="app.diagrams.net">
+  <diagram id="efrps-activity-03" name="Overall System Activity">
+    <mxGraphModel dx="3710" dy="908" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1700" pageHeight="2100" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=27;fontStyle=1;fontColor=#172B4D;" value="EFRPS — Overall System Activity Diagram" vertex="1">
+          <mxGeometry height="45" width="1500" x="100" y="20" as="geometry" />
+        </mxCell>
+        <mxCell id="subtitle" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=16;fontColor=#505F79;" value="Proposed integrated workflow based on the implemented Python decision rules" vertex="1">
+          <mxGeometry height="30" width="1400" x="150" y="70" as="geometry" />
+        </mxCell>
+        <mxCell id="monitorArea" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#F4F8FC;strokeColor=#B7C9DC;strokeWidth=2;verticalAlign=top;spacingTop=15;fontFamily=Arial;fontSize=19;fontStyle=1;fontColor=#172B4D;" value="MONITORING ACTIVITY" vertex="1">
+          <mxGeometry height="1500" width="970" x="-220" y="410" as="geometry" />
+        </mxCell>
+        <mxCell id="eventArea" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#F0F8F1;strokeColor=#B6CEBA;strokeWidth=2;verticalAlign=top;spacingTop=15;fontFamily=Arial;fontSize=19;fontStyle=1;fontColor=#172B4D;" value="FALL-EVENT AND EMERGENCY ACTIVITY" vertex="1">
+          <mxGeometry height="1510" width="770" x="950" y="405" as="geometry" />
+        </mxCell>
+        <mxCell id="start" parent="1" style="ellipse;html=1;fillColor=#172B4D;strokeColor=#172B4D;" vertex="1">
+          <mxGeometry height="30" width="30" x="835" y="130" as="geometry" />
+        </mxCell>
+        <mxCell id="initialise" parent="1" style="rounded=1;arcSize=18;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#344563;strokeWidth=2;fontFamily=Arial;fontSize=17;spacing=10;" value="Open authenticated patient session&lt;br&gt;and initialise or restore decision state" vertex="1">
+          <mxGeometry height="80" width="560" x="570" y="190" as="geometry" />
+        </mxCell>
+        <mxCell id="fork" parent="1" style="rounded=0;html=1;fillColor=#172B4D;strokeColor=#172B4D;" vertex="1">
+          <mxGeometry height="12" width="850" x="425" y="335" as="geometry" />
+        </mxCell>
+        <mxCell id="connect" parent="1" style="rounded=1;arcSize=18;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#527DA8;strokeWidth=2;fontFamily=Arial;fontSize=17;spacing=10;" value="Request wearable connection&lt;br&gt;and monitoring start" vertex="1">
+          <mxGeometry height="75" width="360" x="110" y="480" as="geometry" />
+        </mxCell>
+        <mxCell id="readiness" parent="1" style="rounded=1;arcSize=18;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#527DA8;strokeWidth=2;fontFamily=Arial;fontSize=16;spacing=10;" value="Check connection, permissions,&lt;br&gt;stream validity and path eligibility" vertex="1">
+          <mxGeometry height="75" width="360" x="110" y="610" as="geometry" />
+        </mxCell>
+        <mxCell id="ready" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#527DA8;strokeWidth=2;fontFamily=Arial;fontSize=15;" value="Any requested&lt;br&gt;path eligible?" vertex="1">
+          <mxGeometry height="110" width="210" x="185" y="730" as="geometry" />
+        </mxCell>
+        <mxCell id="restricted" parent="1" style="rounded=1;arcSize=18;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#527DA8;strokeWidth=2;fontFamily=Arial;fontSize=15;spacing=10;" value="Explain restriction;&lt;br&gt;await correction or retry" vertex="1">
+          <mxGeometry height="100" width="220" x="-85" y="735" as="geometry" />
+        </mxCell>
+        <mxCell id="awaitInput" parent="1" style="rounded=1;arcSize=18;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#527DA8;strokeWidth=2;fontFamily=Arial;fontSize=17;spacing=10;" value="Await sensor data or&lt;br&gt;monitoring-control event" vertex="1">
+          <mxGeometry height="75" width="360" x="110" y="900" as="geometry" />
+        </mxCell>
+        <mxCell id="inputType" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#527DA8;strokeWidth=2;fontFamily=Arial;fontSize=16;" value="Event type?" vertex="1">
+          <mxGeometry height="110" width="210" x="185" y="1025" as="geometry" />
+        </mxCell>
+        <mxCell id="stop" parent="1" style="rounded=1;arcSize=18;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#527DA8;strokeWidth=2;fontFamily=Arial;fontSize=15;spacing=10;" value="Stop acquisition and processing;&lt;br&gt;retain records and active incidents" vertex="1">
+          <mxGeometry height="100" width="225" x="-160" y="1040" as="geometry" />
+        </mxCell>
+        <mxCell id="monitorFinal" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#172B4D;strokeWidth=2;fontFamily=Arial;fontSize=32;" value="×" vertex="1">
+          <mxGeometry height="45" width="45" x="-70" y="1195" as="geometry" />
+        </mxCell>
+        <mxCell id="interruption" parent="1" style="rounded=1;arcSize=18;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#527DA8;strokeWidth=2;fontFamily=Arial;fontSize=15;spacing=10;" value="Mark monitoring unavailable;&lt;br&gt;apply required reset and&lt;br&gt;recheck readiness" vertex="1">
+          <mxGeometry height="110" width="215" x="510" y="1030" as="geometry" />
+        </mxCell>
+        <mxCell id="preprocess" parent="1" style="rounded=1;arcSize=18;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#527DA8;strokeWidth=2;fontFamily=Arial;fontSize=16;spacing=10;" value="Validate timestamps and gaps;&lt;br&gt;apply permitted interpolation,&lt;br&gt;filtering and window preparation" vertex="1">
+          <mxGeometry height="100" width="360" x="110" y="1190" as="geometry" />
+        </mxCell>
+        <mxCell id="windowReady" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#527DA8;strokeWidth=2;fontFamily=Arial;fontSize=15;" value="Eligible model&lt;br&gt;window ready?" vertex="1">
+          <mxGeometry height="110" width="210" x="185" y="1340" as="geometry" />
+        </mxCell>
+        <mxCell id="infer" parent="1" style="rounded=1;arcSize=18;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#527DA8;strokeWidth=2;fontFamily=Arial;fontSize=16;spacing=10;" value="Run available TFLite model windows&lt;br&gt;and pass outputs to the decision bridge" vertex="1">
+          <mxGeometry height="85" width="360" x="110" y="1500" as="geometry" />
+        </mxCell>
+        <mxCell id="decisions" parent="1" style="rounded=1;arcSize=18;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#527DA8;strokeWidth=2;fontFamily=Arial;fontSize=16;spacing=10;" value="Apply fall threshold and merge rule;&lt;br&gt;update eligible activity history and risk;&lt;br&gt;save state and publish available results" vertex="1">
+          <mxGeometry height="105" width="360" x="110" y="1660" as="geometry" />
+        </mxCell>
+        <mxCell id="waitEvent" parent="1" style="rounded=1;arcSize=18;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#51865A;strokeWidth=2;fontFamily=Arial;fontSize=17;spacing=10;" value="Await a new possible-fall event&lt;br&gt;or handle a restored active incident" vertex="1">
+          <mxGeometry height="85" width="380" x="1135" y="475" as="geometry" />
+        </mxCell>
+        <mxCell id="existingEmergency" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#51865A;strokeWidth=2;fontFamily=Arial;fontSize=15;" value="Already an&lt;br&gt;emergency?" vertex="1">
+          <mxGeometry height="110" width="210" x="1220" y="615" as="geometry" />
+        </mxCell>
+        <mxCell id="confirmation" parent="1" style="rounded=1;arcSize=18;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#51865A;strokeWidth=2;fontFamily=Arial;fontSize=16;spacing=10;" value="Present possible-fall confirmation;&lt;br&gt;await patient action or configured timeout" vertex="1">
+          <mxGeometry height="90" width="380" x="1135" y="785" as="geometry" />
+        </mxCell>
+        <mxCell id="responseChoice" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#51865A;strokeWidth=2;fontFamily=Arial;fontSize=16;" value="Response?" vertex="1">
+          <mxGeometry height="110" width="210" x="1220" y="930" as="geometry" />
+        </mxCell>
+        <mxCell id="dismiss" parent="1" style="rounded=1;arcSize=18;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#51865A;strokeWidth=2;fontFamily=Arial;fontSize=15;spacing=10;" value="IM_OK&lt;br&gt;Record DISMISSED;&lt;br&gt;update risk and save state" vertex="1">
+          <mxGeometry height="105" width="215" x="990" y="1095" as="geometry" />
+        </mxCell>
+        <mxCell id="help" parent="1" style="rounded=1;arcSize=18;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#51865A;strokeWidth=2;fontFamily=Arial;fontSize=13;spacing=8;" value="CALL_FOR_HELP&lt;br&gt;Record&lt;br&gt;EMERGENCY_USER_REQUESTED" vertex="1">
+          <mxGeometry height="105" width="225" x="1225" y="1095" as="geometry" />
+        </mxCell>
+        <mxCell id="timeout" parent="1" style="rounded=1;arcSize=18;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#51865A;strokeWidth=2;fontFamily=Arial;fontSize=13;spacing=8;" value="NO_RESPONSE&lt;br&gt;Record&lt;br&gt;EMERGENCY_NO_RESPONSE" vertex="1">
+          <mxGeometry height="105" width="225" x="1470" y="1095" as="geometry" />
+        </mxCell>
+        <mxCell id="merge" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#51865A;strokeWidth=2;" vertex="1">
+          <mxGeometry height="50" width="50" x="1312.5" y="1255" as="geometry" />
+        </mxCell>
+        <mxCell id="emergency" parent="1" style="rounded=1;arcSize=18;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#51865A;strokeWidth=2;fontFamily=Arial;fontSize=16;spacing=10;" value="Retain emergency state;&lt;br&gt;update risk as applicable and persist;&lt;br&gt;initiate or resume notification handling" vertex="1">
+          <mxGeometry height="105" width="380" x="1147.5" y="1360" as="geometry" />
+        </mxCell>
+        <mxCell id="notify" parent="1" style="rounded=1;arcSize=18;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#51865A;strokeWidth=2;fontFamily=Arial;fontSize=16;spacing=10;" value="Identify authorised recipients;&lt;br&gt;attempt notification and record result;&lt;br&gt;report missing routing or delivery failure" vertex="1">
+          <mxGeometry height="105" width="380" x="1147.5" y="1520" as="geometry" />
+        </mxCell>
+        <mxCell id="track" parent="1" style="rounded=1;arcSize=18;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#51865A;strokeWidth=2;fontFamily=Arial;fontSize=16;spacing=10;" value="Track available delivery and response information;&lt;br&gt;record hospital acknowledgement only if received;&lt;br&gt;keep unresolved emergency information visible" vertex="1">
+          <mxGeometry height="115" width="480" x="1097.5" y="1685" as="geometry" />
+        </mxCell>
+        <mxCell id="e01" edge="1" parent="1" style="edgeStyle=none;html=1;endArrow=block;endFill=1;strokeColor=#344563;strokeWidth=2;" target="initialise">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="850" y="155" as="sourcePoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e02" edge="1" parent="1" source="initialise" style="edgeStyle=none;html=1;endArrow=block;endFill=1;strokeColor=#344563;strokeWidth=2;" target="fork">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e03" edge="1" parent="1" source="fork" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;endFill=1;strokeColor=#344563;strokeWidth=2;exitX=0.03;exitY=1;entryX=0.5;entryY=0;" target="connect">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e04" edge="1" parent="1" source="fork" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;endFill=1;strokeColor=#344563;strokeWidth=2;exitX=0.97;exitY=1;entryX=0.5;entryY=0;" target="waitEvent">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="m01" edge="1" parent="1" source="connect" style="edgeStyle=none;html=1;endArrow=block;endFill=1;strokeColor=#527DA8;strokeWidth=2;" target="readiness">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="m02" edge="1" parent="1" source="readiness" style="edgeStyle=none;html=1;endArrow=block;endFill=1;strokeColor=#527DA8;strokeWidth=2;" target="ready">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="m03" edge="1" parent="1" source="ready" style="edgeStyle=none;html=1;endArrow=block;endFill=1;strokeColor=#527DA8;strokeWidth=2;fontFamily=Arial;fontSize=14;labelBackgroundColor=#FFFFFF;" target="restricted" value="[no]">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="m04" edge="1" parent="1" source="restricted" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;endFill=1;strokeColor=#527DA8;strokeWidth=2;fontFamily=Arial;fontSize=14;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=0;entryX=0;entryY=0.5;" target="connect" value="[retry]">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="25" y="518" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m05" edge="1" parent="1" source="ready" style="edgeStyle=none;html=1;endArrow=block;endFill=1;strokeColor=#527DA8;strokeWidth=2;fontFamily=Arial;fontSize=14;labelBackgroundColor=#FFFFFF;" target="awaitInput" value="[yes]">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="m06" edge="1" parent="1" source="awaitInput" style="edgeStyle=none;html=1;endArrow=block;endFill=1;strokeColor=#527DA8;strokeWidth=2;" target="inputType">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="m07" edge="1" parent="1" source="inputType" style="edgeStyle=none;html=1;endArrow=block;endFill=1;strokeColor=#527DA8;strokeWidth=2;fontFamily=Arial;fontSize=14;labelBackgroundColor=#FFFFFF;" target="stop" value="[stop]">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="m08" edge="1" parent="1" source="stop" style="edgeStyle=none;html=1;endArrow=block;endFill=1;strokeColor=#527DA8;strokeWidth=2;" target="monitorFinal">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="m09" edge="1" parent="1" source="inputType" style="edgeStyle=none;html=1;endArrow=block;endFill=1;strokeColor=#527DA8;strokeWidth=2;fontFamily=Arial;fontSize=12;labelBackgroundColor=#FFFFFF;" target="interruption" value="[connection loss]">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="m10" edge="1" parent="1" source="interruption" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;endFill=1;strokeColor=#527DA8;strokeWidth=2;exitX=0.5;exitY=0;entryX=1;entryY=0.5;" target="readiness">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="617.47" y="647.53" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m11" edge="1" parent="1" source="inputType" style="edgeStyle=none;html=1;endArrow=block;endFill=1;strokeColor=#527DA8;strokeWidth=2;fontFamily=Arial;fontSize=14;labelBackgroundColor=#FFFFFF;" target="preprocess" value="[sensor data]">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="m12" edge="1" parent="1" source="preprocess" style="edgeStyle=none;html=1;endArrow=block;endFill=1;strokeColor=#527DA8;strokeWidth=2;" target="windowReady">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="m13" edge="1" parent="1" source="windowReady" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;endFill=1;strokeColor=#527DA8;strokeWidth=2;fontFamily=Arial;fontSize=13;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;entryX=1;entryY=0.5;" target="awaitInput" value="[no: await more valid data]">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="740" y="1395" />
+              <mxPoint x="740" y="937.53" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m14" edge="1" parent="1" source="windowReady" style="edgeStyle=none;html=1;endArrow=block;endFill=1;strokeColor=#527DA8;strokeWidth=2;fontFamily=Arial;fontSize=14;labelBackgroundColor=#FFFFFF;" target="infer" value="[yes]">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="m15" edge="1" parent="1" source="infer" style="edgeStyle=none;html=1;endArrow=block;endFill=1;strokeColor=#527DA8;strokeWidth=2;" target="decisions">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="m16" edge="1" parent="1" source="decisions" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;endFill=1;strokeColor=#527DA8;strokeWidth=2;fontFamily=Arial;fontSize=14;labelBackgroundColor=#FFFFFF;exitX=0;exitY=0.5;entryX=0;entryY=0.5;" target="awaitInput" value="Continue monitoring">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="-170" y="1712.5" />
+              <mxPoint x="-170" y="937.5" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="signal" edge="1" parent="1" source="decisions" style="edgeStyle=orthogonalEdgeStyle;html=1;dashed=1;dashPattern=8 5;endArrow=open;endFill=0;strokeColor=#8064A2;strokeWidth=2;fontFamily=Arial;fontSize=14;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="waitEvent" value="New possible-fall event">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="860" y="1713" />
+              <mxPoint x="860" y="523" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="r01" edge="1" parent="1" source="waitEvent" style="edgeStyle=none;html=1;endArrow=block;endFill=1;strokeColor=#51865A;strokeWidth=2;" target="existingEmergency">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="r02" edge="1" parent="1" source="existingEmergency" style="edgeStyle=none;html=1;endArrow=block;endFill=1;strokeColor=#51865A;strokeWidth=2;fontFamily=Arial;fontSize=14;labelBackgroundColor=#FFFFFF;" target="confirmation" value="[no: possible fall]">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="r03" edge="1" parent="1" source="existingEmergency" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;endFill=1;strokeColor=#51865A;strokeWidth=2;fontFamily=Arial;fontSize=14;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;entryX=1;entryY=0.5;" target="merge" value="[yes: restored emergency]">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1705" y="670" />
+              <mxPoint x="1705" y="1280" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="r04" edge="1" parent="1" source="confirmation" style="edgeStyle=none;html=1;endArrow=block;endFill=1;strokeColor=#51865A;strokeWidth=2;" target="responseChoice">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="r05" edge="1" parent="1" source="responseChoice" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;endFill=1;strokeColor=#51865A;strokeWidth=2;fontFamily=Arial;fontSize=14;labelBackgroundColor=#FFFFFF;exitX=0;exitY=0.5;entryX=0.5;entryY=0;" target="dismiss" value="[I&#39;M OK]">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="r06" edge="1" parent="1" source="responseChoice" style="edgeStyle=none;html=1;endArrow=block;endFill=1;strokeColor=#51865A;strokeWidth=2;fontFamily=Arial;fontSize=13;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="help" value="[CALL FOR HELP]">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="r07" edge="1" parent="1" source="responseChoice" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;endFill=1;strokeColor=#51865A;strokeWidth=2;fontFamily=Arial;fontSize=13;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;entryX=0.5;entryY=0;" target="timeout" value="[timeout without response]">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="r08" edge="1" parent="1" source="help" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;endFill=1;strokeColor=#51865A;strokeWidth=2;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="merge">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="r09" edge="1" parent="1" source="timeout" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;endFill=1;strokeColor=#51865A;strokeWidth=2;exitX=0.5;exitY=1;entryX=1;entryY=0.5;" target="merge">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="r10" edge="1" parent="1" source="merge" style="edgeStyle=none;html=1;endArrow=block;endFill=1;strokeColor=#51865A;strokeWidth=2;" target="emergency">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="r11" edge="1" parent="1" source="emergency" style="edgeStyle=none;html=1;endArrow=block;endFill=1;strokeColor=#51865A;strokeWidth=2;" target="notify">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="r12" edge="1" parent="1" source="notify" style="edgeStyle=none;html=1;endArrow=block;endFill=1;strokeColor=#51865A;strokeWidth=2;" target="track">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="r13" edge="1" parent="1" source="dismiss" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;endFill=1;strokeColor=#51865A;strokeWidth=2;fontFamily=Arial;fontSize=14;labelBackgroundColor=#FFFFFF;exitX=0;exitY=0.5;entryX=0;entryY=0.75;" target="waitEvent" value="Await next incident">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="970" y="1148" />
+              <mxPoint x="970" y="539" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="monitorNote" parent="1" style="shape=note;whiteSpace=wrap;html=1;size=20;fillColor=#FFFBE6;strokeColor=#B59B40;fontFamily=Arial;fontSize=14;align=left;verticalAlign=top;spacing=10;" value="&lt;b&gt;Monitoring constraint&lt;/b&gt;&lt;br&gt;Live UCI remains gated until physical Y/Z calibration is established. Paired activity processing requires its UCI output. A stream reset or stop does not dismiss an incident." vertex="1">
+          <mxGeometry height="105" width="690" x="-55" y="1795" as="geometry" />
+        </mxCell>
+        <mxCell id="eventNote" parent="1" style="text;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=14;fontColor=#505F79;" value="Hospital response tracking may continue while new incidents are handled. The application must not block monitoring or silently resolve an emergency while awaiting acknowledgement." vertex="1">
+          <mxGeometry height="70" width="650" x="1025" y="1820" as="geometry" />
+        </mxCell>
+        <mxCell id="legend" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontFamily=Arial;fontSize=15;fontColor=#344563;" value="&lt;b&gt;Notation:&lt;/b&gt; Filled circle = start; thick bar = concurrent activities; diamond = decision or merge; circle with × = end of monitoring flow only. Dashed purple connector denotes an event notification between activities, not a sequential control step." vertex="1">
+          <mxGeometry height="65" width="1580" x="60" y="1940" as="geometry" />
+        </mxCell>
+        <mxCell id="status" parent="1" style="shape=note;whiteSpace=wrap;html=1;size=20;fillColor=#FFFBE6;strokeColor=#B59B40;fontFamily=Arial;fontSize=15;align=left;verticalAlign=top;spacing=12;" value="&lt;b&gt;Implementation boundary:&lt;/b&gt; The Python runtime implements preprocessing, inference, activity and fall decisions, risk scoring, explicit response actions and persistence. Wearable control, concurrent application orchestration, confirmation timing, notification recovery and hospital response tracking are proposed and require integration testing." vertex="1">
+          <mxGeometry height="75" width="1580" x="60" y="2015" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

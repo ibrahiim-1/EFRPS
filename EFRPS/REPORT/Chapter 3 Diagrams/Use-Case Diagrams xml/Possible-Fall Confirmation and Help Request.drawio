@@ -1,0 +1,73 @@
+<mxfile host="app.diagrams.net">
+  <diagram id="efrps-uc03" name="UC03 - Fall Confirmation and Help Request">
+    <mxGraphModel dx="2233" dy="1009" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1400" pageHeight="1000" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontFamily=Arial;fontSize=23;fontStyle=1;fontColor=#172B4D;" value="EFRPS — Possible-Fall Confirmation and Help Request" vertex="1">
+          <mxGeometry height="45" width="1200" x="100" y="20" as="geometry" />
+        </mxCell>
+        <mxCell id="subtitle" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=14;fontColor=#505F79;" value="Proposed patient interaction using the existing patient decision-engine actions" vertex="1">
+          <mxGeometry height="30" width="1000" x="230" y="70" as="geometry" />
+        </mxCell>
+        <mxCell id="boundary" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#344563;strokeWidth=2;verticalAlign=top;align=center;spacingTop=15;fontFamily=Arial;fontSize=19;fontStyle=1;fontColor=#172B4D;" value="EFRPS — Fall Confirmation and Event Management" vertex="1">
+          <mxGeometry height="650" width="1060" x="280" y="120" as="geometry" />
+        </mxCell>
+        <mxCell id="patient" parent="1" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;outlineConnect=0;fillColor=#FFFFFF;strokeColor=#172B4D;strokeWidth=2;fontFamily=Arial;fontSize=18;" value="Patient" vertex="1">
+          <mxGeometry height="110" width="65" x="95" y="325" as="geometry" />
+        </mxCell>
+        <mxCell id="reviewAlert" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#EAF2F8;strokeColor=#344563;strokeWidth=2;fontFamily=Arial;fontSize=17;fontColor=#172B4D;spacing=12;" value="Review Possible-Fall Alert" vertex="1">
+          <mxGeometry height="110" width="270" x="365" y="325" as="geometry" />
+        </mxCell>
+        <mxCell id="dismiss" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#EAF2F8;strokeColor=#344563;strokeWidth=2;fontFamily=Arial;fontSize=17;fontColor=#172B4D;spacing=12;" value="Dismiss Possible Fall&lt;br&gt;&lt;b&gt;I&#39;M OK&lt;/b&gt;" vertex="1">
+          <mxGeometry height="95" width="265" x="755" y="200" as="geometry" />
+        </mxCell>
+        <mxCell id="requestHelp" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#EAF2F8;strokeColor=#344563;strokeWidth=2;fontFamily=Arial;fontSize=17;fontColor=#172B4D;spacing=12;" value="Request Emergency Help&lt;br&gt;&lt;b&gt;CALL FOR HELP&lt;/b&gt;" vertex="1">
+          <mxGeometry height="95" width="265" x="755" y="335" as="geometry" />
+        </mxCell>
+        <mxCell id="noResponse" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#EAF2F8;strokeColor=#344563;strokeWidth=2;fontFamily=Arial;fontSize=17;fontColor=#172B4D;spacing=12;" value="Escalate Unanswered Alert&lt;br&gt;&lt;b&gt;NO RESPONSE&lt;/b&gt;" vertex="1">
+          <mxGeometry height="95" width="265" x="755" y="470" as="geometry" />
+        </mxCell>
+        <mxCell id="recordOutcome" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#EAF2F8;strokeColor=#344563;strokeWidth=2;fontFamily=Arial;fontSize=16;fontColor=#172B4D;spacing=12;" value="Record Event Outcome&lt;br&gt;and Update Risk Assessment" vertex="1">
+          <mxGeometry height="110" width="225" x="1080" y="335" as="geometry" />
+        </mxCell>
+        <mxCell id="patientReview" edge="1" parent="1" source="patient" style="edgeStyle=none;html=1;endArrow=none;startArrow=none;strokeColor=#344563;strokeWidth=2;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="reviewAlert">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="dismissExtends" edge="1" parent="1" source="dismiss" style="edgeStyle=none;html=1;dashed=1;dashPattern=6 4;endArrow=open;endFill=0;strokeColor=#344563;strokeWidth=1.5;fontFamily=Arial;fontSize=13;labelBackgroundColor=#FFFFFF;exitX=0;exitY=0.5;entryX=0.8;entryY=0.1;" target="reviewAlert" value="«extend»&lt;br&gt;[patient selects I&#39;M OK]">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="helpExtends" edge="1" parent="1" source="requestHelp" style="edgeStyle=none;html=1;dashed=1;dashPattern=6 4;endArrow=open;endFill=0;strokeColor=#344563;strokeWidth=1.5;fontFamily=Arial;fontSize=13;labelBackgroundColor=#FFFFFF;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" target="reviewAlert" value="«extend»&lt;br&gt;[patient selects&lt;br&gt;CALL FOR HELP]">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="timeoutExtends" edge="1" parent="1" source="noResponse" style="edgeStyle=none;html=1;dashed=1;dashPattern=6 4;endArrow=open;endFill=0;strokeColor=#344563;strokeWidth=1.5;fontFamily=Arial;fontSize=13;labelBackgroundColor=#FFFFFF;exitX=0;exitY=0.5;entryX=0.8;entryY=0.9;" target="reviewAlert" value="«extend»&lt;br&gt;[response period expires&lt;br&gt;without a response]">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="dismissIncludes" edge="1" parent="1" source="dismiss" style="edgeStyle=none;html=1;dashed=1;dashPattern=6 4;endArrow=open;endFill=0;strokeColor=#344563;strokeWidth=1.5;fontFamily=Arial;fontSize=13;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;entryX=0.45;entryY=0;" target="recordOutcome" value="«include»">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="helpIncludes" edge="1" parent="1" source="requestHelp" style="edgeStyle=none;html=1;dashed=1;dashPattern=6 4;endArrow=open;endFill=0;strokeColor=#344563;strokeWidth=1.5;fontFamily=Arial;fontSize=13;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;entryX=0;entryY=0.45;" target="recordOutcome" value="«include»">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="timeoutIncludes" edge="1" parent="1" source="noResponse" style="edgeStyle=none;html=1;dashed=1;dashPattern=6 4;endArrow=open;endFill=0;strokeColor=#344563;strokeWidth=1.5;fontFamily=Arial;fontSize=13;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;entryX=0.45;entryY=1;" target="recordOutcome" value="«include»">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="triggerNote" parent="1" style="shape=note;whiteSpace=wrap;html=1;size=20;fillColor=#FFFBE6;strokeColor=#B59B40;fontFamily=Arial;fontSize=14;align=left;verticalAlign=top;spacing=12;" value="&lt;b&gt;Entry condition&lt;/b&gt;&lt;br&gt;The decision engine has created an active POSSIBLE_FALL event.&lt;br&gt;&lt;br&gt;Fall inference is internal system behaviour, so the model is not shown as an external actor." vertex="1">
+          <mxGeometry height="185" width="310" x="325" y="530" as="geometry" />
+        </mxCell>
+        <mxCell id="triggerLink" edge="1" parent="1" source="triggerNote" style="edgeStyle=none;html=1;dashed=1;endArrow=none;startArrow=none;strokeColor=#8C7A35;exitX=0.55;exitY=0;entryX=0.5;entryY=1;" target="reviewAlert">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="outcomeNote" parent="1" style="shape=note;whiteSpace=wrap;html=1;size=20;fillColor=#FFFBE6;strokeColor=#B59B40;fontFamily=Arial;fontSize=13;align=left;verticalAlign=top;spacing=12;" value="&lt;b&gt;Recorded outcomes&lt;/b&gt;&lt;br&gt;IM_OK → DISMISSED&lt;br&gt;CALL_FOR_HELP → EMERGENCY_USER_REQUESTED&lt;br&gt;NO_RESPONSE → EMERGENCY_NO_RESPONSE" vertex="1">
+          <mxGeometry height="115" width="580" x="720" y="610" as="geometry" />
+        </mxCell>
+        <mxCell id="implementationNote" parent="1" style="shape=note;whiteSpace=wrap;html=1;size=20;fillColor=#FFFBE6;strokeColor=#B59B40;fontFamily=Arial;fontSize=14;align=left;verticalAlign=top;spacing=12;" value="&lt;b&gt;Implementation status:&lt;/b&gt; The Python decision engine supports IM_OK, CALL_FOR_HELP and NO_RESPONSE actions, event persistence and risk updates. The patient confirmation screen, countdown timer and notification delivery are planned. The response-period duration is not fixed by this diagram." vertex="1">
+          <mxGeometry height="95" width="1060" x="280" y="805" as="geometry" />
+        </mxCell>
+        <mxCell id="scopeNote" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontFamily=Arial;fontSize=14;fontColor=#505F79;" value="Scope: help requests here relate to an active possible-fall event. Emergency notification and hospital response are covered in Diagram 5. A dismissed alert remains in the incident history." vertex="1">
+          <mxGeometry height="50" width="1060" x="280" y="915" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

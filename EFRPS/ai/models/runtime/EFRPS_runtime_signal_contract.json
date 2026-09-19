@@ -1,0 +1,396 @@
+{
+    "contract_name": "EFRPS Runtime Signal Contract",
+    "version": "1.0",
+    "status": "LOCKED_EXCEPT_PHYSICAL_UCI_YZ_AXIS_CALIBRATION",
+    "purpose": "Authoritative preprocessing and live signal contract for the EFRPS SisFall, HAR70+ and UCI HAR TensorFlow Lite pipelines.",
+    "master_imu_stream": {
+        "sampling_rate_hz": 200,
+        "expected_interval_ms": 5.0,
+        "channels": [
+            "acc_x",
+            "acc_y",
+            "acc_z",
+            "gyro_x",
+            "gyro_y",
+            "gyro_z"
+        ],
+        "acceleration_unit": "g",
+        "gyroscope_unit": "rad/s",
+        "timestamp_required": true,
+        "canonical_body_frame": {
+            "x_positive": "patient_right",
+            "y_positive": "down",
+            "z_positive": "forward",
+            "mounting_region": "waist_or_lower_back",
+            "require_consistent_physical_orientation": true
+        }
+    },
+    "stream_health": {
+        "version": "1.0",
+        "master_sampling_rate_hz": 200,
+        "expected_sample_interval_ms": 5.0,
+        "normal_jitter_tolerance_ms": 2.5,
+        "normal_interval_ms": {
+            "min": 2.5,
+            "max": 7.5
+        },
+        "missing_sample_policy": {
+            "method": "linear_interpolation",
+            "maximum_missing_samples": 2,
+            "maximum_gap_ms": 15.0
+        },
+        "large_gap_policy": {
+            "action": "invalidate_and_rebuild",
+            "reset": [
+                "sisfall_window_buffer",
+                "activity_window_buffer",
+                "resampler_filter_state",
+                "uci_gravity_filter_state",
+                "activity_smoothing_buffer"
+            ],
+            "sisfall_fresh_samples_required": 200,
+            "activity_fresh_samples_required": 128
+        },
+        "safety": {
+            "gap_is_fall": false,
+            "gap_is_nonfall": false,
+            "gap_is_valid_activity": false,
+            "active_emergency_cancelled_by_disconnect": false
+        }
+    },
+    "activity_resampler_200_to_50": {
+        "version": "1.0",
+        "purpose": "EFRPS live 200 Hz to 50 Hz activity-stream decimator",
+        "source_sampling_rate_hz": 200,
+        "target_sampling_rate_hz": 50,
+        "decimation_factor": 4,
+        "filter": {
+            "type": "Butterworth",
+            "mode": "lowpass",
+            "order": 3,
+            "cutoff_hz": 20.0,
+            "implementation": "causal_stateful_sos",
+            "sos_coefficients": [
+                [
+                    0.018098933007514428,
+                    0.036197866015028855,
+                    0.018098933007514428,
+                    1.0,
+                    -0.5095254494944288,
+                    0.0
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    1.0,
+                    -1.2505164308487402,
+                    0.5457233155094579
+                ]
+            ]
+        },
+        "important_runtime_rule": "Filter state persists continuously. Do not reset filter state for each window."
+    },
+    "sisfall": {
+        "role": "real_time_fall_detection",
+        "model_file": "ai/models/sisfall/tflite/sisfall_cnn_lstm_float32_select_tf_ops.tflite",
+        "runtime_requirement": "TFLITE_BUILTINS_PLUS_SELECT_TF_OPS",
+        "sampling_rate_hz": 200,
+        "window_samples": 200,
+        "window_duration_seconds": 1.0,
+        "stride_samples": 100,
+        "prediction_interval_seconds": 0.5,
+        "input_shape": [
+            1,
+            200,
+            6
+        ],
+        "input_dtype": "float32",
+        "source_from_master": true,
+        "axis_mapping": {
+            "acc_x": "+master.acc_x",
+            "acc_y": "+master.acc_y",
+            "acc_z": "+master.acc_z",
+            "gyro_x": "+master.gyro_x",
+            "gyro_y": "+master.gyro_y",
+            "gyro_z": "+master.gyro_z",
+            "status": "LOCKED"
+        },
+        "unit_conversion": {
+            "accelerometer": "none_master_is_already_g",
+            "gyroscope": "rad_per_second_to_degrees_per_second",
+            "gyroscope_formula": "gyro_dps = gyro_rad_s * 180 / pi"
+        },
+        "normalization": {
+            "type": "channelwise_zscore",
+            "formula": "(value - mean[channel]) / std[channel]",
+            "fit_scope": "SisFall final Training partition only",
+            "channels": [
+                "acc_x_g",
+                "acc_y_g",
+                "acc_z_g",
+                "gyro_x_dps",
+                "gyro_y_dps",
+                "gyro_z_dps"
+            ],
+            "mean": [
+                0.03321668569126,
+                -0.807276749042508,
+                -0.1559025844186637,
+                0.2435351238514806,
+                2.4906673829219965,
+                -0.3617390150647962
+            ],
+            "std": [
+                0.29280563848696484,
+                0.5429950761329355,
+                0.4625678166790722,
+                53.9241716253335,
+                36.39825167824625,
+                33.29030066493622
+            ]
+        },
+        "decision": {
+            "fall_probability_threshold": 0.323,
+            "threshold_source": "validation_selected",
+            "test_tuned": false,
+            "positive_window_name": "POSITIVE_FALL_WINDOW",
+            "event_merge_gap_seconds": 2.0,
+            "first_positive_window_creates_event": true
+        },
+        "labels": {
+            "0": "NON_FALL",
+            "1": "FALL"
+        }
+    },
+    "har70plus": {
+        "role": "elderly_activity_and_mobility_recognition",
+        "model_file": "ai/models/har70plus/tflite/har70plus_1dcnn_float32.tflite",
+        "runtime_requirement": "TFLITE_BUILTINS",
+        "sampling_rate_hz": 50,
+        "window_samples": 128,
+        "window_duration_seconds": 2.56,
+        "stride_samples": 64,
+        "prediction_interval_seconds": 1.28,
+        "input_shape": [
+            1,
+            128,
+            3
+        ],
+        "input_dtype": "float32",
+        "source_stream": "activity_resampler_200_to_50",
+        "axis_mapping": {
+            "back_x": "+master.acc_y",
+            "back_y": "-master.acc_x",
+            "back_z": "+master.acc_z",
+            "physical_meaning": {
+                "back_x": "down",
+                "back_y": "left",
+                "back_z": "forward"
+            },
+            "status": "LOCKED_FOR_CANONICAL_MASTER_FRAME"
+        },
+        "unit_conversion": {
+            "accelerometer": "none_master_is_already_g"
+        },
+        "normalization": {
+            "type": "channelwise_zscore",
+            "formula": "(value - mean[channel]) / std[channel]",
+            "fit_scope": "HAR70+ final Training subjects only",
+            "channels": [
+                "back_x",
+                "back_y",
+                "back_z"
+            ],
+            "mean": [
+                -0.8661341473310902,
+                -0.016504945799724034,
+                0.060195980753151856
+            ],
+            "std": [
+                0.2780233252894865,
+                0.157311317551182,
+                0.4334989040455261
+            ]
+        },
+        "labels": {
+            "0": "WALKING",
+            "1": "WALKING_UPSTAIRS",
+            "2": "WALKING_DOWNSTAIRS",
+            "3": "SITTING",
+            "4": "STANDING",
+            "5": "LAYING",
+            "6": "SHUFFLING"
+        }
+    },
+    "uci_har": {
+        "role": "general_activity_recognition",
+        "model_file": "ai/models/uci_har/tflite/uci_har_1dcnn_float32.tflite",
+        "runtime_requirement": "TFLITE_BUILTINS",
+        "sampling_rate_hz": 50,
+        "window_samples": 128,
+        "window_duration_seconds": 2.56,
+        "stride_samples": 64,
+        "prediction_interval_seconds": 1.28,
+        "input_shape": [
+            1,
+            128,
+            6
+        ],
+        "input_dtype": "float32",
+        "source_stream": "activity_resampler_200_to_50",
+        "required_channels": [
+            "body_acc_x",
+            "body_acc_y",
+            "body_acc_z",
+            "body_gyro_x",
+            "body_gyro_y",
+            "body_gyro_z"
+        ],
+        "axis_mapping": {
+            "uci_x": "-master_y",
+            "uci_x_physical_meaning": "approximately_up_when_standing",
+            "uci_y": "PHYSICAL_SIGN_CALIBRATION_REQUIRED",
+            "uci_y_physical_meaning": "lateral",
+            "uci_z": "PHYSICAL_SIGN_CALIBRATION_REQUIRED",
+            "uci_z_physical_meaning": "posterior_anterior",
+            "status": "PARTIALLY_LOCKED",
+            "important": "Do not deploy live UCI HAR inference until Y/Z physical sign mapping has been confirmed for the final wearable mounting."
+        },
+        "gravity_separation": {
+            "input": "total_acceleration_g_at_50hz",
+            "filter_type": "Butterworth_lowpass",
+            "order": 3,
+            "cutoff_hz": 0.3,
+            "sampling_rate_hz": 50,
+            "implementation": "causal_stateful_sos",
+            "sos_coefficients": [
+                [
+                    6.4518491290909294e-06,
+                    1.2903698258181859e-05,
+                    6.4518491290909294e-06,
+                    1.0,
+                    -0.9629940509502153,
+                    0.0
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    1.0,
+                    -1.9616121845004821,
+                    0.9630069546484734
+                ]
+            ],
+            "formula": "body_acc = total_acc - estimated_gravity",
+            "state_reset_each_window": false,
+            "reconstruction_audit": {
+                "official_train_only": true,
+                "rmse": 0.0011018836,
+                "mae": 0.0002348825,
+                "correlation": 0.9992774294,
+                "best_candidate": "order_3_causal_initialized"
+            }
+        },
+        "gyroscope_unit": "rad/s",
+        "normalization": {
+            "type": "StandardScaler",
+            "formula": "(value - mean[channel]) / scale[channel]",
+            "fit_scope": "UCI HAR model-development Training subjects only",
+            "channels": [
+                "body_acc_x",
+                "body_acc_y",
+                "body_acc_z",
+                "body_gyro_x",
+                "body_gyro_y",
+                "body_gyro_z"
+            ],
+            "mean": [
+                -0.0007060690631992468,
+                -0.00014724173259379083,
+                -0.0002541667759939449,
+                0.001990145942186493,
+                -0.0016825766105266209,
+                -0.0004420167476680512
+            ],
+            "scale": [
+                0.19920402258643166,
+                0.12400026248496146,
+                0.11057922354157479,
+                0.4105036971334064,
+                0.40174018416792556,
+                0.2665776937144853
+            ]
+        },
+        "labels": {
+            "0": "WALKING",
+            "1": "WALKING_UPSTAIRS",
+            "2": "WALKING_DOWNSTAIRS",
+            "3": "SITTING",
+            "4": "STANDING",
+            "5": "LAYING"
+        }
+    },
+    "activity_decision_layer": {
+        "rolling_prediction_count": 5,
+        "primary_smoothing": "majority_vote",
+        "tie_breaker": "highest_mean_probability_among_tied_classes",
+        "segment_change_confirmation": 2,
+        "segment_change_unit": "consecutive_smoothed_outputs",
+        "persistent_shuffling": {
+            "har70plus_requirement": "at_least_3_of_latest_5_predictions_are_SHUFFLING",
+            "uci_context_required": true,
+            "accepted_uci_context": [
+                "WALKING",
+                "WALKING_UPSTAIRS",
+                "WALKING_DOWNSTAIRS"
+            ],
+            "single_shuffling_prediction_changes_risk": false
+        }
+    },
+    "fall_risk_scoring_v1": {
+        "maximum_score": 100,
+        "components": {
+            "recent_serious_fall_event": {
+                "maximum_points": 40
+            },
+            "persistent_shuffling": {
+                "maximum_points": 25
+            },
+            "possible_fall_frequency": {
+                "maximum_points": 15
+            },
+            "mobility_decline": {
+                "maximum_points": 20
+            }
+        },
+        "categories": {
+            "LOW": [
+                0,
+                29
+            ],
+            "MODERATE": [
+                30,
+                59
+            ],
+            "HIGH": [
+                60,
+                100
+            ]
+        },
+        "safety_overrides": {
+            "serious_event_within_24h_minimum_score": 60,
+            "two_or_more_serious_events_within_7d_minimum_score": 80
+        },
+        "normal_recalculation_minutes": 15,
+        "immediate_recalculation_after_possible_fall_event": true,
+        "methodology": "interpretable application-level risk scoring; not a separately trained longitudinal future-fall neural predictor"
+    },
+    "safety_rules": {
+        "risk_score_can_suppress_immediate_fall_detection": false,
+        "test_results_used_for_post_test_tuning": false,
+        "stream_disconnect_is_fall": false,
+        "stream_disconnect_is_nonfall": false,
+        "active_emergency_cancelled_on_sensor_disconnect": false
+    }
+}

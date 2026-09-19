@@ -1,0 +1,24 @@
+{
+    "model": "EFRPS SisFall CNN-LSTM",
+    "conversion": "TFLITE_BUILTINS + SELECT_TF_OPS",
+    "requires_flex_delegate": true,
+    "precision": "Float32",
+    "input_shape": [
+        1,
+        200,
+        6
+    ],
+    "input_dtype": "float32",
+    "output": "Fall probability",
+    "decision_threshold": 0.323,
+    "verification_dataset": "Validation",
+    "verification_samples": 512,
+    "maximum_absolute_difference": 1.7881393432617188e-07,
+    "mean_absolute_difference": 1.7173050537167e-08,
+    "class_agreement": 1.0,
+    "class_disagreements": 0,
+    "keras_file_size_mb": 1.770033836364746,
+    "tflite_file_size_mb": 0.5760841369628906,
+    "desktop_keras_ms_per_sample": 1.0864820312690426,
+    "desktop_tflite_ms_per_sample": 1.6740941406396814
+}

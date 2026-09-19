@@ -1,0 +1,34 @@
+{
+    "model_name": "EFRPS SisFall CNN-LSTM",
+    "task": "Binary Fall Detection",
+    "architecture": "CNN-LSTM",
+    "input_shape": [
+        200,
+        6
+    ],
+    "sampling_frequency_hz": 200,
+    "window_duration_seconds": 1.0,
+    "channels": [
+        "ADXL345_acc_x",
+        "ADXL345_acc_y",
+        "ADXL345_acc_z",
+        "ITG3200_gyro_x",
+        "ITG3200_gyro_y",
+        "ITG3200_gyro_z"
+    ],
+    "output_labels": {
+        "0": "Non-Fall",
+        "1": "Fall"
+    },
+    "decision_threshold": 0.323,
+    "threshold_selection": "Validation-set operating point targeting >=95% Fall Recall",
+    "validation_recall": 0.9517,
+    "validation_specificity": 0.903,
+    "test_accuracy": 0.917937927406628,
+    "test_precision": 0.4053518334985134,
+    "test_recall": 0.9445727482678984,
+    "test_specificity": 0.9163296611351276,
+    "test_f1": 0.5672676837725381,
+    "test_roc_auc": 0.9782431354412805,
+    "test_pr_auc": 0.8333111884569586
+}

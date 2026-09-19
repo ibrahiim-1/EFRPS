@@ -1,0 +1,60 @@
+{
+    "dataset": "UCI HAR",
+    "task": "general_activity_recognition",
+    "status": "FINAL_TEST_EVALUATED",
+    "architecture": "1D CNN",
+    "input_shape": [
+        128,
+        6
+    ],
+    "sampling_rate_hz": 50,
+    "window_samples": 128,
+    "window_duration_seconds": 2.56,
+    "channels": [
+        "body_acc_x",
+        "body_acc_y",
+        "body_acc_z",
+        "body_gyro_x",
+        "body_gyro_y",
+        "body_gyro_z"
+    ],
+    "label_mapping": {
+        "0": "WALKING",
+        "1": "WALKING_UPSTAIRS",
+        "2": "WALKING_DOWNSTAIRS",
+        "3": "SITTING",
+        "4": "STANDING",
+        "5": "LAYING"
+    },
+    "model_selection": {
+        "primary_metric": "validation_macro_f1",
+        "validation_macro_f1": 0.91422,
+        "selected_architecture": "1D CNN",
+        "alternative_architecture_required": false,
+        "test_used_for_selection": false
+    },
+    "normalization": {
+        "final_scaler": "ModelDevelopmentSplit/sensor_scaler.joblib",
+        "scaler_fit_scope": "model-development Training subjects only",
+        "test_refit": false
+    },
+    "official_test_subjects": [
+        2,
+        4,
+        9,
+        10,
+        12,
+        13,
+        18,
+        20,
+        24
+    ],
+    "test_metrics": {
+        "accuracy": 0.9440108585001696,
+        "balanced_accuracy": 0.9453850504869729,
+        "macro_precision": 0.9480289214638594,
+        "macro_recall": 0.9453850504869729,
+        "macro_f1": 0.9461265853297532,
+        "weighted_f1": 0.9442237223125065
+    }
+}

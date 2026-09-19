@@ -1,0 +1,202 @@
+<mxfile host="app.diagrams.net">
+  <diagram id="efrps-interface-06"
+    name="Hospital Emergency Details and Response">
+    <mxGraphModel dx="1300" dy="1150" grid="1" gridSize="10"
+      guides="1" tooltips="1" connect="1" arrows="1" fold="1"
+      page="1" pageScale="1" pageWidth="1300" pageHeight="1150"
+      math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+
+        <!-- Heading -->
+        <mxCell id="title"
+          value="EFRPS — Proposed Hospital Emergency Interface"
+          style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=25;fontStyle=1;fontColor=#172B4D;"
+          vertex="1" parent="1">
+          <mxGeometry x="40" y="20" width="1220" height="45" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="subtitle"
+          value="Illustrative incident and hospital response — not an operational emergency-service connection"
+          style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=15;fontColor=#596579;"
+          vertex="1" parent="1">
+          <mxGeometry x="70" y="75" width="1160" height="35" as="geometry"/>
+        </mxCell>
+
+        <!-- SCREEN A -->
+        <mxCell id="frameA" value=""
+          style="rounded=1;arcSize=5;html=1;fillColor=#FFFFFF;strokeColor=#243746;strokeWidth=2;"
+          vertex="1" parent="1">
+          <mxGeometry x="70" y="140" width="540" height="835" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="backA" value="‹  Assigned incidents"
+          style="text;html=1;align=left;fontFamily=Arial;fontSize=16;fontColor=#156F78;"
+          vertex="1" parent="1">
+          <mxGeometry x="100" y="165" width="480" height="35" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="headingA" value="Emergency details"
+          style="text;html=1;align=left;fontFamily=Arial;fontSize=27;fontStyle=1;fontColor=#172B4D;"
+          vertex="1" parent="1">
+          <mxGeometry x="100" y="215" width="480" height="45" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="incidentIdA"
+          value="Incident: DEMO-001 · Example Patient"
+          style="text;html=1;align=left;whiteSpace=wrap;fontFamily=Arial;fontSize=16;fontColor=#596579;"
+          vertex="1" parent="1">
+          <mxGeometry x="100" y="270" width="480" height="35" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="eventCard"
+          value="&lt;b&gt;Emergency: help requested&lt;/b&gt;&lt;br&gt;&lt;br&gt;Patient selected CALL FOR HELP&lt;br&gt;Event time: today at 10:22"
+          style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#FFF0EB;strokeColor=#D8A38F;align=left;spacing=15;fontFamily=Arial;fontSize=18;fontColor=#753822;"
+          vertex="1" parent="1">
+          <mxGeometry x="100" y="325" width="480" height="120" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="deliveryCard"
+          value="&lt;b&gt;Notification status&lt;/b&gt;&lt;br&gt;Submitted to delivery service at 10:23&lt;br&gt;Delivery confirmation unavailable"
+          style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#FFF6DF;strokeColor=#D4BA76;align=left;spacing=15;fontFamily=Arial;fontSize=17;fontColor=#6B531A;"
+          vertex="1" parent="1">
+          <mxGeometry x="100" y="465" width="480" height="100" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="hospitalStatusA"
+          value="&lt;b&gt;Hospital response&lt;/b&gt;&lt;br&gt;No acknowledgement recorded"
+          style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#CCD5DE;align=left;spacing=15;fontFamily=Arial;fontSize=18;fontColor=#243746;"
+          vertex="1" parent="1">
+          <mxGeometry x="100" y="585" width="480" height="85" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="acknowledgeButton"
+          value="Acknowledge incident"
+          style="rounded=1;arcSize=12;html=1;fillColor=#156F78;strokeColor=#156F78;fontFamily=Arial;fontSize=20;fontStyle=1;fontColor=#FFFFFF;"
+          vertex="1" parent="1">
+          <mxGeometry x="100" y="700" width="480" height="65" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="ackExplanation"
+          value="Acknowledgement records that authorised hospital staff have received this incident for review. It does not record dispatch or treatment."
+          style="text;html=1;align=left;whiteSpace=wrap;fontFamily=Arial;fontSize=16;fontColor=#596579;"
+          vertex="1" parent="1">
+          <mxGeometry x="100" y="790" width="480" height="85" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="clinicalNote"
+          value="The emergency reason does not confirm a fall or injury."
+          style="text;html=1;align=left;whiteSpace=wrap;fontFamily=Arial;fontSize=15;fontColor=#596579;"
+          vertex="1" parent="1">
+          <mxGeometry x="100" y="900" width="480" height="45" as="geometry"/>
+        </mxCell>
+
+        <!-- SCREEN B -->
+        <mxCell id="frameB" value=""
+          style="rounded=1;arcSize=5;html=1;fillColor=#FFFFFF;strokeColor=#243746;strokeWidth=2;"
+          vertex="1" parent="1">
+          <mxGeometry x="690" y="140" width="540" height="835" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="backB" value="‹  Emergency details"
+          style="text;html=1;align=left;fontFamily=Arial;fontSize=16;fontColor=#156F78;"
+          vertex="1" parent="1">
+          <mxGeometry x="720" y="165" width="480" height="35" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="headingB" value="Record response update"
+          style="text;html=1;align=left;whiteSpace=wrap;fontFamily=Arial;fontSize=26;fontStyle=1;fontColor=#172B4D;"
+          vertex="1" parent="1">
+          <mxGeometry x="720" y="215" width="480" height="45" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="incidentIdB"
+          value="Incident: DEMO-001 · Example Patient"
+          style="text;html=1;align=left;whiteSpace=wrap;fontFamily=Arial;fontSize=16;fontColor=#596579;"
+          vertex="1" parent="1">
+          <mxGeometry x="720" y="270" width="480" height="35" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="acknowledgedCard"
+          value="&lt;b&gt;Acknowledgement recorded&lt;/b&gt;&lt;br&gt;Example Hospital Staff · today at 10:25"
+          style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#E8F4F3;strokeColor=#A1C9C5;align=left;spacing=15;fontFamily=Arial;fontSize=17;fontColor=#125D65;"
+          vertex="1" parent="1">
+          <mxGeometry x="720" y="325" width="480" height="85" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="statusLabel"
+          value="Hospital response status"
+          style="text;html=1;align=left;fontFamily=Arial;fontSize=17;fontStyle=1;fontColor=#243746;"
+          vertex="1" parent="1">
+          <mxGeometry x="720" y="440" width="480" height="30" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="statusInput"
+          value="Under review                                      ▾"
+          style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#A8B5C2;align=left;spacingLeft=15;fontFamily=Arial;fontSize=18;fontColor=#243746;"
+          vertex="1" parent="1">
+          <mxGeometry x="720" y="480" width="480" height="55" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="notesLabel"
+          value="Response note"
+          style="text;html=1;align=left;fontFamily=Arial;fontSize=17;fontStyle=1;fontColor=#243746;"
+          vertex="1" parent="1">
+          <mxGeometry x="720" y="560" width="480" height="30" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="notesInput"
+          value="Enter the action taken or the current response information."
+          style="rounded=1;arcSize=8;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#A8B5C2;align=left;verticalAlign=top;spacing=15;fontFamily=Arial;fontSize=17;fontColor=#667588;"
+          vertex="1" parent="1">
+          <mxGeometry x="720" y="600" width="480" height="120" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="auditExplanation"
+          value="Your account and the submission time will be recorded with this update."
+          style="text;html=1;align=left;whiteSpace=wrap;fontFamily=Arial;fontSize=16;fontColor=#596579;"
+          vertex="1" parent="1">
+          <mxGeometry x="720" y="740" width="480" height="55" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="saveButton"
+          value="Save response update"
+          style="rounded=1;arcSize=12;html=1;fillColor=#156F78;strokeColor=#156F78;fontFamily=Arial;fontSize=20;fontStyle=1;fontColor=#FFFFFF;"
+          vertex="1" parent="1">
+          <mxGeometry x="720" y="815" width="480" height="65" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="originalEventNote"
+          value="The original emergency reason remains in the incident record."
+          style="text;html=1;align=left;whiteSpace=wrap;fontFamily=Arial;fontSize=15;fontColor=#596579;"
+          vertex="1" parent="1">
+          <mxGeometry x="720" y="900" width="480" height="45" as="geometry"/>
+        </mxCell>
+
+        <!-- Figure captions -->
+        <mxCell id="captionA"
+          value="(a) Incident awaiting hospital acknowledgement"
+          style="text;html=1;align=center;whiteSpace=wrap;fontFamily=Arial;fontSize=17;fontStyle=1;fontColor=#172B4D;"
+          vertex="1" parent="1">
+          <mxGeometry x="70" y="995" width="540" height="45" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="captionB"
+          value="(b) Hospital response update"
+          style="text;html=1;align=center;whiteSpace=wrap;fontFamily=Arial;fontSize=17;fontStyle=1;fontColor=#172B4D;"
+          vertex="1" parent="1">
+          <mxGeometry x="690" y="995" width="540" height="45" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="figureNote"
+          value="Proposed interfaces for approved hospital accounts authorised for the incident. Names and times are illustrative. “Under review” is a proposed hospital-response label, not a Python fall-event state. Response options, recipient routing and notification services remain to be implemented."
+          style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=14;fontColor=#596579;"
+          vertex="1" parent="1">
+          <mxGeometry x="70" y="1060" width="1160" height="70" as="geometry"/>
+        </mxCell>
+
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
