@@ -2,6 +2,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../admin/presentation/admin_dashboard_screen.dart';
+import '../../caretaker/presentation/caretaker_dashboard_screen.dart';
+import '../../hospital/presentation/hospital_dashboard_screen.dart';
 import '../../patient/presentation/patient_dashboard_screen.dart';
 import 'forgot_password_screen.dart';
 import 'hospital_registration_screen.dart';
@@ -255,6 +258,53 @@ class _LoginScreenState extends State<LoginScreen> {
                               },
                               child: const Text(
                                 'Development preview: Patient dashboard',
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: () {
+                                Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) =>
+                                        const CaretakerDashboardScreen(
+                                          isDevelopmentPreview: true,
+                                        ),
+                                  ),
+                                );
+                              },
+                              child: const Text(
+                                'Development preview: Caretaker dashboard',
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: () {
+                                Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) =>
+                                        const HospitalDashboardScreen(
+                                          isDevelopmentPreview: true,
+                                        ),
+                                  ),
+                                );
+                              },
+                              child: const Text(
+                                'Development preview: Hospital dashboard',
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: () {
+                                Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => const AdminDashboardScreen(
+                                      isDevelopmentPreview: true,
+                                    ),
+                                  ),
+                                );
+                              },
+                              child: const Text(
+                                'Development preview: Admin dashboard',
                                 textAlign: TextAlign.center,
                               ),
                             ),

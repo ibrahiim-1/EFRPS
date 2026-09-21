@@ -1,7 +1,12 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../emergency/presentation/fall_confirmation_demo_screen.dart';
 import 'activity_history_screen.dart';
+import 'caretaker_links_screen.dart';
+import 'emergency_incident_log_screen.dart';
+import 'risk_assessment_screen.dart';
 
 /// Patient dashboard showing the disconnected / no-data state from Figure 4.9(b).
 ///
@@ -130,6 +135,23 @@ class PatientDashboardScreen extends StatelessWidget {
                           },
                           child: const Text('Reconnect wearable'),
                         ),
+                        if (kDebugMode && isDevelopmentPreview) ...[
+                          const SizedBox(height: 16),
+                          TextButton(
+                            onPressed: () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) =>
+                                      const FallConfirmationDemoScreen(),
+                                ),
+                              );
+                            },
+                            child: const Text(
+                              'Development preview: Possible fall',
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 12),
                         _DashboardActionButton(
                           label: 'Activity history',
@@ -145,9 +167,10 @@ class PatientDashboardScreen extends StatelessWidget {
                         _DashboardActionButton(
                           label: 'Risk assessment',
                           onPressed: () {
-                            _showMessage(
-                              context,
-                              'The risk assessment screen will be added later.',
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const RiskAssessmentScreen(),
+                              ),
                             );
                           },
                         ),
@@ -155,9 +178,11 @@ class PatientDashboardScreen extends StatelessWidget {
                         _DashboardActionButton(
                           label: 'Emergency Incident Log',
                           onPressed: () {
-                            _showMessage(
-                              context,
-                              'The emergency incident log screen will be added later.',
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) =>
+                                    const EmergencyIncidentLogScreen(),
+                              ),
                             );
                           },
                         ),
@@ -165,9 +190,10 @@ class PatientDashboardScreen extends StatelessWidget {
                         _DashboardActionButton(
                           label: 'Manage caretaker links',
                           onPressed: () {
-                            _showMessage(
-                              context,
-                              'Caretaker link management will be added later.',
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const CaretakerLinksScreen(),
+                              ),
                             );
                           },
                         ),
