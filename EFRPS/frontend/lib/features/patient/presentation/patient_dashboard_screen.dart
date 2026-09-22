@@ -411,7 +411,9 @@ class _PreviewBanner extends StatelessWidget {
         border: Border.all(color: AppColors.noticeBorder),
       ),
       child: const Text(
-        'Development preview — not an authenticated session.',
+        'Development preview — Bilal Ahmed demo patient. Shared in-memory '
+        'link demo; restarting the app resets this state. Not an '
+        'authenticated session.',
         style: TextStyle(
           color: AppColors.noticeText,
           fontSize: 14,

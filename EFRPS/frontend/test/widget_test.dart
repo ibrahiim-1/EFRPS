@@ -499,7 +499,7 @@ void main() {
 
     expect(find.text('Your dashboard'), findsOneWidget);
     expect(
-      find.text('Development preview — not an authenticated session.'),
+      find.textContaining('Development preview — Bilal Ahmed demo patient'),
       findsOneWidget,
     );
     expect(find.text('Wearable disconnected'), findsOneWidget);
@@ -813,12 +813,16 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.text('Preview — sample caretaker accounts'), findsOneWidget);
+    expect(
+      find.textContaining('shared in-memory link demo for Bilal Ahmed'),
+      findsOneWidget,
+    );
     expect(find.text('Find a caretaker'), findsOneWidget);
-    expect(find.text('Amina Hassan'), findsOneWidget);
-    expect(find.text('amina.hassan@example.com'), findsOneWidget);
-    expect(find.text('Omar Siddiqui'), findsOneWidget);
-    expect(find.text('Sara Malik'), findsOneWidget);
+    expect(find.text('Nadia Khan'), findsOneWidget);
+    expect(find.text('nadia.khan.demo@example.com'), findsOneWidget);
+    expect(find.text('Farooq Iqbal'), findsOneWidget);
+    expect(find.text('Leila Rahman'), findsOneWidget);
+    expect(find.text('Amina Hassan'), findsNothing);
     expect(find.text('Caretaker approval required'), findsOneWidget);
     expect(
       find.text(
@@ -841,15 +845,15 @@ void main() {
     await tester.enterText(searchField, 'zzz-no-match');
     await tester.pumpAndSettle();
     expect(find.text('No matching caretakers'), findsOneWidget);
-    expect(find.text('Amina Hassan'), findsNothing);
+    expect(find.text('Nadia Khan'), findsNothing);
 
-    await tester.enterText(searchField, 'omar');
+    await tester.enterText(searchField, 'farooq');
     await tester.pumpAndSettle();
-    expect(find.text('Omar Siddiqui'), findsOneWidget);
-    expect(find.text('Amina Hassan'), findsNothing);
-    expect(find.text('Sara Malik'), findsNothing);
+    expect(find.text('Farooq Iqbal'), findsOneWidget);
+    expect(find.text('Nadia Khan'), findsNothing);
+    expect(find.text('Leila Rahman'), findsNothing);
 
-    await tester.tap(find.text('Omar Siddiqui'));
+    await tester.tap(find.text('Farooq Iqbal'));
     await tester.pumpAndSettle();
     expect(find.byIcon(Icons.radio_button_checked), findsOneWidget);
 
@@ -858,12 +862,11 @@ void main() {
     );
     await tester.tap(find.widgetWithText(FilledButton, 'Send link request'));
     await tester.pumpAndSettle();
-    expect(
-      find.text('Preview only. Link request submission is not connected yet.'),
-      findsOneWidget,
-    );
-    expect(find.textContaining('Pending'), findsNothing);
-    expect(find.text('Request status'), findsNothing);
+    expect(find.text('Link request sent.'), findsOneWidget);
+    expect(find.text('Link request pending'), findsOneWidget);
+    expect(find.text('Farooq Iqbal'), findsOneWidget);
+    expect(find.text('Status: Pending'), findsOneWidget);
+    expect(find.text('Send link request'), findsNothing);
 
     await tester.tap(find.text('‹  Dashboard'));
     await tester.pumpAndSettle();
@@ -923,9 +926,14 @@ void main() {
 
     expect(find.text('Caretaker dashboard'), findsOneWidget);
     expect(
-      find.text('Development preview — not an authenticated session.'),
+      find.textContaining('viewing as Nadia Khan (demo caretaker)'),
       findsOneWidget,
     );
+    expect(
+      find.textContaining('restarting the app resets this state'),
+      findsOneWidget,
+    );
+    expect(find.text('Viewing as Nadia Khan (demo caretaker)'), findsOneWidget);
     expect(find.text('Linked patients'), findsOneWidget);
     expect(find.text('No linked patients yet'), findsOneWidget);
     expect(

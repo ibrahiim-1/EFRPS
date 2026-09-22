@@ -1,18 +1,21 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../../core/links/demo_link_accounts.dart';
+import '../../../core/links/development_link_demo.dart';
+import '../../../core/links/link_models.dart';
 import '../../../core/theme/app_theme.dart';
 import '../data/sample_linked_patient.dart';
 import 'link_requests_screen.dart';
 import 'linked_patient_summary_screen.dart';
 import 'unlink_requests_screen.dart';
 
-/// Initial caretaker dashboard empty state.
+/// Caretaker dashboard empty/linked state.
 ///
 /// Locked workflow: patients send link requests to an existing caretaker;
 /// the caretaker accepts or rejects. Unlink also requires caretaker approval.
-/// This screen does not invent linked patients or copy Figure 4.12(c)’s
-/// populated monitoring summary.
+/// Linked patients come from the shared development [LinkService] only —
+/// archived risk/activity/incident fixtures are not attached here.
 class CaretakerDashboardScreen extends StatelessWidget {
   const CaretakerDashboardScreen({
     super.key,
@@ -24,6 +27,13 @@ class CaretakerDashboardScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final demo = DevelopmentLinkDemo.maybeOf(context);
+    final linked = demo == null
+        ? const <CaretakerRelationship>[]
+        : demo.linkService.activeRelationshipsForCaretaker(
+            demo.previewCaretaker.id,
+          );
+
     return Scaffold(
       backgroundColor: AppColors.white,
       body: SafeArea(
@@ -45,7 +55,11 @@ class CaretakerDashboardScreen extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         if (isDevelopmentPreview) ...[
-                          const _PreviewBanner(),
+                          _PreviewBanner(
+                            caretakerName:
+                                demo?.previewCaretaker.displayName ??
+                                'demo caretaker',
+                          ),
                           const SizedBox(height: 16),
                           Align(
                             alignment: Alignment.centerLeft,
@@ -80,6 +94,19 @@ class CaretakerDashboardScreen extends StatelessWidget {
                             height: 1.2,
                           ),
                         ),
+                        if (demo != null) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            'Viewing as ${demo.previewCaretaker.displayName} '
+                            '(demo caretaker)',
+                            style: const TextStyle(
+                              color: AppColors.muted,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w400,
+                              height: 1.35,
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 24),
                         const Text(
                           'Linked patients',
@@ -91,7 +118,16 @@ class CaretakerDashboardScreen extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 12),
-                        const _EmptyLinkedPatientsCard(),
+                        if (linked.isEmpty)
+                          const _EmptyLinkedPatientsCard()
+                        else
+                          for (var i = 0; i < linked.length; i++) ...[
+                            if (i > 0) const SizedBox(height: 10),
+                            _LinkedPatientCard(
+                              relationship: linked[i],
+                              patient: demo?.patient,
+                            ),
+                          ],
                         if (kDebugMode && isDevelopmentPreview) ...[
                           const SizedBox(height: 16),
                           TextButton(
@@ -144,6 +180,77 @@ class CaretakerDashboardScreen extends StatelessWidget {
             );
           },
         ),
+      ),
+    );
+  }
+}
+
+class _LinkedPatientCard extends StatelessWidget {
+  const _LinkedPatientCard({required this.relationship, required this.patient});
+
+  final CaretakerRelationship relationship;
+  final DemoLinkAccount? patient;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDemoPatient =
+        patient != null && relationship.patientId == patient!.id;
+    final name = isDemoPatient ? patient!.displayName : relationship.patientId;
+    final email = isDemoPatient ? patient!.email : '';
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+      decoration: BoxDecoration(
+        color: AppColors.cardFill,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.cardBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            name,
+            style: const TextStyle(
+              color: AppColors.navy,
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              height: 1.25,
+            ),
+          ),
+          if (email.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              email,
+              style: const TextStyle(
+                color: AppColors.muted,
+                fontSize: 15,
+                fontWeight: FontWeight.w400,
+                height: 1.3,
+              ),
+            ),
+          ],
+          const SizedBox(height: 10),
+          const Text(
+            'Link status: Active',
+            style: TextStyle(
+              color: AppColors.label,
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              height: 1.3,
+            ),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Monitoring summaries are not attached to this demo link yet.',
+            style: TextStyle(
+              color: AppColors.muted,
+              fontSize: 14,
+              fontWeight: FontWeight.w400,
+              height: 1.35,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -221,7 +328,9 @@ class _DashboardActionButton extends StatelessWidget {
 }
 
 class _PreviewBanner extends StatelessWidget {
-  const _PreviewBanner();
+  const _PreviewBanner({required this.caretakerName});
+
+  final String caretakerName;
 
   @override
   Widget build(BuildContext context) {
@@ -233,9 +342,11 @@ class _PreviewBanner extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: AppColors.noticeBorder),
       ),
-      child: const Text(
-        'Development preview — not an authenticated session.',
-        style: TextStyle(
+      child: Text(
+        'Development preview — viewing as $caretakerName (demo caretaker). '
+        'Shared in-memory link demo; restarting the app resets this state. '
+        'Not an authenticated session.',
+        style: const TextStyle(
           color: AppColors.noticeText,
           fontSize: 14,
           fontWeight: FontWeight.w500,
