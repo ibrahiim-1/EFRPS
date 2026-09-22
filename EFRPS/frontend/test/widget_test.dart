@@ -5,9 +5,19 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:efrps_mobile/app.dart';
 import 'package:efrps_mobile/features/hospital/data/hospital_response_status.dart';
+import 'package:efrps_mobile/features/patient/data/activity_history_records.dart';
+import 'package:efrps_mobile/features/patient/data/patient_fall_event_records.dart';
+import 'package:efrps_mobile/features/patient/data/risk_assessment_snapshot.dart';
 import 'package:efrps_mobile/features/patient/emergency/fall_confirmation_preview_controller.dart';
 import 'package:efrps_mobile/features/patient/emergency/fall_confirmation_statuses.dart';
 import 'package:efrps_mobile/features/patient/emergency/presentation/fall_confirmation_demo_screen.dart';
+import 'package:efrps_mobile/features/patient/presentation/patient_dashboard_screen.dart';
+import 'package:efrps_mobile/features/patient/presentation/activity_history_screen.dart';
+import 'package:efrps_mobile/features/patient/presentation/emergency_incident_log_screen.dart';
+import 'package:efrps_mobile/features/patient/presentation/risk_assessment_screen.dart';
+import 'package:efrps_mobile/features/patient/presentation/sample_activity_history_preview_screen.dart';
+import 'package:efrps_mobile/features/patient/presentation/sample_incident_log_preview_screen.dart';
+import 'package:efrps_mobile/features/patient/presentation/sample_risk_assessment_preview_screen.dart';
 
 Finder emailField() =>
     find.widgetWithText(TextFormField, 'Enter your email address');
@@ -2204,4 +2214,861 @@ void main() {
     expect(find.widgetWithText(FilledButton, 'Sign in'), findsOneWidget);
     expect(find.text('Admin'), findsNothing);
   });
+
+  testWidgets(
+    'Sample risk assessment shows final score apart from subtotal and override',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const EfrpsApp());
+      await openPatientDashboardPreview(tester);
+
+      expect(find.text('No assessment available'), findsOneWidget);
+      expect(
+        find.text('Development preview: Sample risk assessment'),
+        findsOneWidget,
+      );
+
+      final sample = find.text('Development preview: Sample risk assessment');
+      await tester.ensureVisible(sample);
+      await tester.tap(sample);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Preview — synthetic reference assessment'),
+        findsOneWidget,
+      );
+      expect(find.text('80 / 100 — HIGH'), findsOneWidget);
+      expect(find.text('Factor subtotal: 64 points'), findsOneWidget);
+      expect(find.text('40 / 40'), findsOneWidget);
+      expect(find.text('18 / 25'), findsOneWidget);
+      expect(find.text('6 / 15'), findsOneWidget);
+      expect(find.text('Assessed: 2026-09-10T09:05:00'), findsOneWidget);
+      expect(
+        find.text(
+          'Two or more serious emergencies within seven days set a minimum score of 80.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text('The risk score is not a percentage chance of falling.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Today'), findsNothing);
+      expect(find.text('64 / 100 — HIGH'), findsNothing);
+      expect(find.text('No assessment available'), findsNothing);
+
+      await tester.tap(find.text('‹  Dashboard'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Your dashboard'), findsOneWidget);
+      expect(find.text('No assessment available'), findsOneWidget);
+      expect(find.text('80 / 100 — HIGH'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'Sample risk assessment keeps an established baseline with unavailable decline',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const EfrpsApp());
+      await openPatientDashboardPreview(tester);
+
+      final sample = find.text('Development preview: Sample risk assessment');
+      await tester.ensureVisible(sample);
+      await tester.tap(sample);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Mobility decline'), findsOneWidget);
+      expect(find.text('Unavailable'), findsOneWidget);
+      expect(find.text('0 / 20'), findsNothing);
+      expect(
+        find.text('Current-day waking coverage is insufficient.'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Baseline established using 7 valid days.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('BASELINE_NOT_ESTABLISHED'), findsNothing);
+      expect(find.textContaining('baseline not established'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'Ordinary risk assessment route stays empty beside the sample preview',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const EfrpsApp());
+      await openPatientDashboardPreview(tester);
+
+      final riskAssessment = find.text('Risk assessment');
+      await tester.ensureVisible(riskAssessment);
+      await tester.tap(riskAssessment);
+      await tester.pumpAndSettle();
+
+      expect(find.text('No assessment available'), findsOneWidget);
+      expect(find.text('80 / 100 — HIGH'), findsNothing);
+      expect(
+        find.text('Preview — synthetic reference assessment'),
+        findsNothing,
+      );
+      expect(find.text('Factor subtotal: 64 points'), findsNothing);
+      expect(find.textContaining('2026-09-10'), findsNothing);
+    },
+  );
+
+  testWidgets('Malformed risk fixture does not fabricate a score', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SampleRiskAssessmentPreviewScreen(
+          readFixture: () async => '''
+              {
+                "calculated_at": "2026-09-10T09:05:00",
+                "risk": {
+                  "raw_score": 0,
+                  "risk_level": "LOW",
+                  "components": {},
+                  "safety_overrides": []
+                }
+              }
+            ''',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Reference assessment could not be read.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('/ 100'), findsNothing);
+    expect(find.text('LOW'), findsNothing);
+    expect(find.text('HIGH'), findsNothing);
+    expect(find.textContaining('points'), findsNothing);
+    expect(find.text('0 / 20'), findsNothing);
+  });
+
+  testWidgets('Sample risk preview shows a loading state before a score', (
+    WidgetTester tester,
+  ) async {
+    final completer = Completer<String>();
+    addTearDown(() {
+      if (!completer.isCompleted) {
+        completer.complete('{');
+      }
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SampleRiskAssessmentPreviewScreen(
+          readFixture: () => completer.future,
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Loading reference assessment'), findsOneWidget);
+    expect(find.textContaining('/ 100'), findsNothing);
+    expect(find.text('HIGH'), findsNothing);
+
+    completer.complete('{');
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Reference assessment could not be read.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('/ 100'), findsNothing);
+  });
+
+  testWidgets('Unmeasured mobility decline is not shown as 0/20', (
+    WidgetTester tester,
+  ) async {
+    final snapshot = parseRiskAssessmentSnapshot('''
+        {
+          "calculated_at": "2026-09-10T09:05:00",
+          "risk": {
+            "raw_score": 64,
+            "final_score": 80,
+            "risk_level": "HIGH",
+            "components": {
+              "recent_serious_fall_event": {"points": 40, "maximum": 40},
+              "mobility_decline": {
+                "points": 0,
+                "maximum": 20,
+                "decline_ratio": null
+              }
+            },
+            "safety_overrides": []
+          }
+        }
+      ''');
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: RiskAssessmentScreen(
+          snapshot: snapshot,
+          isSyntheticPreview: true,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('80 / 100 — HIGH'), findsOneWidget);
+    expect(find.text('Factor subtotal: 64 points'), findsOneWidget);
+    expect(find.text('40 / 40'), findsOneWidget);
+    expect(find.text('Unavailable'), findsAtLeastNWidgets(1));
+    expect(find.text('0 / 20'), findsNothing);
+    expect(
+      find.text('Current-day waking coverage is insufficient.'),
+      findsNothing,
+    );
+    expect(find.textContaining('BASELINE_NOT_ESTABLISHED'), findsNothing);
+    expect(
+      find.text(
+        'Two or more serious emergencies within seven days set a minimum score of 80.',
+      ),
+      findsNothing,
+    );
+  });
+
+  testWidgets(
+    'Sample risk assessment narrow and wide layouts scroll without overflow',
+    (WidgetTester tester) async {
+      final errors = <FlutterErrorDetails>[];
+      final previous = FlutterError.onError;
+      FlutterError.onError = (details) {
+        errors.add(details);
+        previous?.call(details);
+      };
+      addTearDown(() async {
+        FlutterError.onError = previous;
+        tester.platformDispatcher.clearTextScaleFactorTestValue();
+        await tester.binding.setSurfaceSize(null);
+      });
+
+      Future<void> openAt(Size size, double textScale) async {
+        errors.clear();
+        await tester.binding.setSurfaceSize(size);
+        tester.platformDispatcher.textScaleFactorTestValue = textScale;
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpWidget(const EfrpsApp());
+
+        final preview = find.text('Development preview: Patient dashboard');
+        await tester.ensureVisible(preview);
+        await tester.pumpAndSettle();
+        await tester.tap(preview);
+        await tester.pumpAndSettle();
+
+        final sample = find.text('Development preview: Sample risk assessment');
+        await tester.ensureVisible(sample);
+        await tester.tap(sample);
+        await tester.pumpAndSettle();
+
+        final score = find.text('80 / 100 — HIGH');
+        final disclaimer = find.text(
+          'The risk score is not a percentage chance of falling.',
+        );
+        await tester.ensureVisible(score);
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(disclaimer);
+        await tester.pumpAndSettle();
+
+        expect(score, findsOneWidget);
+        expect(disclaimer, findsOneWidget);
+        expect(find.text('Mobility decline'), findsOneWidget);
+        expect(find.text('0 / 20'), findsNothing);
+        expect(
+          tester.getRect(disclaimer).bottom,
+          lessThanOrEqualTo(size.height),
+        );
+        expect(
+          errors.where((error) => error.toString().contains('overflowed')),
+          isEmpty,
+        );
+      }
+
+      await openAt(const Size(320, 480), 1.3);
+      await openAt(const Size(900, 1200), 1.0);
+    },
+  );
+
+  testWidgets('Patient dashboard hides the sample risk entry outside preview', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: PatientDashboardScreen()));
+    expect(
+      find.text('Development preview: Sample risk assessment'),
+      findsNothing,
+    );
+    expect(find.text('Development preview: Sample incident log'), findsNothing);
+    expect(find.text('No assessment available'), findsOneWidget);
+  });
+
+  Future<void> openSampleIncidentLog(WidgetTester tester) async {
+    final sample = find.text('Development preview: Sample incident log');
+    await tester.ensureVisible(sample);
+    await tester.tap(sample);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('Sample incident log lists four reference events newest first', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(const EfrpsApp());
+    await openPatientDashboardPreview(tester);
+    await openSampleIncidentLog(tester);
+
+    expect(find.text('Emergency Incident Log'), findsOneWidget);
+    expect(
+      find.text('Preview — synthetic reference incidents'),
+      findsOneWidget,
+    );
+    expect(find.text('All recorded incidents'), findsOneWidget);
+    expect(find.text('No incident records available'), findsNothing);
+
+    final titles = [
+      'Emergency: help requested',
+      'Emergency: no response',
+      'Possible-fall alert dismissed',
+    ];
+    for (final title in titles) {
+      expect(find.text(title), findsAtLeastNWidgets(1));
+    }
+    expect(find.text('Possible-fall alert dismissed'), findsNWidgets(2));
+
+    final times = [
+      'Event time: 2026-09-10T09:00:00',
+      'Event time: 2026-09-09T19:30:00',
+      'Event time: 2026-09-09T15:00:00',
+      'Event time: 2026-09-09T12:00:00',
+    ];
+    for (final time in times) {
+      expect(find.text(time), findsOneWidget);
+    }
+    var previousTop = double.negativeInfinity;
+    for (final time in times) {
+      final top = tester.getTopLeft(find.text(time)).dy;
+      expect(top, greaterThan(previousTop));
+      previousTop = top;
+    }
+
+    expect(find.text('Response: CALL FOR HELP'), findsOneWidget);
+    expect(find.text('Response period expired'), findsOneWidget);
+    expect(find.text("Response: I'M OK"), findsNWidgets(2));
+    expect(find.text('View response details ›'), findsNWidgets(2));
+    expect(find.text('View details ›'), findsNWidgets(2));
+    expect(find.textContaining('Today'), findsNothing);
+    expect(find.textContaining('0.9'), findsNothing);
+    expect(
+      find.text('An emergency record does not confirm a fall or injury.'),
+      findsOneWidget,
+    );
+
+    await tester.ensureVisible(find.text('‹  Dashboard'));
+    await tester.tap(find.text('‹  Dashboard'));
+    await tester.pumpAndSettle();
+    expect(find.text('Your dashboard'), findsOneWidget);
+    expect(find.text('No assessment available'), findsOneWidget);
+  });
+
+  testWidgets(
+    'Sample incident details show help-requested outcome with unavailable communication',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const EfrpsApp());
+      await openPatientDashboardPreview(tester);
+      await openSampleIncidentLog(tester);
+
+      await tester.tap(find.text('View response details ›').first);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Incident details'), findsOneWidget);
+      expect(
+        find.text('Preview — synthetic reference incidents'),
+        findsOneWidget,
+      );
+      expect(find.text('Emergency: help requested'), findsOneWidget);
+      expect(find.text('Patient selected CALL FOR HELP.'), findsOneWidget);
+      expect(
+        find.text('Recorded outcome: EMERGENCY_USER_REQUESTED'),
+        findsOneWidget,
+      );
+      expect(find.text('PFE_1004'), findsOneWidget);
+      expect(find.text('2026-09-10T09:00:00'), findsOneWidget);
+      expect(find.text('2026-09-10T09:00:10'), findsOneWidget);
+      expect(find.text('Notification delivery'), findsOneWidget);
+      expect(find.text('Hospital acknowledgement'), findsOneWidget);
+      expect(
+        find.text('Not available in this reference record'),
+        findsNWidgets(2),
+      );
+      expect(find.textContaining('delivered'), findsNothing);
+      expect(find.textContaining('failed'), findsNothing);
+      expect(find.textContaining('acknowledged'), findsNothing);
+      expect(find.textContaining('0.91'), findsNothing);
+      expect(find.textContaining('probability'), findsNothing);
+      expect(find.textContaining('window'), findsNothing);
+      expect(
+        find.text('An emergency record does not confirm a fall or injury.'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('‹  Emergency Incident Log'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Preview — synthetic reference incidents'),
+        findsOneWidget,
+      );
+      expect(find.text('Event time: 2026-09-10T09:00:00'), findsOneWidget);
+    },
+  );
+
+  testWidgets('Sample incident details explain a no-response emergency', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(const EfrpsApp());
+    await openPatientDashboardPreview(tester);
+    await openSampleIncidentLog(tester);
+
+    await tester.tap(find.text('View response details ›').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Emergency: no response'), findsOneWidget);
+    expect(find.text('The confirmation period expired.'), findsOneWidget);
+    expect(
+      find.text('Recorded outcome: EMERGENCY_NO_RESPONSE'),
+      findsOneWidget,
+    );
+    expect(find.text('PFE_1003'), findsOneWidget);
+    expect(find.textContaining('CALL FOR HELP'), findsNothing);
+    expect(
+      find.text('Not available in this reference record'),
+      findsNWidgets(2),
+    );
+  });
+
+  testWidgets(
+    'Sample incident details omit communication sections for dismissed alerts',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const EfrpsApp());
+      await openPatientDashboardPreview(tester);
+      await openSampleIncidentLog(tester);
+
+      await tester.ensureVisible(find.text('View details ›').first);
+      await tester.tap(find.text('View details ›').first);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Possible-fall alert dismissed'), findsOneWidget);
+      expect(find.text("Patient selected I'M OK."), findsOneWidget);
+      expect(find.text('Recorded outcome: DISMISSED'), findsOneWidget);
+      expect(find.text('PFE_1002'), findsOneWidget);
+      expect(find.text('2026-09-09T15:00:00'), findsOneWidget);
+      expect(find.text('Notification delivery'), findsNothing);
+      expect(find.text('Hospital acknowledgement'), findsNothing);
+      expect(find.text('Not available in this reference record'), findsNothing);
+      expect(
+        find.text('An emergency record does not confirm a fall or injury.'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets('Ordinary Emergency Incident Log route stays empty', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(const EfrpsApp());
+    await openPatientDashboardPreview(tester);
+
+    final log = find.text('Emergency Incident Log');
+    await tester.ensureVisible(log);
+    await tester.tap(log);
+    await tester.pumpAndSettle();
+
+    expect(find.text('No incident records available'), findsOneWidget);
+    expect(find.text('Preview — synthetic reference incidents'), findsNothing);
+    expect(find.textContaining('PFE_'), findsNothing);
+    expect(find.textContaining('2026-09'), findsNothing);
+    expect(find.text('Emergency: help requested'), findsNothing);
+  });
+
+  testWidgets('Malformed incident fixture does not invent incidents', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SampleIncidentLogPreviewScreen(
+          readFixture: () async => '''
+            {
+              "patient_id": "EFRPS_DEMO_PATIENT_001",
+              "fall_events": [
+                {
+                  "event_id": "PFE_9999",
+                  "started_at": "2026-09-09T12:00:00",
+                  "status": "DISMISSED",
+                  "resolved_at": "2026-09-09T12:00:10",
+                  "confirmation_result": "NO_RESPONSE"
+                }
+              ]
+            }
+          ''',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Reference incidents could not be read.'), findsOneWidget);
+    expect(find.textContaining('PFE_'), findsNothing);
+    expect(find.text('Possible-fall alert dismissed'), findsNothing);
+    expect(find.text('Emergency: no response'), findsNothing);
+  });
+
+  testWidgets('Sample incident log shows a loading state first', (
+    WidgetTester tester,
+  ) async {
+    final completer = Completer<String>();
+    addTearDown(() {
+      if (!completer.isCompleted) {
+        completer.complete('{');
+      }
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SampleIncidentLogPreviewScreen(
+          readFixture: () => completer.future,
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Loading reference incidents'), findsOneWidget);
+    expect(find.textContaining('PFE_'), findsNothing);
+
+    completer.complete('{');
+    await tester.pumpAndSettle();
+    expect(find.text('Reference incidents could not be read.'), findsOneWidget);
+  });
+
+  testWidgets('Populated log with an empty history shows the empty card', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: EmergencyIncidentLogScreen(
+          history: PatientFallEventHistory(patientId: 'P', events: []),
+          isSyntheticPreview: true,
+        ),
+      ),
+    );
+    expect(find.text('No incident records available'), findsOneWidget);
+    expect(
+      find.text('Preview — synthetic reference incidents'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets(
+    'Sample incident log and details fit narrow and wide layouts without overflow',
+    (WidgetTester tester) async {
+      final errors = <FlutterErrorDetails>[];
+      final previous = FlutterError.onError;
+      FlutterError.onError = (details) {
+        errors.add(details);
+        previous?.call(details);
+      };
+      addTearDown(() async {
+        FlutterError.onError = previous;
+        tester.platformDispatcher.clearTextScaleFactorTestValue();
+        await tester.binding.setSurfaceSize(null);
+      });
+
+      Future<void> openAt(Size size, double textScale) async {
+        errors.clear();
+        await tester.binding.setSurfaceSize(size);
+        tester.platformDispatcher.textScaleFactorTestValue = textScale;
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpWidget(const EfrpsApp());
+
+        final preview = find.text('Development preview: Patient dashboard');
+        await tester.ensureVisible(preview);
+        await tester.pumpAndSettle();
+        await tester.tap(preview);
+        await tester.pumpAndSettle();
+
+        await openSampleIncidentLog(tester);
+
+        final oldest = find.text('Event time: 2026-09-09T12:00:00');
+        await tester.ensureVisible(oldest);
+        await tester.pumpAndSettle();
+        expect(oldest, findsOneWidget);
+        expect(tester.getRect(oldest).bottom, lessThanOrEqualTo(size.height));
+
+        final details = find.text('View response details ›').first;
+        await tester.ensureVisible(details);
+        await tester.pumpAndSettle();
+        await tester.tap(details);
+        await tester.pumpAndSettle();
+
+        final footer = find.text(
+          'An emergency record does not confirm a fall or injury.',
+        );
+        await tester.ensureVisible(footer);
+        await tester.pumpAndSettle();
+        expect(find.text('Emergency: help requested'), findsOneWidget);
+        expect(tester.getRect(footer).bottom, lessThanOrEqualTo(size.height));
+        expect(
+          errors.where((error) => error.toString().contains('overflowed')),
+          isEmpty,
+        );
+      }
+
+      await openAt(const Size(320, 480), 1.3);
+      await openAt(const Size(900, 1200), 1.0);
+    },
+  );
+
+  Future<void> openSampleActivityHistory(WidgetTester tester) async {
+    final sample = find.text('Development preview: Sample activity history');
+    await tester.ensureVisible(sample);
+    await tester.tap(sample);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('Sample activity history shows the report interval and gap', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(const EfrpsApp());
+    await openPatientDashboardPreview(tester);
+    await openSampleActivityHistory(tester);
+
+    expect(find.text('Activity history'), findsOneWidget);
+    expect(find.text('Preview — synthetic activity history'), findsOneWidget);
+    expect(find.text('2026-09-09 · 10:00–10:20'), findsOneWidget);
+    expect(find.text('Recorded activity: 15 min'), findsOneWidget);
+    expect(find.text('5 min without an activity record'), findsOneWidget);
+    expect(find.text('Today'), findsNothing);
+    expect(find.text('No activity records yet'), findsNothing);
+    expect(
+      find.text('Monitoring coverage is not available yet.'),
+      findsNothing,
+    );
+
+    final rows = [
+      ('Sitting', '10:00–10:08 · 8 min'),
+      ('Walking', '10:08–10:12 · 4 min'),
+      ('No activity record', '10:12–10:17 · 5 min'),
+      ('Standing', '10:17–10:20 · 3 min'),
+    ];
+    var previousTop = double.negativeInfinity;
+    for (final (label, range) in rows) {
+      expect(find.text(label), findsOneWidget);
+      expect(find.text(range), findsOneWidget);
+      final top = tester.getTopLeft(find.text(label)).dy;
+      expect(top, greaterThan(previousTop));
+      previousTop = top;
+    }
+    expect(
+      find.text(
+        'Unrecorded time is not counted as sitting, walking or another '
+        'activity.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('baseline'), findsNothing);
+    expect(find.textContaining('risk'), findsNothing);
+
+    await tester.ensureVisible(find.text('‹  Dashboard'));
+    await tester.tap(find.text('‹  Dashboard'));
+    await tester.pumpAndSettle();
+    expect(find.text('Your dashboard'), findsOneWidget);
+    expect(find.text('Unavailable'), findsOneWidget);
+  });
+
+  testWidgets('Ordinary Activity history route stays empty', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(const EfrpsApp());
+    await openPatientDashboardPreview(tester);
+
+    final action = find.text('Activity history');
+    await tester.ensureVisible(action);
+    await tester.tap(action);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Today'), findsOneWidget);
+    expect(find.text('No activity records yet'), findsOneWidget);
+    expect(
+      find.text('Monitoring coverage is not available yet.'),
+      findsOneWidget,
+    );
+    expect(find.text('Preview — synthetic activity history'), findsNothing);
+    expect(find.textContaining('Recorded activity:'), findsNothing);
+    expect(find.text('Sitting'), findsNothing);
+    expect(find.textContaining('10:00'), findsNothing);
+  });
+
+  testWidgets('Malformed activity fixture shows an error, not totals', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SampleActivityHistoryPreviewScreen(
+          readFixture: () async => '''
+            {
+              "patient_id": "EFRPS_DEMO_ACTIVITY_EXAMPLE_001",
+              "interval": {
+                "start_time": "2026-09-09T10:00:00",
+                "end_time": "2026-09-09T10:20:00"
+              },
+              "activity_segments": [
+                {"activity": "SITTING", "start_time": "2026-09-09T10:00:00",
+                 "end_time": "2026-09-09T10:10:00"},
+                {"activity": "WALKING", "start_time": "2026-09-09T10:08:00",
+                 "end_time": "2026-09-09T10:12:00"}
+              ]
+            }
+          ''',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Reference activity history could not be read.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Recorded activity:'), findsNothing);
+    expect(find.textContaining('without an activity record'), findsNothing);
+    expect(find.text('Sitting'), findsNothing);
+    expect(find.text('Walking'), findsNothing);
+  });
+
+  testWidgets('Sample activity history shows a loading state first', (
+    WidgetTester tester,
+  ) async {
+    final completer = Completer<String>();
+    addTearDown(() {
+      if (!completer.isCompleted) {
+        completer.complete('{');
+      }
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SampleActivityHistoryPreviewScreen(
+          readFixture: () => completer.future,
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Loading reference activity history'), findsOneWidget);
+    expect(find.textContaining('Recorded activity:'), findsNothing);
+
+    completer.complete('{');
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Reference activity history could not be read.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Adjacent segments render without a gap row', (
+    WidgetTester tester,
+  ) async {
+    final history = parseActivityHistoryRecord('''
+      {
+        "patient_id": "EFRPS_DEMO_ACTIVITY_EXAMPLE_001",
+        "interval": {
+          "start_time": "2026-09-09T10:00:00",
+          "end_time": "2026-09-09T10:20:00"
+        },
+        "activity_segments": [
+          {"activity": "SITTING", "start_time": "2026-09-09T10:00:00",
+           "end_time": "2026-09-09T10:08:00"},
+          {"activity": "WALKING", "start_time": "2026-09-09T10:08:00",
+           "end_time": "2026-09-09T10:20:00"}
+        ]
+      }
+    ''');
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ActivityHistoryScreen(history: history, isSyntheticPreview: true),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Recorded activity: 20 min'), findsOneWidget);
+    expect(find.textContaining('without an activity record'), findsNothing);
+    expect(find.text('No activity record'), findsNothing);
+    expect(find.text('Sitting'), findsOneWidget);
+    expect(find.text('Walking'), findsOneWidget);
+  });
+
+  testWidgets(
+    'Sample activity history fits narrow and wide layouts without overflow',
+    (WidgetTester tester) async {
+      final errors = <FlutterErrorDetails>[];
+      final previous = FlutterError.onError;
+      FlutterError.onError = (details) {
+        errors.add(details);
+        previous?.call(details);
+      };
+      addTearDown(() async {
+        FlutterError.onError = previous;
+        tester.platformDispatcher.clearTextScaleFactorTestValue();
+        await tester.binding.setSurfaceSize(null);
+      });
+
+      Future<void> openAt(Size size, double textScale) async {
+        errors.clear();
+        await tester.binding.setSurfaceSize(size);
+        tester.platformDispatcher.textScaleFactorTestValue = textScale;
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpWidget(const EfrpsApp());
+
+        final preview = find.text('Development preview: Patient dashboard');
+        await tester.ensureVisible(preview);
+        await tester.pumpAndSettle();
+        await tester.tap(preview);
+        await tester.pumpAndSettle();
+
+        await openSampleActivityHistory(tester);
+
+        final footer = find.text(
+          'Unrecorded time is not counted as sitting, walking or another '
+          'activity.',
+        );
+        await tester.ensureVisible(find.text('Recorded activity: 15 min'));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(footer);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Standing'), findsOneWidget);
+        expect(find.text('No activity record'), findsOneWidget);
+        expect(tester.getRect(footer).bottom, lessThanOrEqualTo(size.height));
+        expect(
+          errors.where((error) => error.toString().contains('overflowed')),
+          isEmpty,
+        );
+      }
+
+      await openAt(const Size(320, 480), 1.3);
+      await openAt(const Size(900, 1200), 1.0);
+    },
+  );
+
+  testWidgets(
+    'Patient dashboard hides the sample activity entry outside preview',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(home: PatientDashboardScreen()),
+      );
+      expect(
+        find.text('Development preview: Sample activity history'),
+        findsNothing,
+      );
+      expect(find.text('Activity history'), findsOneWidget);
+    },
+  );
 }

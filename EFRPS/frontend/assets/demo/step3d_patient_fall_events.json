@@ -1,0 +1,41 @@
+{
+    "patient_id": "EFRPS_DEMO_PATIENT_001",
+    "fall_events": [
+        {
+            "event_id": "PFE_1001",
+            "started_at": "2026-09-09T12:00:00",
+            "peak_fall_probability": 0.71,
+            "positive_window_count": 2,
+            "status": "DISMISSED",
+            "resolved_at": "2026-09-09T12:00:10",
+            "confirmation_result": "IM_OK"
+        },
+        {
+            "event_id": "PFE_1002",
+            "started_at": "2026-09-09T15:00:00",
+            "peak_fall_probability": 0.76,
+            "positive_window_count": 3,
+            "status": "DISMISSED",
+            "resolved_at": "2026-09-09T15:00:10",
+            "confirmation_result": "IM_OK"
+        },
+        {
+            "event_id": "PFE_1003",
+            "started_at": "2026-09-09T19:30:00",
+            "peak_fall_probability": 0.94,
+            "positive_window_count": 5,
+            "status": "EMERGENCY_NO_RESPONSE",
+            "resolved_at": "2026-09-09T19:30:10",
+            "confirmation_result": "NO_RESPONSE"
+        },
+        {
+            "event_id": "PFE_1004",
+            "started_at": "2026-09-10T09:00:00",
+            "peak_fall_probability": 0.91,
+            "positive_window_count": 4,
+            "status": "EMERGENCY_USER_REQUESTED",
+            "resolved_at": "2026-09-10T09:00:10",
+            "confirmation_result": "CALL_FOR_HELP"
+        }
+    ]
+}

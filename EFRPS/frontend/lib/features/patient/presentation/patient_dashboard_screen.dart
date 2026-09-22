@@ -7,6 +7,9 @@ import 'activity_history_screen.dart';
 import 'caretaker_links_screen.dart';
 import 'emergency_incident_log_screen.dart';
 import 'risk_assessment_screen.dart';
+import 'sample_activity_history_preview_screen.dart';
+import 'sample_incident_log_preview_screen.dart';
+import 'sample_risk_assessment_preview_screen.dart';
 
 /// Patient dashboard showing the disconnected / no-data state from Figure 4.9(b).
 ///
@@ -148,6 +151,51 @@ class PatientDashboardScreen extends StatelessWidget {
                             },
                             child: const Text(
                               'Development preview: Possible fall',
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          TextButton(
+                            onPressed: () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) =>
+                                      const SampleRiskAssessmentPreviewScreen(),
+                                ),
+                              );
+                            },
+                            child: const Text(
+                              'Development preview: Sample risk assessment',
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          TextButton(
+                            onPressed: () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) =>
+                                      const SampleIncidentLogPreviewScreen(),
+                                ),
+                              );
+                            },
+                            child: const Text(
+                              'Development preview: Sample incident log',
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          TextButton(
+                            onPressed: () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) =>
+                                      const SampleActivityHistoryPreviewScreen(),
+                                ),
+                              );
+                            },
+                            child: const Text(
+                              'Development preview: Sample activity history',
                               textAlign: TextAlign.center,
                             ),
                           ),
