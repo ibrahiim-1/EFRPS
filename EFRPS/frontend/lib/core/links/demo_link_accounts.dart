@@ -13,6 +13,17 @@ class DemoLinkAccount {
   final String id;
   final String displayName;
   final String email;
+
+  @override
+  bool operator ==(Object other) {
+    return other is DemoLinkAccount &&
+        other.id == id &&
+        other.displayName == displayName &&
+        other.email == email;
+  }
+
+  @override
+  int get hashCode => Object.hash(id, displayName, email);
 }
 
 /// Fictional patient used by the Patient dashboard development preview.

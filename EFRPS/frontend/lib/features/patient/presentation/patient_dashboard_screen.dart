@@ -1,11 +1,13 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../../core/links/development_link_demo.dart';
 import '../../../core/theme/app_theme.dart';
 import '../emergency/presentation/fall_confirmation_demo_screen.dart';
 import 'activity_history_screen.dart';
 import 'caretaker_links_screen.dart';
 import 'emergency_incident_log_screen.dart';
+import 'patient_profile_screen.dart';
 import 'risk_assessment_screen.dart';
 import 'sample_activity_history_preview_screen.dart';
 import 'sample_incident_log_preview_screen.dart';
@@ -82,9 +84,22 @@ class PatientDashboardScreen extends StatelessWidget {
                             ),
                             TextButton(
                               onPressed: () {
-                                _showMessage(
-                                  context,
-                                  'The profile screen will be added later.',
+                                if (DevelopmentPatientProfile.maybeOf(
+                                      context,
+                                    ) ==
+                                    null) {
+                                  _showMessage(
+                                    context,
+                                    'Profile is available in the development '
+                                    'patient preview only.',
+                                  );
+                                  return;
+                                }
+                                Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) =>
+                                        const PatientProfileScreen(),
+                                  ),
                                 );
                               },
                               style: TextButton.styleFrom(
@@ -402,6 +417,13 @@ class _PreviewBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final demo = DevelopmentLinkDemo.maybeOf(context);
+    final profileScope = DevelopmentPatientProfile.maybeOf(context);
+    final name = profileScope != null
+        ? profileScope.profileService
+              .profileFor(profileScope.patientId)
+              .displayName
+        : (demo?.patient.displayName ?? 'Bilal Ahmed');
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -410,11 +432,11 @@ class _PreviewBanner extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: AppColors.noticeBorder),
       ),
-      child: const Text(
-        'Development preview — Bilal Ahmed demo patient. Shared in-memory '
-        'link demo; restarting the app resets this state. Not an '
+      child: Text(
+        'Development preview — $name demo patient. Shared in-memory '
+        'link and profile demo; restarting the app resets this state. Not an '
         'authenticated session.',
-        style: TextStyle(
+        style: const TextStyle(
           color: AppColors.noticeText,
           fontSize: 14,
           fontWeight: FontWeight.w500,
