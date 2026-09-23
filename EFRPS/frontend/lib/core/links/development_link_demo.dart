@@ -1,5 +1,9 @@
 import 'package:flutter/widgets.dart';
 
+import '../incidents/demo_hospital_incidents.dart';
+import '../incidents/incident_models.dart';
+import '../incidents/incident_service.dart';
+import '../incidents/mock_incident_service.dart';
 import '../profile/mock_patient_profile_service.dart';
 import '../profile/patient_profile_models.dart';
 import '../profile/patient_profile_service.dart';
@@ -7,12 +11,11 @@ import 'demo_link_accounts.dart';
 import 'link_service.dart';
 import 'mock_link_service.dart';
 
-/// Owns one [MockLinkService] and one [MockPatientProfileService] for
-/// development role previews.
+/// Owns shared in-memory demo services for development role previews.
 ///
-/// Place above both Patient and Caretaker preview routes so returning to Login
-/// and switching roles reuses the same in-memory state. Restarting the app
-/// creates fresh services and resets demo link/profile state.
+/// Place above Patient, Caretaker, and Hospital preview routes so returning to
+/// Login and switching roles reuses the same state. Restarting the app creates
+/// fresh services and resets demo state.
 ///
 /// Mounted only from [EfrpsApp] in debug mode — release builds do not seed or
 /// expose mock account state. This is not authentication, persistence, or a
@@ -30,6 +33,7 @@ class DevelopmentLinkDemoHost extends StatefulWidget {
 class _DevelopmentLinkDemoHostState extends State<DevelopmentLinkDemoHost> {
   late final MockLinkService _linkService;
   late final MockPatientProfileService _profileService;
+  late final MockIncidentService _incidentService;
 
   @override
   void initState() {
@@ -47,6 +51,10 @@ class _DevelopmentLinkDemoHostState extends State<DevelopmentLinkDemoHost> {
         email: kDemoLinkPatient.email,
       ),
     );
+    _incidentService = MockIncidentService(
+      hospitals: const [kDemoIncidentHospital],
+      seededIncidents: kDemoSeededIncidents,
+    );
     _profileService.addListener(_onProfileChanged);
   }
 
@@ -60,6 +68,7 @@ class _DevelopmentLinkDemoHostState extends State<DevelopmentLinkDemoHost> {
   void dispose() {
     _profileService.removeListener(_onProfileChanged);
     _profileService.dispose();
+    _incidentService.dispose();
     _linkService.dispose();
     super.dispose();
   }
@@ -83,7 +92,12 @@ class _DevelopmentLinkDemoHostState extends State<DevelopmentLinkDemoHost> {
       child: DevelopmentPatientProfile(
         profileService: _profileService,
         patientId: kDemoLinkPatient.id,
-        child: widget.child,
+        child: DevelopmentHospitalIncidents(
+          incidentService: _incidentService,
+          hospital: kDemoIncidentHospital,
+          staffAccountId: kDemoIncidentStaffAccountId,
+          child: widget.child,
+        ),
       ),
     );
   }
@@ -182,5 +196,47 @@ class DevelopmentPatientProfile
   bool updateShouldNotify(DevelopmentPatientProfile oldWidget) {
     return profileService != oldWidget.profileService ||
         patientId != oldWidget.patientId;
+  }
+}
+
+/// Provides the shared development [IncidentService] for hospital previews.
+class DevelopmentHospitalIncidents extends InheritedNotifier<IncidentService> {
+  const DevelopmentHospitalIncidents({
+    super.key,
+    required IncidentService incidentService,
+    required this.hospital,
+    required this.staffAccountId,
+    required super.child,
+  }) : super(notifier: incidentService);
+
+  /// Approved fictional hospital represented by the hospital preview.
+  final HospitalAccount hospital;
+
+  /// Staff actor account id for acknowledgement / response updates.
+  final String staffAccountId;
+
+  IncidentService get incidentService => notifier!;
+
+  static DevelopmentHospitalIncidents of(BuildContext context) {
+    final scope = context
+        .dependOnInheritedWidgetOfExactType<DevelopmentHospitalIncidents>();
+    assert(
+      scope != null,
+      'DevelopmentHospitalIncidents.of() called outside '
+      'DevelopmentLinkDemoHost.',
+    );
+    return scope!;
+  }
+
+  static DevelopmentHospitalIncidents? maybeOf(BuildContext context) {
+    return context
+        .dependOnInheritedWidgetOfExactType<DevelopmentHospitalIncidents>();
+  }
+
+  @override
+  bool updateShouldNotify(DevelopmentHospitalIncidents oldWidget) {
+    return incidentService != oldWidget.incidentService ||
+        hospital != oldWidget.hospital ||
+        staffAccountId != oldWidget.staffAccountId;
   }
 }

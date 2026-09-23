@@ -1,18 +1,33 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/incidents/incident_models.dart';
+import '../../../core/links/development_link_demo.dart';
 import '../../../core/theme/app_theme.dart';
 import '../data/hospital_response_status.dart';
 import '../data/sample_emergency_incident.dart';
+import 'emergency_details_screen.dart';
 
-/// Development preview of the hospital response-update form (Figure 4.13(b)).
+/// Hospital response-update form (Figure 4.13(b)).
 ///
-/// Unsaved local form values only. Does not persist updates, change
-/// acknowledgement or emergency reason, claim dispatch, alter delivery
-/// status, invent timestamps/staff identity, or populate dashboards.
+/// Use [ResponseUpdateScreen.sample] for the disconnected preview-only form,
+/// or [ResponseUpdateScreen.live] for the shared [IncidentService].
 class ResponseUpdateScreen extends StatefulWidget {
-  const ResponseUpdateScreen({super.key, required this.incident});
+  /// Sample-only form. Validates locally and does not save.
+  // ignore: prefer_const_constructors_in_immutables
+  ResponseUpdateScreen.sample({
+    super.key,
+    required SampleEmergencyIncident incident,
+  }) : sampleIncident = incident,
+       incidentId = null;
 
-  final SampleEmergencyIncident incident;
+  /// Live form backed by the shared in-memory incident service.
+  const ResponseUpdateScreen.live({super.key, required String this.incidentId})
+    : sampleIncident = null;
+
+  final SampleEmergencyIncident? sampleIncident;
+  final String? incidentId;
+
+  bool get isLive => incidentId != null;
 
   @override
   State<ResponseUpdateScreen> createState() => _ResponseUpdateScreenState();
@@ -21,6 +36,13 @@ class ResponseUpdateScreen extends StatefulWidget {
 class _ResponseUpdateScreenState extends State<ResponseUpdateScreen> {
   final _formKey = GlobalKey<FormState>();
   final _noteController = TextEditingController();
+
+  HospitalResponseStatus? _selectedStatus;
+  bool _saving = false;
+  String? _operationId;
+  HospitalResponseStatus? _operationStatus;
+  String? _operationNote;
+  String? _errorMessage;
 
   @override
   void dispose() {
@@ -35,21 +57,178 @@ class _ResponseUpdateScreenState extends State<ResponseUpdateScreen> {
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
-  void _submit() {
+  String _newOperationId() {
+    return 'op-${DateTime.now().microsecondsSinceEpoch}';
+  }
+
+  String? _normalizedNote() {
+    final note = _noteController.text.trim();
+    return note.isEmpty ? null : note;
+  }
+
+  void _submitSample() {
     if (!(_formKey.currentState?.validate() ?? false)) {
       return;
     }
-
-    // Selection and note remain unsaved form values only.
     _showMessage(
       'Details validated. Response update submission is not connected yet.',
     );
   }
 
+  Future<void> _submitLive() async {
+    if (_saving) {
+      return;
+    }
+    if (!(_formKey.currentState?.validate() ?? false)) {
+      return;
+    }
+
+    final scope = DevelopmentHospitalIncidents.maybeOf(context);
+    if (scope == null || widget.incidentId == null) {
+      setState(() {
+        _errorMessage = 'Incident service is not available in this preview.';
+      });
+      return;
+    }
+
+    final status = _selectedStatus!;
+    final note = _normalizedNote();
+
+    // Retain one operationId for retries of this unchanged submission.
+    if (_operationId == null ||
+        _operationStatus != status ||
+        _operationNote != note) {
+      _operationId = _newOperationId();
+      _operationStatus = status;
+      _operationNote = note;
+    }
+
+    setState(() {
+      _saving = true;
+      _errorMessage = null;
+    });
+
+    try {
+      scope.incidentService.addResponseUpdate(
+        actorHospitalId: scope.hospital.hospitalId,
+        actorAccountId: scope.staffAccountId,
+        incidentId: widget.incidentId!,
+        status: status,
+        operationId: _operationId!,
+        note: note,
+      );
+      if (!mounted) {
+        return;
+      }
+      setState(() => _saving = false);
+      _showMessage('Response update saved for this demo session.');
+      Navigator.of(context).pop();
+    } on IncidentServiceException catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _saving = false;
+        _errorMessage = error.message;
+      });
+      _showMessage(error.message);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final incident = widget.incident;
+    if (!widget.isLive) {
+      return _buildForm(
+        titleLine:
+            'Incident: ${widget.sampleIncident!.incidentId} · '
+            '${widget.sampleIncident!.patientDisplayName}',
+        banner: 'Preview — response updates are not saved',
+        acknowledgementBody: 'No acknowledgement recorded',
+        onSave: _submitSample,
+        showDemoDispatchNotice: false,
+      );
+    }
 
+    final scope = DevelopmentHospitalIncidents.maybeOf(context);
+    if (scope == null) {
+      return Scaffold(
+        backgroundColor: AppColors.white,
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(
+              _errorMessage ??
+                  'Incident service is not available in this preview.',
+              style: const TextStyle(
+                color: AppColors.statusDisconnectedTitle,
+                fontSize: 16,
+                height: 1.4,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    EmergencyIncident? incident;
+    try {
+      incident = scope.incidentService.incidentDetails(
+        actorHospitalId: scope.hospital.hospitalId,
+        incidentId: widget.incidentId!,
+      );
+    } on IncidentServiceException catch (error) {
+      return Scaffold(
+        backgroundColor: AppColors.white,
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('‹  Emergency details'),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  error.message,
+                  style: const TextStyle(
+                    color: AppColors.statusDisconnectedTitle,
+                    fontSize: 16,
+                    height: 1.4,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    final ack = incident.acknowledgement;
+    final ackBody = ack == null
+        ? 'No acknowledgement recorded'
+        : '${ack.actorAccountId}\n${formatIncidentTimestamp(ack.recordedAt)}';
+
+    return _buildForm(
+      titleLine:
+          'Incident: ${incident.incidentId} · ${incident.patientDisplayName}',
+      banner:
+          'Development preview — shared in-memory response updates. '
+          'Restarting the app resets this state.',
+      acknowledgementBody: ackBody,
+      onSave: _submitLive,
+      showDemoDispatchNotice: true,
+    );
+  }
+
+  Widget _buildForm({
+    required String titleLine,
+    required String banner,
+    required String acknowledgementBody,
+    required VoidCallback onSave,
+    required bool showDemoDispatchNotice,
+  }) {
     return Scaffold(
       backgroundColor: AppColors.white,
       body: SafeArea(
@@ -86,7 +265,7 @@ class _ResponseUpdateScreenState extends State<ResponseUpdateScreen> {
                             ),
                           ),
                           const SizedBox(height: 16),
-                          const _PreviewBanner(),
+                          _Banner(text: banner),
                           const SizedBox(height: 20),
                           const Text(
                             'Record response update',
@@ -99,8 +278,7 @@ class _ResponseUpdateScreenState extends State<ResponseUpdateScreen> {
                           ),
                           const SizedBox(height: 10),
                           Text(
-                            'Incident: ${incident.incidentId} · '
-                            '${incident.patientDisplayName}',
+                            titleLine,
                             style: const TextStyle(
                               color: AppColors.muted,
                               fontSize: 16,
@@ -109,7 +287,15 @@ class _ResponseUpdateScreenState extends State<ResponseUpdateScreen> {
                             ),
                           ),
                           const SizedBox(height: 20),
-                          const _AcknowledgementCard(),
+                          _AcknowledgementCard(body: acknowledgementBody),
+                          if (showDemoDispatchNotice) ...[
+                            const SizedBox(height: 16),
+                            const _Banner(
+                              text:
+                                  'Demo only. Recording a response does not '
+                                  'contact anyone or dispatch an ambulance.',
+                            ),
+                          ],
                           const SizedBox(height: 24),
                           const Text(
                             'Hospital response status',
@@ -121,7 +307,7 @@ class _ResponseUpdateScreenState extends State<ResponseUpdateScreen> {
                           ),
                           const SizedBox(height: 8),
                           DropdownButtonFormField<HospitalResponseStatus>(
-                            initialValue: null,
+                            initialValue: _selectedStatus,
                             isExpanded: true,
                             hint: const Text('Choose a response status'),
                             decoration: const InputDecoration(),
@@ -133,7 +319,9 @@ class _ResponseUpdateScreenState extends State<ResponseUpdateScreen> {
                                   child: Text(status.label),
                                 ),
                             ],
-                            onChanged: (_) {},
+                            onChanged: (value) {
+                              setState(() => _selectedStatus = value);
+                            },
                             validator: (value) {
                               if (value == null) {
                                 return 'Choose a response status.';
@@ -163,10 +351,38 @@ class _ResponseUpdateScreenState extends State<ResponseUpdateScreen> {
                               alignLabelWithHint: true,
                             ),
                           ),
+                          if (_errorMessage != null) ...[
+                            const SizedBox(height: 12),
+                            Text(
+                              _errorMessage!,
+                              style: const TextStyle(
+                                color: AppColors.statusDisconnectedTitle,
+                                fontSize: 14,
+                                height: 1.35,
+                              ),
+                            ),
+                          ],
                           const SizedBox(height: 24),
                           FilledButton(
-                            onPressed: _submit,
-                            child: const Text('Save response update'),
+                            onPressed: _saving ? null : onSave,
+                            child: Text(
+                              _saving ? 'Saving…' : 'Save response update',
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          OutlinedButton(
+                            onPressed: _saving
+                                ? null
+                                : () => Navigator.of(context).pop(),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppColors.teal,
+                              minimumSize: const Size.fromHeight(52),
+                              side: const BorderSide(color: AppColors.teal),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                            child: const Text('Cancel'),
                           ),
                           const SizedBox(height: 16),
                           const Text(
@@ -193,8 +409,10 @@ class _ResponseUpdateScreenState extends State<ResponseUpdateScreen> {
   }
 }
 
-class _PreviewBanner extends StatelessWidget {
-  const _PreviewBanner();
+class _Banner extends StatelessWidget {
+  const _Banner({required this.text});
+
+  final String text;
 
   @override
   Widget build(BuildContext context) {
@@ -206,9 +424,9 @@ class _PreviewBanner extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: AppColors.noticeBorder),
       ),
-      child: const Text(
-        'Preview — response updates are not saved',
-        style: TextStyle(
+      child: Text(
+        text,
+        style: const TextStyle(
           color: AppColors.noticeText,
           fontSize: 14,
           fontWeight: FontWeight.w500,
@@ -220,7 +438,9 @@ class _PreviewBanner extends StatelessWidget {
 }
 
 class _AcknowledgementCard extends StatelessWidget {
-  const _AcknowledgementCard();
+  const _AcknowledgementCard({required this.body});
+
+  final String body;
 
   @override
   Widget build(BuildContext context) {
@@ -232,10 +452,10 @@ class _AcknowledgementCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: AppColors.cardBorder),
       ),
-      child: const Column(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
+          const Text(
             'Current acknowledgement',
             style: TextStyle(
               color: AppColors.muted,
@@ -243,10 +463,10 @@ class _AcknowledgementCard extends StatelessWidget {
               fontWeight: FontWeight.w500,
             ),
           ),
-          SizedBox(height: 8),
+          const SizedBox(height: 8),
           Text(
-            'No acknowledgement recorded',
-            style: TextStyle(
+            body,
+            style: const TextStyle(
               color: AppColors.navy,
               fontSize: 20,
               fontWeight: FontWeight.w700,

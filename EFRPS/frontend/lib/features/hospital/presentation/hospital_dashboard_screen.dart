@@ -1,31 +1,62 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../../core/incidents/incident_models.dart';
+import '../../../core/links/development_link_demo.dart';
 import '../../../core/theme/app_theme.dart';
 import '../data/sample_emergency_incident.dart';
 import 'emergency_details_screen.dart';
 
-/// Initial hospital dashboard empty state (Figure 4.13 context).
+/// Hospital dashboard (Figure 4.13 context).
 ///
-/// Presentation fixture only. Does not retrieve incidents, demonstrate
-/// hospital approval permissions, or invent acknowledgement/delivery claims.
-/// Future access must be limited to approved hospital accounts and incidents
-/// assigned to that hospital.
-class HospitalDashboardScreen extends StatelessWidget {
+/// In the development preview, assigned incidents come from the shared
+/// [IncidentService]. The independent sample emergency preview remains
+/// separate and does not populate this list.
+class HospitalDashboardScreen extends StatefulWidget {
   const HospitalDashboardScreen({super.key, this.isDevelopmentPreview = false});
 
   /// When true, labels this screen as a development preview entry (not login).
   final bool isDevelopmentPreview;
 
-  void _showMessage(BuildContext context, String message) {
+  @override
+  State<HospitalDashboardScreen> createState() =>
+      _HospitalDashboardScreenState();
+}
+
+class _HospitalDashboardScreenState extends State<HospitalDashboardScreen> {
+  void _showMessage(String message) {
     final messenger = ScaffoldMessenger.of(context);
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
+  void _refresh() {
+    final scope = DevelopmentHospitalIncidents.maybeOf(context);
+    if (scope == null) {
+      _showMessage('Incident retrieval is not connected yet.');
+      return;
+    }
+    setState(() {});
+    _showMessage('Local demo incidents refreshed.');
+  }
+
   @override
   Widget build(BuildContext context) {
+    final isDevelopmentPreview = widget.isDevelopmentPreview;
+    final scope = DevelopmentHospitalIncidents.maybeOf(context);
+    List<EmergencyIncident> incidents = const [];
+    String? loadError;
+    if (scope != null && isDevelopmentPreview) {
+      try {
+        incidents = scope.incidentService.incidentsForHospital(
+          actorHospitalId: scope.hospital.hospitalId,
+        );
+      } on IncidentServiceException catch (error) {
+        loadError = error.message;
+      }
+    }
+
     return Scaffold(
       backgroundColor: AppColors.white,
       body: SafeArea(
@@ -47,7 +78,9 @@ class HospitalDashboardScreen extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         if (isDevelopmentPreview) ...[
-                          const _PreviewBanner(),
+                          _PreviewBanner(
+                            hospitalName: scope?.hospital.displayName,
+                          ),
                           const SizedBox(height: 16),
                           Align(
                             alignment: Alignment.centerLeft,
@@ -82,6 +115,18 @@ class HospitalDashboardScreen extends StatelessWidget {
                             height: 1.2,
                           ),
                         ),
+                        if (scope != null && isDevelopmentPreview) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            'Viewing as ${scope.hospital.displayName} '
+                            '(demo hospital)',
+                            style: const TextStyle(
+                              color: AppColors.muted,
+                              fontSize: 15,
+                              height: 1.35,
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 24),
                         const Text(
                           'Assigned incidents',
@@ -93,14 +138,33 @@ class HospitalDashboardScreen extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 12),
-                        const _EmptyIncidentsCard(),
+                        if (loadError != null)
+                          _ErrorCard(message: loadError)
+                        else if (incidents.isEmpty)
+                          const _EmptyIncidentsCard()
+                        else
+                          for (final incident in incidents) ...[
+                            _IncidentCard(
+                              incident: incident,
+                              onOpen: () {
+                                Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => EmergencyDetailsScreen.live(
+                                      incidentId: incident.incidentId,
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                            const SizedBox(height: 12),
+                          ],
                         if (kDebugMode && isDevelopmentPreview) ...[
-                          const SizedBox(height: 16),
+                          const SizedBox(height: 4),
                           TextButton(
                             onPressed: () {
                               Navigator.of(context).push(
                                 MaterialPageRoute<void>(
-                                  builder: (_) => EmergencyDetailsScreen(
+                                  builder: (_) => EmergencyDetailsScreen.sample(
                                     incident: kSampleEmergencyIncident,
                                     isDevelopmentPreview: true,
                                   ),
@@ -115,12 +179,7 @@ class HospitalDashboardScreen extends StatelessWidget {
                         ],
                         const SizedBox(height: 24),
                         FilledButton(
-                          onPressed: () {
-                            _showMessage(
-                              context,
-                              'Incident retrieval is not connected yet.',
-                            );
-                          },
+                          onPressed: _refresh,
                           child: const Text('Refresh incidents'),
                         ),
                       ],
@@ -130,6 +189,72 @@ class HospitalDashboardScreen extends StatelessWidget {
               ),
             );
           },
+        ),
+      ),
+    );
+  }
+}
+
+class _IncidentCard extends StatelessWidget {
+  const _IncidentCard({required this.incident, required this.onOpen});
+
+  final EmergencyIncident incident;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final reasonLabel =
+        incident.emergencyReason == EmergencyIncidentReason.userRequested
+        ? 'Help requested'
+        : 'No response';
+
+    return Material(
+      color: AppColors.cardFill,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onOpen,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppColors.cardBorder),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '${incident.incidentId} · ${incident.patientDisplayName}',
+                style: const TextStyle(
+                  color: AppColors.navy,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  height: 1.25,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Emergency: $reasonLabel',
+                style: const TextStyle(
+                  color: AppColors.muted,
+                  fontSize: 15,
+                  height: 1.35,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                incident.acknowledgement == null
+                    ? 'Acknowledgement: none'
+                    : 'Acknowledgement: recorded',
+                style: const TextStyle(
+                  color: AppColors.muted,
+                  fontSize: 14,
+                  height: 1.35,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -177,11 +302,45 @@ class _EmptyIncidentsCard extends StatelessWidget {
   }
 }
 
-class _PreviewBanner extends StatelessWidget {
-  const _PreviewBanner();
+class _ErrorCard extends StatelessWidget {
+  const _ErrorCard({required this.message});
+
+  final String message;
 
   @override
   Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+      decoration: BoxDecoration(
+        color: AppColors.statusDisconnectedFill,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.statusDisconnectedBorder),
+      ),
+      child: Text(
+        message,
+        style: const TextStyle(
+          color: AppColors.statusDisconnectedTitle,
+          fontSize: 16,
+          height: 1.4,
+        ),
+      ),
+    );
+  }
+}
+
+class _PreviewBanner extends StatelessWidget {
+  const _PreviewBanner({this.hospitalName});
+
+  final String? hospitalName;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = hospitalName == null
+        ? 'Development preview — not an authenticated session.'
+        : 'Development preview — shared in-memory incident demo for '
+              '$hospitalName. Restarting the app resets this state. Not an '
+              'authenticated session.';
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -190,9 +349,9 @@ class _PreviewBanner extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: AppColors.noticeBorder),
       ),
-      child: const Text(
-        'Development preview — not an authenticated session.',
-        style: TextStyle(
+      child: Text(
+        text,
+        style: const TextStyle(
           color: AppColors.noticeText,
           fontSize: 14,
           fontWeight: FontWeight.w500,

@@ -1394,35 +1394,26 @@ void main() {
 
     expect(find.text('Hospital dashboard'), findsOneWidget);
     expect(
-      find.text('Development preview — not an authenticated session.'),
+      find.textContaining('shared in-memory incident demo for Riverside Care'),
       findsOneWidget,
     );
     expect(find.text('Assigned incidents'), findsOneWidget);
-    expect(find.text('No incident records available'), findsOneWidget);
-    expect(
-      find.text(
-        'Emergency incidents assigned to your hospital will appear here.',
-      ),
-      findsOneWidget,
-    );
+    expect(find.textContaining('DEMO-HOSP-101'), findsOneWidget);
+    expect(find.textContaining('DEMO-HOSP-102'), findsOneWidget);
+    expect(find.textContaining('Amina Shah'), findsOneWidget);
+    expect(find.textContaining('Omar Farid'), findsOneWidget);
+    expect(find.text('No incident records available'), findsNothing);
     expect(
       find.text('Development preview: Sample emergency incident'),
       findsOneWidget,
     );
     expect(find.textContaining('DEMO-001'), findsNothing);
     expect(find.textContaining('Example Patient'), findsNothing);
-    expect(find.textContaining('acknowledgement'), findsNothing);
-    expect(find.textContaining('Pending'), findsNothing);
-    expect(find.textContaining('today at'), findsNothing);
 
     await tester.tap(find.widgetWithText(FilledButton, 'Refresh incidents'));
     await tester.pumpAndSettle();
-    expect(
-      find.text('Incident retrieval is not connected yet.'),
-      findsOneWidget,
-    );
-    expect(find.text('No incident records available'), findsOneWidget);
-    expect(find.textContaining('DEMO-001'), findsNothing);
+    expect(find.text('Local demo incidents refreshed.'), findsOneWidget);
+    expect(find.textContaining('DEMO-HOSP-101'), findsOneWidget);
 
     await tester.tap(find.text('‹  Back to sign in'));
     await tester.pumpAndSettle();
@@ -1474,7 +1465,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Hospital dashboard'), findsOneWidget);
-    expect(find.text('No incident records available'), findsOneWidget);
+    expect(find.textContaining('DEMO-HOSP-101'), findsOneWidget);
+    expect(find.textContaining('DEMO-HOSP-102'), findsOneWidget);
+    expect(find.text('No incident records available'), findsNothing);
     expect(tester.getRect(refresh).bottom, lessThanOrEqualTo(480));
     expect(errors.where((e) => e.toString().contains('overflowed')), isEmpty);
   });
@@ -1486,7 +1479,7 @@ void main() {
 
       await openHospitalDashboardPreview(tester);
 
-      expect(find.text('No incident records available'), findsOneWidget);
+      expect(find.textContaining('DEMO-HOSP-101'), findsOneWidget);
       expect(find.textContaining('DEMO-001'), findsNothing);
 
       final sampleEntry = find.text(
@@ -1606,11 +1599,15 @@ void main() {
       expect(find.textContaining('Ambulance Dispatched'), findsNothing);
       expect(find.textContaining('Preparing Response'), findsNothing);
 
-      await tester.tap(find.text('‹  Hospital dashboard'));
+      final backToDashboard = find.text('‹  Hospital dashboard');
+      await tester.ensureVisible(backToDashboard);
+      await tester.tap(backToDashboard);
       await tester.pumpAndSettle();
 
       expect(find.text('Hospital dashboard'), findsOneWidget);
-      expect(find.text('No incident records available'), findsOneWidget);
+      expect(find.textContaining('DEMO-HOSP-101'), findsOneWidget);
+      expect(find.textContaining('DEMO-HOSP-102'), findsOneWidget);
+      expect(find.text('No incident records available'), findsNothing);
       expect(find.textContaining('DEMO-001'), findsNothing);
       expect(find.text('Emergency details'), findsNothing);
     },

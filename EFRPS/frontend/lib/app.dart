@@ -17,9 +17,9 @@ class EfrpsApp extends StatelessWidget {
       home: const LoginScreen(),
     );
 
-    // Demo link/profile accounts and shared in-memory services exist only in
-    // debug builds used by role previews. Release builds do not seed or expose
-    // them.
+    // Demo link/profile/incident accounts and shared in-memory services exist
+    // only in debug builds used by role previews. Release builds do not seed
+    // or expose them.
     if (kDebugMode) {
       return DevelopmentLinkDemoHost(child: app);
     }
