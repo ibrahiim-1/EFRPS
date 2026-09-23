@@ -349,7 +349,7 @@ void main() {
     expect(find.text('Enter a valid contact number.'), findsOneWidget);
   });
 
-  testWidgets('Hospital registration valid submit shows placeholder message', (
+  testWidgets('Hospital registration valid submit shows demo receipt', (
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(const EfrpsApp());
@@ -378,17 +378,16 @@ void main() {
     await tester.tap(submit);
     await tester.pumpAndSettle();
 
+    expect(find.text('Request submitted'), findsOneWidget);
+    expect(find.text('Submitted for review — demo only'), findsOneWidget);
+    expect(find.textContaining('Request ID:'), findsOneWidget);
+    expect(find.text('City General Hospital'), findsOneWidget);
     expect(
       find.text(
         'Details validated. Hospital request submission is not connected yet.',
       ),
-      findsOneWidget,
+      findsNothing,
     );
-    expect(
-      find.widgetWithText(TextFormField, 'Enter hospital name'),
-      findsOneWidget,
-    );
-    expect(find.text('City General Hospital'), findsOneWidget);
   });
 
   testWidgets(
@@ -1740,7 +1739,7 @@ void main() {
     expect(find.text('Admin'), findsOneWidget);
     expect(find.text('Hospital requests'), findsOneWidget);
     expect(
-      find.text('Development preview — not an authenticated session.'),
+      find.textContaining('Development preview — reviewing as Sara Malik'),
       findsOneWidget,
     );
     expect(find.text('Pending'), findsOneWidget);

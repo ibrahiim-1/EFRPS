@@ -1,5 +1,8 @@
 import 'package:flutter/widgets.dart';
 
+import '../hospital_registration/hospital_registration_models.dart';
+import '../hospital_registration/hospital_registration_service.dart';
+import '../hospital_registration/mock_hospital_registration_service.dart';
 import '../incidents/demo_hospital_incidents.dart';
 import '../incidents/incident_models.dart';
 import '../incidents/incident_service.dart';
@@ -37,6 +40,7 @@ class _DevelopmentLinkDemoHostState extends State<DevelopmentLinkDemoHost> {
   late final MockPatientProfileService _profileService;
   late final MockIncidentService _incidentService;
   late final MockRecordsService _recordsService;
+  late final MockHospitalRegistrationService _registrationService;
 
   @override
   void initState() {
@@ -61,6 +65,11 @@ class _DevelopmentLinkDemoHostState extends State<DevelopmentLinkDemoHost> {
     // Bilal starts with no stored activity, risk, or incident records.
     // Archived reference fixtures keep their original patient IDs.
     _recordsService = MockRecordsService(linkService: _linkService);
+    // Hospital registration starts empty. Independent sample HREQ-DEMO-001 and
+    // Riverside incident accounts are not seeded here.
+    _registrationService = MockHospitalRegistrationService(
+      knownAdminIds: [for (final admin in kDemoAdminAccounts) admin.id],
+    );
     _profileService.addListener(_onProfileChanged);
   }
 
@@ -73,6 +82,7 @@ class _DevelopmentLinkDemoHostState extends State<DevelopmentLinkDemoHost> {
   @override
   void dispose() {
     _profileService.removeListener(_onProfileChanged);
+    _registrationService.dispose();
     _recordsService.dispose();
     _profileService.dispose();
     _incidentService.dispose();
@@ -105,7 +115,11 @@ class _DevelopmentLinkDemoHostState extends State<DevelopmentLinkDemoHost> {
           staffAccountId: kDemoIncidentStaffAccountId,
           child: DevelopmentCaretakerRecords(
             recordsService: _recordsService,
-            child: widget.child,
+            child: DevelopmentHospitalRegistration(
+              registrationService: _registrationService,
+              previewAdmin: kDemoPreviewAdmin,
+              child: widget.child,
+            ),
           ),
         ),
       ),
@@ -280,5 +294,46 @@ class DevelopmentCaretakerRecords extends InheritedNotifier<RecordsService> {
   @override
   bool updateShouldNotify(DevelopmentCaretakerRecords oldWidget) {
     return recordsService != oldWidget.recordsService;
+  }
+}
+
+/// Provides the shared development [HospitalRegistrationService].
+///
+/// Starts with registered fictional admins and no requests. Independent sample
+/// fixtures such as `HREQ-DEMO-001` are not seeded into this service.
+class DevelopmentHospitalRegistration
+    extends InheritedNotifier<HospitalRegistrationService> {
+  const DevelopmentHospitalRegistration({
+    super.key,
+    required HospitalRegistrationService registrationService,
+    required this.previewAdmin,
+    required super.child,
+  }) : super(notifier: registrationService);
+
+  /// Administrator identity represented by the Admin development preview.
+  final DemoAdminAccount previewAdmin;
+
+  HospitalRegistrationService get registrationService => notifier!;
+
+  static DevelopmentHospitalRegistration of(BuildContext context) {
+    final scope = context
+        .dependOnInheritedWidgetOfExactType<DevelopmentHospitalRegistration>();
+    assert(
+      scope != null,
+      'DevelopmentHospitalRegistration.of() called outside '
+      'DevelopmentLinkDemoHost.',
+    );
+    return scope!;
+  }
+
+  static DevelopmentHospitalRegistration? maybeOf(BuildContext context) {
+    return context
+        .dependOnInheritedWidgetOfExactType<DevelopmentHospitalRegistration>();
+  }
+
+  @override
+  bool updateShouldNotify(DevelopmentHospitalRegistration oldWidget) {
+    return registrationService != oldWidget.registrationService ||
+        previewAdmin.id != oldWidget.previewAdmin.id;
   }
 }

@@ -1,15 +1,17 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../../core/hospital_registration/hospital_registration_models.dart';
+import '../../../core/links/development_link_demo.dart';
 import '../../../core/theme/app_theme.dart';
 import '../data/sample_hospital_registration_request.dart';
 import 'hospital_request_review_screen.dart';
 
-/// Admin hospital-requests empty views (Figure 4.14(a)).
+/// Admin hospital-requests views (Figure 4.14(a)).
 ///
-/// Presentation fixture only. Does not query requests, show counts, invent
-/// sample hospitals, or demonstrate administrator authorization. Real admin
-/// access must be assigned and enforced through the account/backend system.
+/// In the development preview, lists come from the shared
+/// [HospitalRegistrationService] for Sara. The independent sample-review entry
+/// remains separate and does not populate these filters.
 class AdminDashboardScreen extends StatefulWidget {
   const AdminDashboardScreen({super.key, this.isDevelopmentPreview = false});
 
@@ -25,6 +27,17 @@ enum _HospitalRequestFilter { pending, approved, rejected }
 class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   _HospitalRequestFilter _filter = _HospitalRequestFilter.pending;
 
+  HospitalRegistrationStatus get _status {
+    switch (_filter) {
+      case _HospitalRequestFilter.pending:
+        return HospitalRegistrationStatus.pending;
+      case _HospitalRequestFilter.approved:
+        return HospitalRegistrationStatus.approved;
+      case _HospitalRequestFilter.rejected:
+        return HospitalRegistrationStatus.rejected;
+    }
+  }
+
   String get _emptyTitle {
     switch (_filter) {
       case _HospitalRequestFilter.pending:
@@ -36,8 +49,35 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     }
   }
 
+  String _statusLabel(HospitalRegistrationStatus status) {
+    switch (status) {
+      case HospitalRegistrationStatus.pending:
+        return 'Pending review';
+      case HospitalRegistrationStatus.approved:
+        return 'Approved';
+      case HospitalRegistrationStatus.rejected:
+        return 'Rejected';
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final scope = DevelopmentHospitalRegistration.maybeOf(context);
+    final liveScope = widget.isDevelopmentPreview && kDebugMode ? scope : null;
+
+    List<HospitalRegistrationRequest> requests = const [];
+    String? loadError;
+    if (liveScope != null) {
+      try {
+        requests = liveScope.registrationService.requestsForAdmin(
+          actorAdminId: liveScope.previewAdmin.id,
+          status: _status,
+        );
+      } on HospitalRegistrationServiceException catch (error) {
+        loadError = error.message;
+      }
+    }
+
     return Scaffold(
       backgroundColor: AppColors.white,
       body: SafeArea(
@@ -59,7 +99,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         if (widget.isDevelopmentPreview) ...[
-                          const _PreviewBanner(),
+                          _PreviewBanner(
+                            adminName: liveScope?.previewAdmin.displayName,
+                          ),
                           const SizedBox(height: 16),
                           Align(
                             alignment: Alignment.centerLeft,
@@ -94,6 +136,18 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                             height: 1.3,
                           ),
                         ),
+                        if (liveScope != null) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            'Reviewing as ${liveScope.previewAdmin.displayName}',
+                            style: const TextStyle(
+                              color: AppColors.muted,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w400,
+                              height: 1.3,
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 20),
                         const Text(
                           'Hospital requests',
@@ -142,16 +196,39 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                           ],
                         ),
                         const SizedBox(height: 16),
-                        _EmptyRequestsCard(title: _emptyTitle),
+                        if (loadError != null)
+                          _EmptyRequestsCard(title: loadError)
+                        else if (requests.isEmpty)
+                          _EmptyRequestsCard(title: _emptyTitle)
+                        else
+                          for (var i = 0; i < requests.length; i++) ...[
+                            if (i > 0) const SizedBox(height: 10),
+                            _RequestTile(
+                              request: requests[i],
+                              statusLabel: _statusLabel(requests[i].status),
+                              onOpen: () {
+                                Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) =>
+                                        HospitalRequestReviewScreen.live(
+                                          requestId: requests[i].requestId,
+                                        ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ],
                         if (kDebugMode && widget.isDevelopmentPreview) ...[
                           const SizedBox(height: 16),
                           TextButton(
                             onPressed: () {
                               Navigator.of(context).push(
                                 MaterialPageRoute<void>(
-                                  builder: (_) => HospitalRequestReviewScreen(
-                                    request: kSampleHospitalRegistrationRequest,
-                                  ),
+                                  builder: (_) =>
+                                      HospitalRequestReviewScreen.sample(
+                                        request:
+                                            kSampleHospitalRegistrationRequest,
+                                      ),
                                 ),
                               );
                             },
@@ -170,6 +247,79 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               ),
             );
           },
+        ),
+      ),
+    );
+  }
+}
+
+class _RequestTile extends StatelessWidget {
+  const _RequestTile({
+    required this.request,
+    required this.statusLabel,
+    required this.onOpen,
+  });
+
+  final HospitalRegistrationRequest request;
+  final String statusLabel;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.cardFill,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onOpen,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppColors.cardBorder),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      request.details.hospitalName,
+                      style: const TextStyle(
+                        color: AppColors.navy,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        height: 1.25,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Request: ${request.requestId}',
+                      style: const TextStyle(
+                        color: AppColors.muted,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w400,
+                        height: 1.3,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Status: $statusLabel',
+                      style: const TextStyle(
+                        color: AppColors.muted,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w500,
+                        height: 1.3,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(Icons.chevron_right, color: AppColors.muted),
+            ],
+          ),
         ),
       ),
     );
@@ -281,10 +431,16 @@ class _PendingAccessNotice extends StatelessWidget {
 }
 
 class _PreviewBanner extends StatelessWidget {
-  const _PreviewBanner();
+  const _PreviewBanner({this.adminName});
+
+  final String? adminName;
 
   @override
   Widget build(BuildContext context) {
+    final text = adminName == null
+        ? 'Development preview — not an authenticated session.'
+        : 'Development preview — reviewing as $adminName. '
+              'Not an authenticated session.';
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -293,9 +449,9 @@ class _PreviewBanner extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: AppColors.noticeBorder),
       ),
-      child: const Text(
-        'Development preview — not an authenticated session.',
-        style: TextStyle(
+      child: Text(
+        text,
+        style: const TextStyle(
           color: AppColors.noticeText,
           fontSize: 14,
           fontWeight: FontWeight.w500,
