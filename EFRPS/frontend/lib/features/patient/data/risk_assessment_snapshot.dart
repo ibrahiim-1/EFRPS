@@ -69,6 +69,7 @@ class RiskComponentReading {
 /// score, or applies a safety override.
 class RiskAssessmentSnapshot {
   const RiskAssessmentSnapshot({
+    this.patientId,
     required this.calculatedAt,
     required this.rawScore,
     required this.finalScore,
@@ -83,6 +84,12 @@ class RiskAssessmentSnapshot {
     required this.currentDayValid,
     required this.currentActiveRatio,
   });
+
+  /// Source `patient_id` when the snapshot recorded one.
+  ///
+  /// Mock storage must keep this owner. A map key cannot reassign the
+  /// snapshot to a different patient.
+  final String? patientId;
 
   /// Original `calculated_at` text. Not parsed into a timezone.
   final String calculatedAt;
@@ -142,6 +149,7 @@ RiskAssessmentSnapshot parseRiskAssessmentSnapshot(String source) {
     );
   }
   final root = _stringKeyed(decoded);
+  final patientId = _optionalString(root, 'patient_id');
   final calculatedAt = _requiredString(root, 'calculated_at');
   final risk = _requiredMap(root, 'risk');
   final rawScore = _requiredInt(risk, 'raw_score');
@@ -171,6 +179,7 @@ RiskAssessmentSnapshot parseRiskAssessmentSnapshot(String source) {
   }
 
   return RiskAssessmentSnapshot(
+    patientId: patientId,
     calculatedAt: calculatedAt,
     rawScore: rawScore,
     finalScore: finalScore,
@@ -205,6 +214,13 @@ String _requiredString(Map<String, dynamic> map, String key) {
     throw RiskSnapshotParseFailure('Missing or malformed $key.');
   }
   return value;
+}
+
+String? _optionalString(Map<String, dynamic> map, String key) {
+  if (!map.containsKey(key) || map[key] == null) {
+    return null;
+  }
+  return _requiredString(map, key);
 }
 
 int _requiredInt(Map<String, dynamic> map, String key) {

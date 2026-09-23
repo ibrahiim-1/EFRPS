@@ -7,6 +7,7 @@ import '../../../core/links/link_models.dart';
 import '../../../core/theme/app_theme.dart';
 import '../data/sample_linked_patient.dart';
 import 'link_requests_screen.dart';
+import 'linked_patient_live_summary_screen.dart';
 import 'linked_patient_summary_screen.dart';
 import 'unlink_requests_screen.dart';
 
@@ -126,6 +127,7 @@ class CaretakerDashboardScreen extends StatelessWidget {
                             _LinkedPatientCard(
                               relationship: linked[i],
                               patient: demo?.patient,
+                              caretakerId: demo?.previewCaretaker.id,
                             ),
                           ],
                         if (kDebugMode && isDevelopmentPreview) ...[
@@ -186,10 +188,15 @@ class CaretakerDashboardScreen extends StatelessWidget {
 }
 
 class _LinkedPatientCard extends StatelessWidget {
-  const _LinkedPatientCard({required this.relationship, required this.patient});
+  const _LinkedPatientCard({
+    required this.relationship,
+    required this.patient,
+    required this.caretakerId,
+  });
 
   final CaretakerRelationship relationship;
   final DemoLinkAccount? patient;
+  final String? caretakerId;
 
   @override
   Widget build(BuildContext context) {
@@ -198,7 +205,7 @@ class _LinkedPatientCard extends StatelessWidget {
     final name = isDemoPatient ? patient!.displayName : relationship.patientId;
     final email = isDemoPatient ? patient!.email : '';
 
-    return Container(
+    final card = Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
       decoration: BoxDecoration(
@@ -251,6 +258,28 @@ class _LinkedPatientCard extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+
+    if (caretakerId == null) {
+      return card;
+    }
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () {
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => LinkedPatientLiveSummaryScreen(
+                patientId: relationship.patientId,
+                caretakerId: caretakerId!,
+              ),
+            ),
+          );
+        },
+        child: card,
       ),
     );
   }

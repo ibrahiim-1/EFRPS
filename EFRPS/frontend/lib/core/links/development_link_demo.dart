@@ -7,6 +7,8 @@ import '../incidents/mock_incident_service.dart';
 import '../profile/mock_patient_profile_service.dart';
 import '../profile/patient_profile_models.dart';
 import '../profile/patient_profile_service.dart';
+import '../records/mock_records_service.dart';
+import '../records/records_service.dart';
 import 'demo_link_accounts.dart';
 import 'link_service.dart';
 import 'mock_link_service.dart';
@@ -34,6 +36,7 @@ class _DevelopmentLinkDemoHostState extends State<DevelopmentLinkDemoHost> {
   late final MockLinkService _linkService;
   late final MockPatientProfileService _profileService;
   late final MockIncidentService _incidentService;
+  late final MockRecordsService _recordsService;
 
   @override
   void initState() {
@@ -55,6 +58,9 @@ class _DevelopmentLinkDemoHostState extends State<DevelopmentLinkDemoHost> {
       hospitals: const [kDemoIncidentHospital],
       seededIncidents: kDemoSeededIncidents,
     );
+    // Bilal starts with no stored activity, risk, or incident records.
+    // Archived reference fixtures keep their original patient IDs.
+    _recordsService = MockRecordsService(linkService: _linkService);
     _profileService.addListener(_onProfileChanged);
   }
 
@@ -67,6 +73,7 @@ class _DevelopmentLinkDemoHostState extends State<DevelopmentLinkDemoHost> {
   @override
   void dispose() {
     _profileService.removeListener(_onProfileChanged);
+    _recordsService.dispose();
     _profileService.dispose();
     _incidentService.dispose();
     _linkService.dispose();
@@ -96,7 +103,10 @@ class _DevelopmentLinkDemoHostState extends State<DevelopmentLinkDemoHost> {
           incidentService: _incidentService,
           hospital: kDemoIncidentHospital,
           staffAccountId: kDemoIncidentStaffAccountId,
-          child: widget.child,
+          child: DevelopmentCaretakerRecords(
+            recordsService: _recordsService,
+            child: widget.child,
+          ),
         ),
       ),
     );
@@ -238,5 +248,37 @@ class DevelopmentHospitalIncidents extends InheritedNotifier<IncidentService> {
     return incidentService != oldWidget.incidentService ||
         hospital != oldWidget.hospital ||
         staffAccountId != oldWidget.staffAccountId;
+  }
+}
+
+/// Provides the shared development [RecordsService] for caretaker views.
+class DevelopmentCaretakerRecords extends InheritedNotifier<RecordsService> {
+  const DevelopmentCaretakerRecords({
+    super.key,
+    required RecordsService recordsService,
+    required super.child,
+  }) : super(notifier: recordsService);
+
+  RecordsService get recordsService => notifier!;
+
+  static DevelopmentCaretakerRecords of(BuildContext context) {
+    final scope = context
+        .dependOnInheritedWidgetOfExactType<DevelopmentCaretakerRecords>();
+    assert(
+      scope != null,
+      'DevelopmentCaretakerRecords.of() called outside '
+      'DevelopmentLinkDemoHost.',
+    );
+    return scope!;
+  }
+
+  static DevelopmentCaretakerRecords? maybeOf(BuildContext context) {
+    return context
+        .dependOnInheritedWidgetOfExactType<DevelopmentCaretakerRecords>();
+  }
+
+  @override
+  bool updateShouldNotify(DevelopmentCaretakerRecords oldWidget) {
+    return recordsService != oldWidget.recordsService;
   }
 }

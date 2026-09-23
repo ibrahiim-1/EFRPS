@@ -19,12 +19,19 @@ class EmergencyIncidentLogScreen extends StatelessWidget {
     super.key,
     this.history,
     this.isSyntheticPreview = false,
+    this.viewedPatientName,
+    this.backLabel = '‹  Dashboard',
   });
 
   final PatientFallEventHistory? history;
 
   /// Labels a populated screen as the synthetic reference preview.
   final bool isSyntheticPreview;
+
+  /// Optional caretaker-facing identity for the patient being viewed.
+  final String? viewedPatientName;
+
+  final String backLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -50,7 +57,10 @@ class EmergencyIncidentLogScreen extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const _DashboardBackButton(),
+                        _DashboardBackButton(
+                          label: backLabel,
+                          viewedPatientName: viewedPatientName,
+                        ),
                         const SizedBox(height: 20),
                         const Text(
                           'Emergency Incident Log',
@@ -212,21 +222,44 @@ class _IncidentCard extends StatelessWidget {
 }
 
 class _DashboardBackButton extends StatelessWidget {
-  const _DashboardBackButton();
+  const _DashboardBackButton({
+    this.label = '‹  Dashboard',
+    this.viewedPatientName,
+  });
+
+  final String label;
+  final String? viewedPatientName;
 
   @override
   Widget build(BuildContext context) {
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: TextButton(
-        onPressed: () => Navigator.of(context).pop(),
-        style: TextButton.styleFrom(
-          padding: EdgeInsets.zero,
-          minimumSize: Size.zero,
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            style: TextButton.styleFrom(
+              padding: EdgeInsets.zero,
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: Text(label),
+          ),
         ),
-        child: const Text('‹  Dashboard'),
-      ),
+        if (viewedPatientName != null) ...[
+          const SizedBox(height: 12),
+          Text(
+            'Viewing records for $viewedPatientName',
+            style: const TextStyle(
+              color: AppColors.muted,
+              fontSize: 15,
+              fontWeight: FontWeight.w500,
+              height: 1.35,
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

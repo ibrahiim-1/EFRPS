@@ -13,12 +13,19 @@ class ActivityHistoryScreen extends StatelessWidget {
     super.key,
     this.history,
     this.isSyntheticPreview = false,
+    this.viewedPatientName,
+    this.backLabel = '‹  Dashboard',
   });
 
   final ActivityHistoryRecord? history;
 
   /// Labels a populated screen as the synthetic preview.
   final bool isSyntheticPreview;
+
+  /// Optional caretaker-facing identity for the patient being viewed.
+  final String? viewedPatientName;
+
+  final String backLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -53,9 +60,21 @@ class ActivityHistoryScreen extends StatelessWidget {
                               minimumSize: Size.zero,
                               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                             ),
-                            child: const Text('‹  Dashboard'),
+                            child: Text(backLabel),
                           ),
                         ),
+                        if (viewedPatientName != null) ...[
+                          const SizedBox(height: 12),
+                          Text(
+                            'Viewing records for $viewedPatientName',
+                            style: const TextStyle(
+                              color: AppColors.muted,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w500,
+                              height: 1.35,
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 20),
                         const Text(
                           'Activity history',

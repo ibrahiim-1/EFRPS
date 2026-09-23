@@ -11,6 +11,7 @@ void main() {
     );
     final snapshot = parseRiskAssessmentSnapshot(source);
 
+    expect(snapshot.patientId, 'EFRPS_DEMO_PATIENT_001');
     expect(snapshot.calculatedAt, '2026-09-10T09:05:00');
     expect(snapshot.rawScore, 64);
     expect(snapshot.finalScore, 80);
