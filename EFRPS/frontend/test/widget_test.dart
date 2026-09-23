@@ -698,7 +698,11 @@ void main() {
 
       expect(lastAction, findsOneWidget);
       expect(tester.getRect(lastAction).bottom, lessThanOrEqualTo(480));
-      expect(find.text('Reconnect wearable'), findsOneWidget);
+      expect(find.text('Wearable status'), findsOneWidget);
+      expect(
+        find.text('Development preview: Wearable readiness'),
+        findsOneWidget,
+      );
       expect(errors.where((e) => e.toString().contains('overflowed')), isEmpty);
     },
   );
@@ -2506,6 +2510,7 @@ void main() {
       findsNothing,
     );
     expect(find.text('Development preview: Sample incident log'), findsNothing);
+    expect(find.text('Development preview: Wearable readiness'), findsNothing);
     expect(find.text('No assessment available'), findsOneWidget);
   });
 

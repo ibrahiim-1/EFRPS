@@ -12,6 +12,8 @@ import 'risk_assessment_screen.dart';
 import 'sample_activity_history_preview_screen.dart';
 import 'sample_incident_log_preview_screen.dart';
 import 'sample_risk_assessment_preview_screen.dart';
+import 'wearable_readiness_preview_screen.dart';
+import 'wearable_status_screen.dart';
 
 /// Patient dashboard showing the disconnected / no-data state from Figure 4.9(b).
 ///
@@ -146,15 +148,31 @@ class PatientDashboardScreen extends StatelessWidget {
                         const SizedBox(height: 24),
                         FilledButton(
                           onPressed: () {
-                            _showMessage(
-                              context,
-                              'Wearable connection will be added later.',
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const WearableStatusScreen(),
+                              ),
                             );
                           },
-                          child: const Text('Reconnect wearable'),
+                          child: const Text('Wearable status'),
                         ),
                         if (kDebugMode && isDevelopmentPreview) ...[
                           const SizedBox(height: 16),
+                          TextButton(
+                            onPressed: () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) =>
+                                      const WearableReadinessPreviewScreen(),
+                                ),
+                              );
+                            },
+                            child: const Text(
+                              'Development preview: Wearable readiness',
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
                           TextButton(
                             onPressed: () {
                               Navigator.of(context).push(
