@@ -1,0 +1,76 @@
+rules_version = '2';
+
+// Local Firestore security rules for EFRPS account profiles.
+// Scope: users/{uid} only. Other collections are denied.
+// These rules are repository artifacts for review and emulator tests.
+// Do not deploy from this step.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function hasOnlyAccountFields(data) {
+      return data.keys().hasOnly([
+        'displayName',
+        'email',
+        'role',
+        'status',
+        'createdAt',
+        'updatedAt',
+      ]);
+    }
+
+    function isNonEmptyString(value) {
+      return value is string && value.size() > 0;
+    }
+
+    function isClientProvisionableRole(role) {
+      return role == 'patient' || role == 'caretaker';
+    }
+
+    function matchingAuthEmail(email) {
+      return request.auth.token.email != null
+        && email == request.auth.token.email;
+    }
+
+    function isValidCreate() {
+      return hasOnlyAccountFields(request.resource.data)
+        && isNonEmptyString(request.resource.data.displayName)
+        && matchingAuthEmail(request.resource.data.email)
+        && isClientProvisionableRole(request.resource.data.role)
+        && request.resource.data.status == 'active'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+    }
+
+    function isValidDisplayNameUpdate() {
+      return request.resource.data.diff(resource.data)
+          .affectedKeys()
+          .hasOnly(['displayName', 'updatedAt'])
+        && isNonEmptyString(request.resource.data.displayName)
+        && request.resource.data.updatedAt == request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) && isValidCreate();
+
+      allow update: if isOwner(userId) && isValidDisplayNameUpdate();
+
+      allow delete: if false;
+    }
+
+    // Initial rules scope: deny every other path.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
