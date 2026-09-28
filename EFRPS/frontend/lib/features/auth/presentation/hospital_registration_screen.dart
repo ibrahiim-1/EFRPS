@@ -212,7 +212,10 @@ class _HospitalRegistrationScreenState
                         ? _SubmissionReceipt(
                             request: receipt,
                             onSubmitAnother: _prepareAnotherSubmission,
-                            onBack: () => Navigator.of(context).pop(),
+                            onBack: () => Navigator.of(
+                              context,
+                              rootNavigator: true,
+                            ).pop(),
                           )
                         : Form(
                             key: _formKey,
@@ -222,8 +225,10 @@ class _HospitalRegistrationScreenState
                                 Align(
                                   alignment: Alignment.centerLeft,
                                   child: TextButton(
-                                    onPressed: () =>
-                                        Navigator.of(context).pop(),
+                                    onPressed: () => Navigator.of(
+                                      context,
+                                      rootNavigator: true,
+                                    ).pop(),
                                     style: TextButton.styleFrom(
                                       padding: EdgeInsets.zero,
                                       minimumSize: Size.zero,

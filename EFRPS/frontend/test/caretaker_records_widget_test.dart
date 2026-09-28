@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/test_efrps_app.dart';
 
-import 'package:efrps_mobile/app.dart';
 import 'package:efrps_mobile/core/links/demo_link_accounts.dart';
 import 'package:efrps_mobile/core/links/development_link_demo.dart';
 import 'package:efrps_mobile/features/caretaker/presentation/linked_patient_live_summary_screen.dart';
@@ -110,7 +110,7 @@ void main() {
   testWidgets('Nadia opens Bilal summary and three empty record views', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
     await establishActiveLinkWithNadia(tester);
     await openBilalSummary(tester);
 
@@ -161,7 +161,7 @@ void main() {
   testWidgets('Unknown patient and ended link are denied on live summary', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
     await tester.pumpWidget(
       const MaterialApp(
         home: LinkedPatientLiveSummaryScreen(
@@ -172,7 +172,7 @@ void main() {
     );
     expect(find.text('Patient records unavailable'), findsOneWidget);
 
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
     await establishActiveLinkWithNadia(tester);
     await openPatientDashboardPreview(tester);
     final manage = find.text('Manage caretaker links');
@@ -218,7 +218,7 @@ void main() {
   testWidgets('Pending unlink keeps record access; approval revokes it', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
     await establishActiveLinkWithNadia(tester);
     await openPatientDashboardPreview(tester);
     final manage = find.text('Manage caretaker links');
@@ -306,7 +306,7 @@ void main() {
   testWidgets('Approved unlink revokes an already open record view', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
     await establishActiveLinkWithNadia(tester);
     await openBilalSummary(tester);
     await tester.ensureVisible(find.text('Activity history'));
@@ -343,7 +343,7 @@ void main() {
   testWidgets('Patient and sample routes stay intact beside live records', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
     await establishActiveLinkWithNadia(tester);
     await openBilalSummary(tester);
     await tester.tap(find.text('‹  Caretaker dashboard'));
@@ -396,7 +396,7 @@ void main() {
     tester.platformDispatcher.textScaleFactorTestValue = 1.3;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
     await establishActiveLinkWithNadia(tester);
     await openBilalSummary(tester);
     final activity = find.text('Activity history');

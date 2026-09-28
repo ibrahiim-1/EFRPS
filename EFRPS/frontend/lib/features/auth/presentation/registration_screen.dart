@@ -1,5 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/accounts/account_profile_models.dart';
+import '../../../core/accounts/account_profile_schema.dart';
+import '../../../core/auth/auth_models.dart';
+import '../../../core/session/app_session_scope.dart';
+import '../../../core/session/registration_workflow_controller.dart';
 import '../../../core/theme/app_theme.dart';
 
 enum RegistrationRole { patient, caretaker }
@@ -22,6 +27,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
   RegistrationRole _role = RegistrationRole.patient;
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
+  bool _submitting = false;
 
   static final RegExp _emailPattern = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
 
@@ -37,19 +43,76 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
   }
 
   void _showMessage(String message) {
+    if (!mounted) {
+      return;
+    }
     final messenger = ScaffoldMessenger.of(context);
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
-  void _submit() {
+  AccountRole get _accountRole => switch (_role) {
+    RegistrationRole.patient => AccountRole.patient,
+    RegistrationRole.caretaker => AccountRole.caretaker,
+  };
+
+  Future<void> _submit() async {
+    if (_submitting) {
+      return;
+    }
     if (!(_formKey.currentState?.validate() ?? false)) {
       return;
     }
 
-    // Details are validated in-memory only; nothing is stored or logged.
-    _showMessage('Details validated. Account creation is not connected yet.');
+    final scope = AppSessionScope.maybeOf(context);
+    if (scope == null) {
+      _showMessage(
+        'Account creation is unavailable because account services were not '
+        'provided.',
+      );
+      return;
+    }
+
+    setState(() => _submitting = true);
+    final displayName = _fullNameController.text;
+    final email = _emailController.text;
+    final password = _passwordController.text;
+    try {
+      await scope.registrationWorkflow.register(
+        displayName: displayName,
+        email: email,
+        password: password,
+        role: _accountRole,
+      );
+      if (!mounted) {
+        return;
+      }
+      final error = scope.registrationWorkflow.lastError;
+      if (error != null &&
+          scope.registrationWorkflow.phase !=
+              RegistrationWorkflowPhase.complete) {
+        // Incomplete setup is shown by the session gate; surface auth errors
+        // that leave the user on this form.
+        if (scope.registrationWorkflow.pendingUid == null) {
+          _showMessage(_describeError(error));
+        }
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _submitting = false);
+      }
+    }
+  }
+
+  String _describeError(Object error) {
+    if (error is AuthException) {
+      return error.message;
+    }
+    if (error is AccountProfileException) {
+      return error.message;
+    }
+    return 'Account creation failed. Please try again.';
   }
 
   String? _validateFullName(String? value) {
@@ -290,8 +353,17 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                           ),
                           const SizedBox(height: 28),
                           FilledButton(
-                            onPressed: _submit,
-                            child: const Text('Create account'),
+                            onPressed: _submitting ? null : _submit,
+                            child: _submitting
+                                ? const SizedBox(
+                                    height: 22,
+                                    width: 22,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: AppColors.white,
+                                    ),
+                                  )
+                                : const Text('Create account'),
                           ),
                         ],
                       ),

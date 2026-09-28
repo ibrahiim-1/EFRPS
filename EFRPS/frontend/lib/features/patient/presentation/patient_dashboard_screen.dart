@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../../core/accounts/account_profile_models.dart';
+import '../../../core/auth/auth_models.dart';
 import '../../../core/links/development_link_demo.dart';
 import '../../../core/theme/app_theme.dart';
 import '../emergency/presentation/fall_confirmation_demo_screen.dart';
@@ -20,10 +22,24 @@ import 'wearable_status_screen.dart';
 /// Monitoring start/stop controls are intentionally omitted: monitoring is
 /// expected to run automatically when the system is active and ready.
 class PatientDashboardScreen extends StatelessWidget {
-  const PatientDashboardScreen({super.key, this.isDevelopmentPreview = false});
+  const PatientDashboardScreen({
+    super.key,
+    this.isDevelopmentPreview = false,
+    this.accountIdentity,
+    this.accountProfile,
+    this.onSignOut,
+  });
 
   /// When true, labels this screen as a development preview entry (not login).
   final bool isDevelopmentPreview;
+
+  /// Authenticated identity when opened from [AccountSessionReady].
+  final AuthenticatedIdentity? accountIdentity;
+
+  /// Authenticated account profile when opened from [AccountSessionReady].
+  final AccountProfile? accountProfile;
+
+  final Future<void> Function()? onSignOut;
 
   void _showMessage(BuildContext context, String message) {
     final messenger = ScaffoldMessenger.of(context);
@@ -60,7 +76,12 @@ class PatientDashboardScreen extends StatelessWidget {
                           Align(
                             alignment: Alignment.centerLeft,
                             child: TextButton(
-                              onPressed: () => Navigator.of(context).pop(),
+                              onPressed: () {
+                                Navigator.of(
+                                  context,
+                                  rootNavigator: true,
+                                ).pop();
+                              },
                               style: TextButton.styleFrom(
                                 padding: EdgeInsets.zero,
                                 minimumSize: Size.zero,
@@ -68,6 +89,13 @@ class PatientDashboardScreen extends StatelessWidget {
                               ),
                               child: const Text('‹  Back to sign in'),
                             ),
+                          ),
+                          const SizedBox(height: 16),
+                        ] else if (accountProfile != null) ...[
+                          _AuthenticatedAccountBanner(
+                            displayName: accountProfile!.displayName,
+                            email: accountProfile!.email,
+                            onSignOut: onSignOut,
                           ),
                           const SizedBox(height: 16),
                         ],
@@ -424,6 +452,64 @@ class _DashboardActionButton extends StatelessWidget {
         children: [
           Expanded(child: Text(label)),
           const Icon(Icons.chevron_right, color: AppColors.muted),
+        ],
+      ),
+    );
+  }
+}
+
+class _AuthenticatedAccountBanner extends StatelessWidget {
+  const _AuthenticatedAccountBanner({
+    required this.displayName,
+    required this.email,
+    this.onSignOut,
+  });
+
+  final String displayName;
+  final String email;
+  final Future<void> Function()? onSignOut;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.noticeFill,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.cardBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            displayName,
+            style: const TextStyle(
+              color: AppColors.navy,
+              fontSize: 17,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            email,
+            style: const TextStyle(color: AppColors.muted, fontSize: 14),
+          ),
+          if (onSignOut != null) ...[
+            const SizedBox(height: 10),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: () => onSignOut!(),
+                style: TextButton.styleFrom(
+                  padding: EdgeInsets.zero,
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: const Text('Sign out'),
+              ),
+            ),
+          ],
         ],
       ),
     );

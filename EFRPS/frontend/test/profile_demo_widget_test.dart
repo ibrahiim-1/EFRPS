@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/test_efrps_app.dart';
 
-import 'package:efrps_mobile/app.dart';
 import 'package:efrps_mobile/core/links/demo_link_accounts.dart';
 
 Future<void> useTallSurface(WidgetTester tester) async {
@@ -52,7 +52,7 @@ void main() {
   testWidgets(
     'Profile opens, validates, save survives reopen, cancel discards',
     (WidgetTester tester) async {
-      await tester.pumpWidget(const EfrpsApp());
+      await pumpTestEfrpsApp(tester);
       await openPatientDashboardPreview(tester);
       await openProfile(tester);
 
@@ -122,7 +122,7 @@ void main() {
   testWidgets('Emergency contact add edit remove and cancelled removal', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
     await openPatientDashboardPreview(tester);
     await openProfile(tester);
 
@@ -193,7 +193,7 @@ void main() {
   testWidgets('Profile name change stays visible after role-preview switch', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
     await openPatientDashboardPreview(tester);
     await openProfile(tester);
     await tester.enterText(nameField(), 'Bilal Updated');
@@ -238,7 +238,7 @@ void main() {
       tester.platformDispatcher.clearTextScaleFactorTestValue();
     });
 
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
     await clearSnackBars(tester);
     final preview = find.text('Development preview: Patient dashboard');
     await tester.ensureVisible(preview);

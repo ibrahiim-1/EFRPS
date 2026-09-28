@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../../core/accounts/account_profile_models.dart';
+import '../../../core/auth/auth_models.dart';
 import '../../../core/links/demo_link_accounts.dart';
 import '../../../core/links/development_link_demo.dart';
 import '../../../core/links/link_models.dart';
@@ -21,10 +23,17 @@ class CaretakerDashboardScreen extends StatelessWidget {
   const CaretakerDashboardScreen({
     super.key,
     this.isDevelopmentPreview = false,
+    this.accountIdentity,
+    this.accountProfile,
+    this.onSignOut,
   });
 
   /// When true, labels this screen as a development preview entry (not login).
   final bool isDevelopmentPreview;
+
+  final AuthenticatedIdentity? accountIdentity;
+  final AccountProfile? accountProfile;
+  final Future<void> Function()? onSignOut;
 
   @override
   Widget build(BuildContext context) {
@@ -65,13 +74,46 @@ class CaretakerDashboardScreen extends StatelessWidget {
                           Align(
                             alignment: Alignment.centerLeft,
                             child: TextButton(
-                              onPressed: () => Navigator.of(context).pop(),
+                              onPressed: () {
+                                Navigator.of(
+                                  context,
+                                  rootNavigator: true,
+                                ).pop();
+                              },
                               style: TextButton.styleFrom(
                                 padding: EdgeInsets.zero,
                                 minimumSize: Size.zero,
                                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                               ),
                               child: const Text('‹  Back to sign in'),
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                        ] else if (accountProfile != null) ...[
+                          _AuthenticatedAccountBanner(
+                            displayName: accountProfile!.displayName,
+                            email: accountProfile!.email,
+                            onSignOut: onSignOut,
+                          ),
+                          const SizedBox(height: 16),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: AppColors.noticeFill,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: AppColors.cardBorder),
+                            ),
+                            child: const Text(
+                              'Caretaker linking and patient records are not '
+                              'connected to this signed-in account yet. Empty '
+                              'lists here are local placeholders, not cloud '
+                              'query results.',
+                              style: TextStyle(
+                                color: AppColors.muted,
+                                fontSize: 14,
+                                height: 1.35,
+                              ),
                             ),
                           ),
                           const SizedBox(height: 16),
@@ -350,6 +392,64 @@ class _DashboardActionButton extends StatelessWidget {
         children: [
           Expanded(child: Text(label)),
           const Icon(Icons.chevron_right, color: AppColors.muted),
+        ],
+      ),
+    );
+  }
+}
+
+class _AuthenticatedAccountBanner extends StatelessWidget {
+  const _AuthenticatedAccountBanner({
+    required this.displayName,
+    required this.email,
+    this.onSignOut,
+  });
+
+  final String displayName;
+  final String email;
+  final Future<void> Function()? onSignOut;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.noticeFill,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.cardBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            displayName,
+            style: const TextStyle(
+              color: AppColors.navy,
+              fontSize: 17,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            email,
+            style: const TextStyle(color: AppColors.muted, fontSize: 14),
+          ),
+          if (onSignOut != null) ...[
+            const SizedBox(height: 10),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: () => onSignOut!(),
+                style: TextButton.styleFrom(
+                  padding: EdgeInsets.zero,
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: const Text('Sign out'),
+              ),
+            ),
+          ],
         ],
       ),
     );

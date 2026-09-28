@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:efrps_mobile/app.dart';
+import 'support/test_efrps_app.dart';
 import 'package:efrps_mobile/features/hospital/data/hospital_response_status.dart';
 import 'package:efrps_mobile/features/patient/data/activity_history_records.dart';
 import 'package:efrps_mobile/features/patient/data/patient_fall_event_records.dart';
@@ -99,7 +99,7 @@ void main() {
   testWidgets('Login validates email and password', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
 
     expect(find.text('EFRPS'), findsOneWidget);
     expect(find.text('Welcome back'), findsOneWidget);
@@ -122,18 +122,15 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
     await tester.pumpAndSettle();
 
-    expect(
-      find.text(
-        'Sign-in will be available once account services are connected.',
-      ),
-      findsOneWidget,
-    );
+    // Sign-in succeeds without a profile → setup recovery, not a dashboard.
+    expect(find.text('Finish account setup'), findsOneWidget);
+    expect(find.byType(PatientDashboardScreen), findsNothing);
   });
 
   testWidgets('Password visibility can be toggled', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
 
     final passwordField = loginPasswordField();
     expect(passwordField, findsOneWidget);
@@ -164,7 +161,7 @@ void main() {
   testWidgets('Create an account opens registration and back returns', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
 
     await openRegistration(tester);
 
@@ -182,7 +179,7 @@ void main() {
   testWidgets('Registration role selection defaults to Patient', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
 
     await openRegistration(tester);
 
@@ -207,7 +204,7 @@ void main() {
   testWidgets('Registration rejects mismatched passwords', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
 
     await openRegistration(tester);
 
@@ -245,16 +242,14 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Passwords do not match.'), findsNothing);
-    expect(
-      find.text('Details validated. Account creation is not connected yet.'),
-      findsOneWidget,
-    );
+    expect(find.text('Alex Patient'), findsWidgets);
+    expect(find.text('Sign out'), findsOneWidget);
   });
 
   testWidgets('Register a hospital opens request screen and back returns', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
 
     await openHospitalRegistration(tester);
 
@@ -284,7 +279,7 @@ void main() {
   testWidgets('Hospital registration rejects empty required fields', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
 
     await openHospitalRegistration(tester);
 
@@ -302,7 +297,7 @@ void main() {
   testWidgets('Hospital registration rejects malformed email and contact', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
 
     await openHospitalRegistration(tester);
 
@@ -352,7 +347,7 @@ void main() {
   testWidgets('Hospital registration valid submit shows demo receipt', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
 
     await openHospitalRegistration(tester);
 
@@ -408,7 +403,7 @@ void main() {
         await tester.binding.setSurfaceSize(null);
       });
 
-      await tester.pumpWidget(const EfrpsApp());
+      await pumpTestEfrpsApp(tester);
 
       final registerHospital = find.text('Register a hospital');
       await tester.ensureVisible(registerHospital);
@@ -429,7 +424,7 @@ void main() {
   testWidgets('Forgot password opens reset screen and back returns', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
 
     await openForgotPassword(tester);
 
@@ -450,7 +445,7 @@ void main() {
   testWidgets('Forgot password rejects invalid email', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
 
     await openForgotPassword(tester);
 
@@ -471,10 +466,10 @@ void main() {
     );
   });
 
-  testWidgets('Forgot password valid input shows placeholder message', (
+  testWidgets('Forgot password valid input shows neutral success message', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
 
     await openForgotPassword(tester);
 
@@ -483,7 +478,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.text('Email validated. Password reset is not connected yet.'),
+      find.text(
+        'If an account exists for that email, password reset instructions '
+        'have been sent.',
+      ),
       findsOneWidget,
     );
     expect(find.text('user@example.com'), findsOneWidget);
@@ -492,7 +490,7 @@ void main() {
   testWidgets('Patient dashboard preview opens and returns to login', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
 
     await openPatientDashboardPreview(tester);
 
@@ -517,7 +515,7 @@ void main() {
   testWidgets('Patient dashboard shows no-data status without risk score', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
 
     await openPatientDashboardPreview(tester);
 
@@ -537,7 +535,7 @@ void main() {
   testWidgets('Activity history opens from dashboard and returns', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
 
     await openPatientDashboardPreview(tester);
 
@@ -579,7 +577,7 @@ void main() {
   testWidgets('Risk assessment opens from dashboard and returns', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
 
     await openPatientDashboardPreview(tester);
 
@@ -628,7 +626,7 @@ void main() {
   testWidgets('Emergency Incident Log opens from dashboard and returns', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
 
     await openPatientDashboardPreview(tester);
 
@@ -683,7 +681,7 @@ void main() {
         await tester.binding.setSurfaceSize(null);
       });
 
-      await tester.pumpWidget(const EfrpsApp());
+      await pumpTestEfrpsApp(tester);
 
       final preview = find.text('Development preview: Patient dashboard');
       await tester.ensureVisible(preview);
@@ -726,7 +724,7 @@ void main() {
     tester.platformDispatcher.textScaleFactorTestValue = 1.3;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
 
     final preview = find.text('Development preview: Patient dashboard');
     await tester.ensureVisible(preview);
@@ -771,7 +769,7 @@ void main() {
       tester.platformDispatcher.textScaleFactorTestValue = 1.3;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
-      await tester.pumpWidget(const EfrpsApp());
+      await pumpTestEfrpsApp(tester);
 
       final preview = find.text('Development preview: Patient dashboard');
       await tester.ensureVisible(preview);
@@ -800,7 +798,7 @@ void main() {
   testWidgets('Manage caretaker links opens, searches, selects and submits', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
 
     await openPatientDashboardPreview(tester);
 
@@ -897,7 +895,7 @@ void main() {
       tester.platformDispatcher.textScaleFactorTestValue = 1.3;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
-      await tester.pumpWidget(const EfrpsApp());
+      await pumpTestEfrpsApp(tester);
 
       final preview = find.text('Development preview: Patient dashboard');
       await tester.ensureVisible(preview);
@@ -923,7 +921,7 @@ void main() {
   testWidgets('Caretaker dashboard preview opens and returns to login', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
 
     await openCaretakerDashboardPreview(tester);
 
@@ -1011,7 +1009,7 @@ void main() {
     tester.platformDispatcher.textScaleFactorTestValue = 1.3;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
 
     final preview = find.text('Development preview: Caretaker dashboard');
     await tester.ensureVisible(preview);
@@ -1032,7 +1030,7 @@ void main() {
   testWidgets('Caretaker link request list and sample review navigation', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
 
     await openCaretakerDashboardPreview(tester);
 
@@ -1112,7 +1110,7 @@ void main() {
     tester.platformDispatcher.textScaleFactorTestValue = 1.3;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
 
     final preview = find.text('Development preview: Caretaker dashboard');
     await tester.ensureVisible(preview);
@@ -1142,7 +1140,7 @@ void main() {
   testWidgets('Caretaker unlink request list and sample review navigation', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
 
     await openCaretakerDashboardPreview(tester);
 
@@ -1235,7 +1233,7 @@ void main() {
       tester.platformDispatcher.textScaleFactorTestValue = 1.3;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
-      await tester.pumpWidget(const EfrpsApp());
+      await pumpTestEfrpsApp(tester);
 
       final preview = find.text('Development preview: Caretaker dashboard');
       await tester.ensureVisible(preview);
@@ -1266,7 +1264,7 @@ void main() {
   testWidgets('Caretaker sample linked patient summary preview', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
 
     await openCaretakerDashboardPreview(tester);
 
@@ -1363,7 +1361,7 @@ void main() {
       tester.platformDispatcher.textScaleFactorTestValue = 1.3;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
-      await tester.pumpWidget(const EfrpsApp());
+      await pumpTestEfrpsApp(tester);
 
       final preview = find.text('Development preview: Caretaker dashboard');
       await tester.ensureVisible(preview);
@@ -1391,7 +1389,7 @@ void main() {
   testWidgets('Hospital dashboard preview opens and returns to login', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
 
     await openHospitalDashboardPreview(tester);
 
@@ -1455,7 +1453,7 @@ void main() {
     tester.platformDispatcher.textScaleFactorTestValue = 1.3;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
 
     final preview = find.text('Development preview: Hospital dashboard');
     await tester.ensureVisible(preview);
@@ -1478,7 +1476,7 @@ void main() {
   testWidgets(
     'Hospital sample emergency details preview navigation and acknowledge',
     (WidgetTester tester) async {
-      await tester.pumpWidget(const EfrpsApp());
+      await pumpTestEfrpsApp(tester);
 
       await openHospitalDashboardPreview(tester);
 
@@ -1636,7 +1634,7 @@ void main() {
     tester.platformDispatcher.textScaleFactorTestValue = 1.3;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
 
     final preview = find.text('Development preview: Hospital dashboard');
     await tester.ensureVisible(preview);
@@ -1684,7 +1682,7 @@ void main() {
     tester.platformDispatcher.textScaleFactorTestValue = 1.3;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
 
     final preview = find.text('Development preview: Hospital dashboard');
     await tester.ensureVisible(preview);
@@ -1731,7 +1729,7 @@ void main() {
   testWidgets('Admin dashboard preview opens, filters empty states, returns', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
 
     await openAdminDashboardPreview(tester);
 
@@ -1819,7 +1817,7 @@ void main() {
     tester.platformDispatcher.textScaleFactorTestValue = 1.3;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
 
     final preview = find.text('Development preview: Admin dashboard');
     await tester.ensureVisible(preview);
@@ -1853,7 +1851,7 @@ void main() {
   testWidgets(
     'Admin sample hospital request review preserves filter and actions',
     (WidgetTester tester) async {
-      await tester.pumpWidget(const EfrpsApp());
+      await pumpTestEfrpsApp(tester);
 
       await openAdminDashboardPreview(tester);
 
@@ -1973,7 +1971,7 @@ void main() {
       tester.platformDispatcher.textScaleFactorTestValue = 1.3;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
-      await tester.pumpWidget(const EfrpsApp());
+      await pumpTestEfrpsApp(tester);
 
       final preview = find.text('Development preview: Admin dashboard');
       await tester.ensureVisible(preview);
@@ -2014,7 +2012,7 @@ void main() {
   testWidgets('Possible fall demo outcomes and navigation', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
     await openPatientDashboardPreview(tester);
 
     expect(find.text('No assessment available'), findsOneWidget);
@@ -2201,7 +2199,7 @@ void main() {
     WidgetTester tester,
   ) async {
     await useTallSurface(tester);
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
 
     expect(find.text('Development preview: Patient dashboard'), findsOneWidget);
     expect(
@@ -2226,7 +2224,7 @@ void main() {
   testWidgets(
     'Sample risk assessment shows final score apart from subtotal and override',
     (WidgetTester tester) async {
-      await tester.pumpWidget(const EfrpsApp());
+      await pumpTestEfrpsApp(tester);
       await openPatientDashboardPreview(tester);
 
       expect(find.text('No assessment available'), findsOneWidget);
@@ -2276,7 +2274,7 @@ void main() {
   testWidgets(
     'Sample risk assessment keeps an established baseline with unavailable decline',
     (WidgetTester tester) async {
-      await tester.pumpWidget(const EfrpsApp());
+      await pumpTestEfrpsApp(tester);
       await openPatientDashboardPreview(tester);
 
       final sample = find.text('Development preview: Sample risk assessment');
@@ -2303,7 +2301,7 @@ void main() {
   testWidgets(
     'Ordinary risk assessment route stays empty beside the sample preview',
     (WidgetTester tester) async {
-      await tester.pumpWidget(const EfrpsApp());
+      await pumpTestEfrpsApp(tester);
       await openPatientDashboardPreview(tester);
 
       final riskAssessment = find.text('Risk assessment');
@@ -2459,7 +2457,7 @@ void main() {
         await tester.binding.setSurfaceSize(size);
         tester.platformDispatcher.textScaleFactorTestValue = textScale;
         await tester.pumpWidget(const SizedBox.shrink());
-        await tester.pumpWidget(const EfrpsApp());
+        await pumpTestEfrpsApp(tester);
 
         final preview = find.text('Development preview: Patient dashboard');
         await tester.ensureVisible(preview);
@@ -2523,7 +2521,7 @@ void main() {
   testWidgets('Sample incident log lists four reference events newest first', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
     await openPatientDashboardPreview(tester);
     await openSampleIncidentLog(tester);
 
@@ -2583,7 +2581,7 @@ void main() {
   testWidgets(
     'Sample incident details show help-requested outcome with unavailable communication',
     (WidgetTester tester) async {
-      await tester.pumpWidget(const EfrpsApp());
+      await pumpTestEfrpsApp(tester);
       await openPatientDashboardPreview(tester);
       await openSampleIncidentLog(tester);
 
@@ -2634,7 +2632,7 @@ void main() {
   testWidgets('Sample incident details explain a no-response emergency', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
     await openPatientDashboardPreview(tester);
     await openSampleIncidentLog(tester);
 
@@ -2658,7 +2656,7 @@ void main() {
   testWidgets(
     'Sample incident details omit communication sections for dismissed alerts',
     (WidgetTester tester) async {
-      await tester.pumpWidget(const EfrpsApp());
+      await pumpTestEfrpsApp(tester);
       await openPatientDashboardPreview(tester);
       await openSampleIncidentLog(tester);
 
@@ -2684,7 +2682,7 @@ void main() {
   testWidgets('Ordinary Emergency Incident Log route stays empty', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
     await openPatientDashboardPreview(tester);
 
     final log = find.text('Emergency Incident Log');
@@ -2795,7 +2793,7 @@ void main() {
         await tester.binding.setSurfaceSize(size);
         tester.platformDispatcher.textScaleFactorTestValue = textScale;
         await tester.pumpWidget(const SizedBox.shrink());
-        await tester.pumpWidget(const EfrpsApp());
+        await pumpTestEfrpsApp(tester);
 
         final preview = find.text('Development preview: Patient dashboard');
         await tester.ensureVisible(preview);
@@ -2845,7 +2843,7 @@ void main() {
   testWidgets('Sample activity history shows the report interval and gap', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
     await openPatientDashboardPreview(tester);
     await openSampleActivityHistory(tester);
 
@@ -2895,7 +2893,7 @@ void main() {
   testWidgets('Ordinary Activity history route stays empty', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
     await openPatientDashboardPreview(tester);
 
     final action = find.text('Activity history');
@@ -3034,7 +3032,7 @@ void main() {
         await tester.binding.setSurfaceSize(size);
         tester.platformDispatcher.textScaleFactorTestValue = textScale;
         await tester.pumpWidget(const SizedBox.shrink());
-        await tester.pumpWidget(const EfrpsApp());
+        await pumpTestEfrpsApp(tester);
 
         final preview = find.text('Development preview: Patient dashboard');
         await tester.ensureVisible(preview);

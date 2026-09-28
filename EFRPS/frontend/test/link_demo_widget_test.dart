@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/test_efrps_app.dart';
 
-import 'package:efrps_mobile/app.dart';
 import 'package:efrps_mobile/core/links/demo_link_accounts.dart';
 
 Future<void> useTallSurface(WidgetTester tester) async {
@@ -82,7 +82,7 @@ void main() {
   testWidgets(
     'Patient sends link, caretaker accepts, both sides show the link',
     (WidgetTester tester) async {
-      await tester.pumpWidget(const EfrpsApp());
+      await pumpTestEfrpsApp(tester);
 
       await openPatientDashboardPreview(tester);
       await sendLinkToNadia(tester);
@@ -142,7 +142,7 @@ void main() {
   testWidgets(
     'Rejection lets the patient request again and keeps dashboard unlinked',
     (WidgetTester tester) async {
-      await tester.pumpWidget(const EfrpsApp());
+      await pumpTestEfrpsApp(tester);
 
       await openPatientDashboardPreview(tester);
       await sendLinkToNadia(tester);
@@ -194,7 +194,7 @@ void main() {
   testWidgets(
     'Pending link state survives navigation and role-preview switching',
     (WidgetTester tester) async {
-      await tester.pumpWidget(const EfrpsApp());
+      await pumpTestEfrpsApp(tester);
 
       await openPatientDashboardPreview(tester);
       await sendLinkToNadia(tester);
@@ -221,7 +221,7 @@ void main() {
   testWidgets('Link requests are scoped to the addressed caretaker', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
 
     await openPatientDashboardPreview(tester);
     await openManageCaretakerLinks(tester);
@@ -257,7 +257,7 @@ void main() {
   testWidgets('Pending and active states prevent replacement requests', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
 
     await openPatientDashboardPreview(tester);
     await sendLinkToNadia(tester);
@@ -311,7 +311,7 @@ void main() {
     tester.platformDispatcher.textScaleFactorTestValue = 1.3;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
 
     final patientPreview = find.text('Development preview: Patient dashboard');
     await tester.ensureVisible(patientPreview);

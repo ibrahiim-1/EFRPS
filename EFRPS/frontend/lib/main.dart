@@ -3,6 +3,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'app.dart';
+import 'core/accounts/account_session_controller.dart';
+import 'core/accounts/firestore_account_profile_service.dart';
+import 'core/auth/auth_session_controller.dart';
+import 'core/auth/firebase_auth_service.dart';
 import 'firebase_options.dart';
 
 Future<void> main() async {
@@ -37,13 +41,28 @@ Future<void> main() async {
     );
   }
 
-  runApp(const EfrpsApp());
+  final authService = FirebaseAuthService();
+  final profileService = FirestoreAccountProfileService();
+  final authSession = AuthSessionController(authService: authService);
+  final accountSession = AccountSessionController(
+    authSession: authSession,
+    profileService: profileService,
+  );
+
+  runApp(
+    EfrpsApp(
+      authSession: authSession,
+      accountSession: accountSession,
+      profileService: profileService,
+      enableDevelopmentPreviews: kDebugMode,
+    ),
+  );
 }
 
 /// Visible failure surface when Firebase core cannot start.
 ///
-/// Kept outside [EfrpsApp] so widget tests can pump the app without
-/// initializing Firebase or requiring network access.
+/// Kept outside [EfrpsApp] so widget tests can pump the app with injected
+/// doubles without initializing Firebase or requiring network access.
 class _FirebaseStartupFailureApp extends StatelessWidget {
   const _FirebaseStartupFailureApp({required this.error});
 

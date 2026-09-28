@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/test_efrps_app.dart';
 
-import 'package:efrps_mobile/app.dart';
 import 'package:efrps_mobile/core/incidents/demo_hospital_incidents.dart';
 import 'package:efrps_mobile/features/hospital/data/hospital_response_status.dart';
 
@@ -45,7 +45,7 @@ void main() {
   testWidgets('Assigned list opens the correct live incident details', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
     await openHospitalDashboard(tester);
 
     expect(find.textContaining('DEMO-HOSP-101'), findsOneWidget);
@@ -76,7 +76,7 @@ void main() {
   testWidgets('Acknowledge retains actor and time after navigation', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
     await openHospitalDashboard(tester);
     await openLiveIncident(tester, incidentId: 'DEMO-HOSP-101');
 
@@ -140,7 +140,7 @@ void main() {
   testWidgets('Save update appears in history and survives reopen', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
     await openHospitalDashboard(tester);
     await openLiveIncident(tester, incidentId: 'DEMO-HOSP-102');
 
@@ -187,7 +187,7 @@ void main() {
   testWidgets('Acknowledged status stays consistent with acknowledgement', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
     await openHospitalDashboard(tester);
     await openLiveIncident(tester, incidentId: 'DEMO-HOSP-101');
 
@@ -221,7 +221,7 @@ void main() {
   testWidgets(
     'Double save of unchanged submission does not duplicate history',
     (WidgetTester tester) async {
-      await tester.pumpWidget(const EfrpsApp());
+      await pumpTestEfrpsApp(tester);
       await openHospitalDashboard(tester);
       await openLiveIncident(tester, incidentId: 'DEMO-HOSP-101');
 
@@ -254,7 +254,7 @@ void main() {
   testWidgets('Cancel does not append a response update', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
     await openHospitalDashboard(tester);
     await openLiveIncident(tester, incidentId: 'DEMO-HOSP-102');
 
@@ -279,7 +279,7 @@ void main() {
   testWidgets('Reason and delivery remain unchanged after hospital actions', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
     await openHospitalDashboard(tester);
     await openLiveIncident(tester, incidentId: 'DEMO-HOSP-101');
 
@@ -317,7 +317,7 @@ void main() {
       tester.platformDispatcher.clearTextScaleFactorTestValue();
     });
 
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
     await clearSnackBars(tester);
     final preview = find.text('Development preview: Hospital dashboard');
     await tester.ensureVisible(preview);

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/auth/auth_models.dart';
+import '../../../core/session/app_session_scope.dart';
 import '../../../core/theme/app_theme.dart';
 
 /// Simple password-reset request screen, styled like the existing auth forms.
@@ -13,6 +15,7 @@ class ForgotPasswordScreen extends StatefulWidget {
 class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
+  bool _submitting = false;
 
   static final RegExp _emailPattern = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
 
@@ -23,19 +26,71 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   }
 
   void _showMessage(String message) {
+    if (!mounted) {
+      return;
+    }
     final messenger = ScaffoldMessenger.of(context);
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
-  void _submit() {
+  Future<void> _submit() async {
+    if (_submitting) {
+      return;
+    }
     if (!(_formKey.currentState?.validate() ?? false)) {
       return;
     }
 
-    // Email is validated in-memory only; nothing is sent or stored.
-    _showMessage('Email validated. Password reset is not connected yet.');
+    final scope = AppSessionScope.maybeOf(context);
+    if (scope == null) {
+      _showMessage(
+        'Password reset is unavailable because account services were not '
+        'provided.',
+      );
+      return;
+    }
+
+    setState(() => _submitting = true);
+    try {
+      await scope.authSession.requestPasswordReset(
+        email: _emailController.text,
+      );
+      if (!mounted) {
+        return;
+      }
+      _showMessage(
+        'If an account exists for that email, password reset instructions '
+        'have been sent.',
+      );
+    } on AuthException catch (error) {
+      if (!mounted) {
+        return;
+      }
+      // Surface genuine network/throttling failures without claiming delivery.
+      if (error.code == AuthFailureCode.networkFailure ||
+          error.code == AuthFailureCode.throttled) {
+        _showMessage(error.message);
+      } else {
+        _showMessage(
+          'If an account exists for that email, password reset instructions '
+          'have been sent.',
+        );
+      }
+    } catch (_) {
+      if (!mounted) {
+        return;
+      }
+      _showMessage(
+        'Could not reach the reset service. Check your connection and try '
+        'again.',
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _submitting = false);
+      }
+    }
   }
 
   String? _validateEmail(String? value) {
@@ -129,8 +184,17 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                           ),
                           const SizedBox(height: 28),
                           FilledButton(
-                            onPressed: _submit,
-                            child: const Text('Send reset link'),
+                            onPressed: _submitting ? null : _submit,
+                            child: _submitting
+                                ? const SizedBox(
+                                    height: 22,
+                                    width: 22,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: AppColors.white,
+                                    ),
+                                  )
+                                : const Text('Send reset link'),
                           ),
                         ],
                       ),

@@ -1,0 +1,86 @@
+import 'package:flutter/material.dart';
+
+import '../accounts/account_profile_service.dart';
+import '../accounts/account_session_controller.dart';
+import '../auth/auth_session_controller.dart';
+import '../links/development_link_demo.dart';
+import 'registration_workflow_controller.dart';
+
+/// Injected application session dependencies for the authenticated UI tree.
+///
+/// Authenticated screens read services from here. Development preview mocks are
+/// optional and must never be substituted when this scope is missing.
+class AppSessionScope extends InheritedWidget {
+  const AppSessionScope({
+    super.key,
+    required this.authSession,
+    required this.accountSession,
+    required this.profileService,
+    required this.registrationWorkflow,
+    required this.rootNavigatorKey,
+    this.developmentPreview,
+    required super.child,
+  });
+
+  final AuthSessionController authSession;
+  final AccountSessionController accountSession;
+  final AccountProfileService profileService;
+  final RegistrationWorkflowController registrationWorkflow;
+  final GlobalKey<NavigatorState> rootNavigatorKey;
+
+  /// Shared debug/test preview services. Null unless explicitly enabled.
+  final DevelopmentPreviewServices? developmentPreview;
+
+  static AppSessionScope of(BuildContext context) {
+    final scope = context.dependOnInheritedWidgetOfExactType<AppSessionScope>();
+    assert(scope != null, 'AppSessionScope.of() called outside EfrpsApp.');
+    return scope!;
+  }
+
+  static AppSessionScope? maybeOf(BuildContext context) {
+    return context.dependOnInheritedWidgetOfExactType<AppSessionScope>();
+  }
+
+  Future<void> signOut() => authSession.signOut();
+
+  /// Pushes [page] inside the shared development preview shell when available.
+  ///
+  /// Uses a nested [Navigator] so subsequent preview routes stay under the
+  /// demo InheritedWidgets (authenticated routes never enter this shell).
+  void openDevelopmentPreview(Widget page, {RouteSettings? settings}) {
+    final preview = developmentPreview;
+    final nav = rootNavigatorKey.currentState;
+    if (preview == null || nav == null) {
+      return;
+    }
+    nav.push(
+      MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => ListenableBuilder(
+          listenable: preview,
+          builder: (context, _) => preview.wrap(
+            Navigator(
+              onGenerateInitialRoutes: (navigator, initialRoute) {
+                return [
+                  MaterialPageRoute<void>(
+                    settings: settings ?? const RouteSettings(name: '/'),
+                    builder: (_) => page,
+                  ),
+                ];
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  bool updateShouldNotify(AppSessionScope oldWidget) {
+    return authSession != oldWidget.authSession ||
+        accountSession != oldWidget.accountSession ||
+        profileService != oldWidget.profileService ||
+        registrationWorkflow != oldWidget.registrationWorkflow ||
+        developmentPreview != oldWidget.developmentPreview;
+  }
+}

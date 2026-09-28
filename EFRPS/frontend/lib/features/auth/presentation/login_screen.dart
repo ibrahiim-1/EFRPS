@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../../core/auth/auth_models.dart';
+import '../../../core/session/app_session_scope.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../admin/presentation/admin_dashboard_screen.dart';
 import '../../caretaker/presentation/caretaker_dashboard_screen.dart';
@@ -25,6 +27,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _passwordController = TextEditingController();
 
   bool _obscurePassword = true;
+  bool _submitting = false;
 
   static final RegExp _emailPattern = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
 
@@ -36,21 +39,54 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _showMessage(String message) {
+    if (!mounted) {
+      return;
+    }
     final messenger = ScaffoldMessenger.of(context);
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
-  void _submit() {
+  Future<void> _submit() async {
+    if (_submitting) {
+      return;
+    }
     if (!(_formKey.currentState?.validate() ?? false)) {
       return;
     }
 
-    // Credentials are validated in-memory only; nothing is stored or logged.
-    _showMessage(
-      'Sign-in will be available once account services are connected.',
-    );
+    final scope = AppSessionScope.maybeOf(context);
+    if (scope == null) {
+      _showMessage(
+        'Sign-in is unavailable because account services were not provided.',
+      );
+      return;
+    }
+
+    _submitting = true;
+    setState(() {});
+    final email = _emailController.text;
+    final password = _passwordController.text;
+    try {
+      await scope.authSession.signIn(email: email, password: password);
+      // Keep submitting locked; AccountSessionGate replaces this screen.
+      // Dashboard entry is driven only by AccountSessionReady — not this future.
+    } on AuthException catch (error) {
+      if (!mounted) {
+        return;
+      }
+      _submitting = false;
+      setState(() {});
+      _showMessage(error.message);
+    } catch (_) {
+      if (!mounted) {
+        return;
+      }
+      _submitting = false;
+      setState(() {});
+      _showMessage('Sign-in failed. Please try again.');
+    }
   }
 
   String? _validateEmail(String? value) {
@@ -72,8 +108,23 @@ class _LoginScreenState extends State<LoginScreen> {
     return null;
   }
 
+  String? _registrationAuthFailureMessage(AppSessionScope? scope) {
+    final workflow = scope?.registrationWorkflow;
+    if (workflow == null || workflow.pendingUid != null) {
+      return null;
+    }
+    final error = workflow.lastError;
+    if (error is AuthException) {
+      return error.message;
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final scope = AppSessionScope.maybeOf(context);
+    final registrationError = _registrationAuthFailureMessage(scope);
+
     return Scaffold(
       backgroundColor: AppColors.white,
       body: SafeArea(
@@ -136,6 +187,18 @@ class _LoginScreenState extends State<LoginScreen> {
                               height: 1.3,
                             ),
                           ),
+                          if (registrationError != null) ...[
+                            const SizedBox(height: 16),
+                            Text(
+                              registrationError,
+                              style: const TextStyle(
+                                color: AppColors.navy,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                height: 1.3,
+                              ),
+                            ),
+                          ],
                           const SizedBox(height: 32),
                           const Text(
                             'Email address',
@@ -215,18 +278,32 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                           const SizedBox(height: 24),
                           FilledButton(
-                            onPressed: _submit,
-                            child: const Text('Sign in'),
+                            onPressed: _submitting ? null : _submit,
+                            child: _submitting
+                                ? const SizedBox(
+                                    height: 22,
+                                    width: 22,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: AppColors.white,
+                                    ),
+                                  )
+                                : const Text('Sign in'),
                           ),
                           const SizedBox(height: 28),
                           TextButton(
-                            onPressed: () {
-                              Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) => const RegistrationScreen(),
-                                ),
-                              );
-                            },
+                            onPressed: _submitting
+                                ? null
+                                : () {
+                                    scope?.registrationWorkflow
+                                        .clearAuthFailure();
+                                    Navigator.of(context).push(
+                                      MaterialPageRoute<void>(
+                                        builder: (_) =>
+                                            const RegistrationScreen(),
+                                      ),
+                                    );
+                                  },
                             child: const Text(
                               'New to EFRPS? Create an account',
                               textAlign: TextAlign.center,
@@ -234,26 +311,32 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                           const SizedBox(height: 8),
                           TextButton(
-                            onPressed: () {
-                              Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) =>
-                                      const HospitalRegistrationScreen(),
-                                ),
-                              );
-                            },
+                            onPressed: _submitting
+                                ? null
+                                : () {
+                                    final page =
+                                        const HospitalRegistrationScreen();
+                                    if (scope?.developmentPreview != null) {
+                                      scope!.openDevelopmentPreview(page);
+                                    } else {
+                                      Navigator.of(context).push(
+                                        MaterialPageRoute<void>(
+                                          builder: (_) => page,
+                                        ),
+                                      );
+                                    }
+                                  },
                             child: const Text('Register a hospital'),
                           ),
                           if (kDebugMode) ...[
                             const SizedBox(height: 16),
                             TextButton(
                               onPressed: () {
-                                Navigator.of(context).push(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) =>
-                                        const PatientDashboardScreen(
-                                          isDevelopmentPreview: true,
-                                        ),
+                                AppSessionScope.maybeOf(
+                                  context,
+                                )?.openDevelopmentPreview(
+                                  const PatientDashboardScreen(
+                                    isDevelopmentPreview: true,
                                   ),
                                 );
                               },
@@ -264,15 +347,14 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                             TextButton(
                               onPressed: () {
-                                Navigator.of(context).push(
-                                  MaterialPageRoute<void>(
-                                    settings: const RouteSettings(
-                                      name: kCaretakerDashboardRouteName,
-                                    ),
-                                    builder: (_) =>
-                                        const CaretakerDashboardScreen(
-                                          isDevelopmentPreview: true,
-                                        ),
+                                AppSessionScope.maybeOf(
+                                  context,
+                                )?.openDevelopmentPreview(
+                                  const CaretakerDashboardScreen(
+                                    isDevelopmentPreview: true,
+                                  ),
+                                  settings: const RouteSettings(
+                                    name: kCaretakerDashboardRouteName,
                                   ),
                                 );
                               },
@@ -283,12 +365,11 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                             TextButton(
                               onPressed: () {
-                                Navigator.of(context).push(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) =>
-                                        const HospitalDashboardScreen(
-                                          isDevelopmentPreview: true,
-                                        ),
+                                AppSessionScope.maybeOf(
+                                  context,
+                                )?.openDevelopmentPreview(
+                                  const HospitalDashboardScreen(
+                                    isDevelopmentPreview: true,
                                   ),
                                 );
                               },
@@ -299,11 +380,11 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                             TextButton(
                               onPressed: () {
-                                Navigator.of(context).push(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => const AdminDashboardScreen(
-                                      isDevelopmentPreview: true,
-                                    ),
+                                AppSessionScope.maybeOf(
+                                  context,
+                                )?.openDevelopmentPreview(
+                                  const AdminDashboardScreen(
+                                    isDevelopmentPreview: true,
                                   ),
                                 );
                               },

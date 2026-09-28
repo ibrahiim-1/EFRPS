@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/test_efrps_app.dart';
 
-import 'package:efrps_mobile/app.dart';
 import 'package:efrps_mobile/core/links/demo_link_accounts.dart';
 
 Future<void> useTallSurface(WidgetTester tester) async {
@@ -117,7 +117,7 @@ void main() {
   testWidgets(
     'Active link stays visible on both sides while unlink is pending',
     (WidgetTester tester) async {
-      await tester.pumpWidget(const EfrpsApp());
+      await pumpTestEfrpsApp(tester);
       await establishActiveLinkWithNadia(tester);
       await requestUnlinkAsPatient(tester);
 
@@ -140,7 +140,7 @@ void main() {
   testWidgets('Replacement caretaker request is blocked while unlink pending', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
     await establishActiveLinkWithNadia(tester);
     await requestUnlinkAsPatient(tester);
 
@@ -155,7 +155,7 @@ void main() {
   testWidgets(
     'Caretaker rejects unlink, link stays, patient can request again',
     (WidgetTester tester) async {
-      await tester.pumpWidget(const EfrpsApp());
+      await pumpTestEfrpsApp(tester);
       await establishActiveLinkWithNadia(tester);
       await requestUnlinkAsPatient(tester);
       await tester.tap(find.text('‹  Dashboard'));
@@ -205,7 +205,7 @@ void main() {
   testWidgets(
     'Caretaker approves unlink, patient leaves list and can link again',
     (WidgetTester tester) async {
-      await tester.pumpWidget(const EfrpsApp());
+      await pumpTestEfrpsApp(tester);
       await establishActiveLinkWithNadia(tester);
       await requestUnlinkAsPatient(tester);
       await tester.tap(find.text('‹  Dashboard'));
@@ -249,7 +249,7 @@ void main() {
   testWidgets('Live unlink list stays separate from sample Hassan fixture', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
     await establishActiveLinkWithNadia(tester);
     await requestUnlinkAsPatient(tester);
     await tester.tap(find.text('‹  Dashboard'));
@@ -293,7 +293,7 @@ void main() {
   testWidgets('Unlink pending state survives role-preview switching', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
     await establishActiveLinkWithNadia(tester);
     await requestUnlinkAsPatient(tester);
     await tester.tap(find.text('‹  Dashboard'));
@@ -330,7 +330,7 @@ void main() {
       FlutterError.onError = previous;
     });
 
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
     await establishActiveLinkWithNadia(tester);
     await clearSnackBars(tester);
 

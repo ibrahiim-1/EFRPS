@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/test_efrps_app.dart';
 
-import 'package:efrps_mobile/app.dart';
 import 'package:efrps_mobile/core/incidents/demo_hospital_incidents.dart';
 import 'package:efrps_mobile/core/links/development_link_demo.dart';
 
@@ -67,7 +67,7 @@ void main() {
   testWidgets('Submit hospital request then Admin pending list shows it', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
     await openHospitalRegistration(tester);
 
     expect(
@@ -100,7 +100,7 @@ void main() {
   testWidgets('Approve moves request to Approved with recorded decision', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
     await openHospitalRegistration(tester);
     await fillValidHospitalForm(
       tester,
@@ -152,7 +152,7 @@ void main() {
   testWidgets('Reject moves request to Rejected with recorded decision', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
     await openHospitalRegistration(tester);
     await fillValidHospitalForm(
       tester,
@@ -192,7 +192,7 @@ void main() {
   testWidgets('Filter selection survives review navigation', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
     await openHospitalRegistration(tester);
     await fillValidHospitalForm(
       tester,
@@ -234,7 +234,7 @@ void main() {
   testWidgets(
     'Identical submission retry returns the same receipt request ID',
     (WidgetTester tester) async {
-      await tester.pumpWidget(const EfrpsApp());
+      await pumpTestEfrpsApp(tester);
       await openHospitalRegistration(tester);
       await fillValidHospitalForm(
         tester,
@@ -276,7 +276,7 @@ void main() {
   testWidgets(
     'Validation errors keep entered fields; resolved review is read-only',
     (WidgetTester tester) async {
-      await tester.pumpWidget(const EfrpsApp());
+      await pumpTestEfrpsApp(tester);
       await openHospitalRegistration(tester);
 
       await tester.enterText(
@@ -328,7 +328,7 @@ void main() {
   testWidgets('Standalone sample and Riverside incidents remain unchanged', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
     await openHospitalRegistration(tester);
     await fillValidHospitalForm(
       tester,
@@ -411,7 +411,7 @@ void main() {
     tester.platformDispatcher.textScaleFactorTestValue = 1.3;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
     await openHospitalRegistration(tester);
     await fillValidHospitalForm(
       tester,

@@ -18,13 +18,99 @@ import 'mock_link_service.dart';
 
 /// Owns shared in-memory demo services for development role previews.
 ///
-/// Place above Patient, Caretaker, and Hospital preview routes so returning to
-/// Login and switching roles reuses the same state. Restarting the app creates
-/// fresh services and resets demo state.
+/// One instance is created by [EfrpsApp] when previews are enabled and reused
+/// across preview role routes. Authenticated Patient/Caretaker screens must
+/// not sit under these InheritedWidgets.
 ///
-/// Mounted only from [EfrpsApp] in debug mode — release builds do not seed or
-/// expose mock account state. This is not authentication, persistence, or a
-/// mutable global singleton.
+/// This is not authentication, persistence, or a mutable global singleton.
+class DevelopmentPreviewServices extends ChangeNotifier {
+  DevelopmentPreviewServices() {
+    linkService = MockLinkService(
+      knownPatientIds: [kDemoLinkPatient.id],
+      knownCaretakerIds: [
+        for (final account in kDemoLinkCaretakers) account.id,
+      ],
+    );
+    profileService = MockPatientProfileService(
+      seedProfile: PatientProfile(
+        patientId: kDemoLinkPatient.id,
+        displayName: kDemoLinkPatient.displayName,
+        email: kDemoLinkPatient.email,
+      ),
+    );
+    incidentService = MockIncidentService(
+      hospitals: const [kDemoIncidentHospital],
+      seededIncidents: kDemoSeededIncidents,
+    );
+    // Bilal starts with no stored activity, risk, or incident records.
+    // Archived reference fixtures keep their original patient IDs.
+    recordsService = MockRecordsService(linkService: linkService);
+    // Hospital registration starts empty. Independent sample HREQ-DEMO-001 and
+    // Riverside incident accounts are not seeded here.
+    registrationService = MockHospitalRegistrationService(
+      knownAdminIds: [for (final admin in kDemoAdminAccounts) admin.id],
+    );
+    profileService.addListener(notifyListeners);
+  }
+
+  late final MockLinkService linkService;
+  late final MockPatientProfileService profileService;
+  late final MockIncidentService incidentService;
+  late final MockRecordsService recordsService;
+  late final MockHospitalRegistrationService registrationService;
+
+  DemoLinkAccount get patientAccount {
+    final profile = profileService.profileFor(kDemoLinkPatient.id);
+    return DemoLinkAccount(
+      id: profile.patientId,
+      displayName: profile.displayName,
+      email: profile.email,
+    );
+  }
+
+  /// Wraps [child] with demo InheritedWidgets without creating new services.
+  Widget wrap(Widget child) {
+    return DevelopmentLinkDemo(
+      linkService: linkService,
+      patient: patientAccount,
+      caretakerDirectory: kDemoLinkCaretakers,
+      previewCaretaker: kDemoPreviewCaretaker,
+      child: DevelopmentPatientProfile(
+        profileService: profileService,
+        patientId: kDemoLinkPatient.id,
+        child: DevelopmentHospitalIncidents(
+          incidentService: incidentService,
+          hospital: kDemoIncidentHospital,
+          staffAccountId: kDemoIncidentStaffAccountId,
+          child: DevelopmentCaretakerRecords(
+            recordsService: recordsService,
+            child: DevelopmentHospitalRegistration(
+              registrationService: registrationService,
+              previewAdmin: kDemoPreviewAdmin,
+              child: child,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    profileService.removeListener(notifyListeners);
+    registrationService.dispose();
+    recordsService.dispose();
+    profileService.dispose();
+    incidentService.dispose();
+    linkService.dispose();
+    super.dispose();
+  }
+}
+
+/// Legacy host that owns [DevelopmentPreviewServices] for a subtree.
+///
+/// Prefer app-owned [DevelopmentPreviewServices.wrap] so authenticated routes
+/// stay outside the demo tree while preview routes share one service set.
 class DevelopmentLinkDemoHost extends StatefulWidget {
   const DevelopmentLinkDemoHost({super.key, required this.child});
 
@@ -36,44 +122,16 @@ class DevelopmentLinkDemoHost extends StatefulWidget {
 }
 
 class _DevelopmentLinkDemoHostState extends State<DevelopmentLinkDemoHost> {
-  late final MockLinkService _linkService;
-  late final MockPatientProfileService _profileService;
-  late final MockIncidentService _incidentService;
-  late final MockRecordsService _recordsService;
-  late final MockHospitalRegistrationService _registrationService;
+  late final DevelopmentPreviewServices _services;
 
   @override
   void initState() {
     super.initState();
-    _linkService = MockLinkService(
-      knownPatientIds: [kDemoLinkPatient.id],
-      knownCaretakerIds: [
-        for (final account in kDemoLinkCaretakers) account.id,
-      ],
-    );
-    _profileService = MockPatientProfileService(
-      seedProfile: PatientProfile(
-        patientId: kDemoLinkPatient.id,
-        displayName: kDemoLinkPatient.displayName,
-        email: kDemoLinkPatient.email,
-      ),
-    );
-    _incidentService = MockIncidentService(
-      hospitals: const [kDemoIncidentHospital],
-      seededIncidents: kDemoSeededIncidents,
-    );
-    // Bilal starts with no stored activity, risk, or incident records.
-    // Archived reference fixtures keep their original patient IDs.
-    _recordsService = MockRecordsService(linkService: _linkService);
-    // Hospital registration starts empty. Independent sample HREQ-DEMO-001 and
-    // Riverside incident accounts are not seeded here.
-    _registrationService = MockHospitalRegistrationService(
-      knownAdminIds: [for (final admin in kDemoAdminAccounts) admin.id],
-    );
-    _profileService.addListener(_onProfileChanged);
+    _services = DevelopmentPreviewServices();
+    _services.addListener(_onChanged);
   }
 
-  void _onProfileChanged() {
+  void _onChanged() {
     if (mounted) {
       setState(() {});
     }
@@ -81,50 +139,13 @@ class _DevelopmentLinkDemoHostState extends State<DevelopmentLinkDemoHost> {
 
   @override
   void dispose() {
-    _profileService.removeListener(_onProfileChanged);
-    _registrationService.dispose();
-    _recordsService.dispose();
-    _profileService.dispose();
-    _incidentService.dispose();
-    _linkService.dispose();
+    _services.removeListener(_onChanged);
+    _services.dispose();
     super.dispose();
   }
 
-  DemoLinkAccount get _patientAccount {
-    final profile = _profileService.profileFor(kDemoLinkPatient.id);
-    return DemoLinkAccount(
-      id: profile.patientId,
-      displayName: profile.displayName,
-      email: profile.email,
-    );
-  }
-
   @override
-  Widget build(BuildContext context) {
-    return DevelopmentLinkDemo(
-      linkService: _linkService,
-      patient: _patientAccount,
-      caretakerDirectory: kDemoLinkCaretakers,
-      previewCaretaker: kDemoPreviewCaretaker,
-      child: DevelopmentPatientProfile(
-        profileService: _profileService,
-        patientId: kDemoLinkPatient.id,
-        child: DevelopmentHospitalIncidents(
-          incidentService: _incidentService,
-          hospital: kDemoIncidentHospital,
-          staffAccountId: kDemoIncidentStaffAccountId,
-          child: DevelopmentCaretakerRecords(
-            recordsService: _recordsService,
-            child: DevelopmentHospitalRegistration(
-              registrationService: _registrationService,
-              previewAdmin: kDemoPreviewAdmin,
-              child: widget.child,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => _services.wrap(widget.child);
 }
 
 /// Provides the shared development [LinkService] and demo account identities.

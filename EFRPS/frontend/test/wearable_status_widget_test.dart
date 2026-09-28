@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/test_efrps_app.dart';
 
-import 'package:efrps_mobile/app.dart';
 import 'package:efrps_mobile/features/patient/data/wearable_status_demo_fixtures.dart';
 import 'package:efrps_mobile/features/patient/presentation/patient_dashboard_screen.dart';
 import 'package:efrps_mobile/features/patient/presentation/wearable_readiness_preview_screen.dart';
@@ -71,7 +71,7 @@ void main() {
   testWidgets('Ordinary wearable status is disconnected with no observations', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
     await openPatientDashboardPreview(tester);
     await openOrdinaryStatus(tester);
 
@@ -103,7 +103,7 @@ void main() {
   testWidgets('Preview disconnected scenario stays simulated', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
     await openPatientDashboardPreview(tester);
     await openReadinessPreview(tester);
     await selectScenario(tester, WearableReadinessPreviewScenario.disconnected);
@@ -117,7 +117,7 @@ void main() {
   testWidgets('Preview awaiting-data scenario does not claim monitoring', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
     await openPatientDashboardPreview(tester);
     await openReadinessPreview(tester);
     await selectScenario(
@@ -139,7 +139,7 @@ void main() {
   testWidgets('Preview interruption keeps history and emergencies intact', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
     await openPatientDashboardPreview(tester);
     await openReadinessPreview(tester);
     await selectScenario(
@@ -166,7 +166,7 @@ void main() {
   testWidgets('Valid stream keeps UCI gated and inference unavailable', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
     await openPatientDashboardPreview(tester);
     await openReadinessPreview(tester);
     await selectScenario(
@@ -195,7 +195,7 @@ void main() {
   testWidgets('Wearable readiness preview stays isolated from other demos', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
     await openPatientDashboardPreview(tester);
     await openReadinessPreview(tester);
     await selectScenario(
@@ -280,7 +280,7 @@ void main() {
     tester.platformDispatcher.textScaleFactorTestValue = 1.3;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
-    await tester.pumpWidget(const EfrpsApp());
+    await pumpTestEfrpsApp(tester);
     final preview = find.text('Development preview: Patient dashboard');
     await tester.ensureVisible(preview);
     await tester.tap(preview);

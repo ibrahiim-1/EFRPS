@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 
 import 'auth_exception_mapping.dart';
 import 'auth_models.dart';
@@ -16,6 +18,19 @@ class FirebaseAuthService implements AuthService {
     : _auth = firebaseAuth ?? FirebaseAuth.instance;
 
   final FirebaseAuth _auth;
+
+  void _logStage(AuthOperation operation, String stage, {String? code}) {
+    if (!kDebugMode) {
+      return;
+    }
+    final projectId = Firebase.app().options.projectId;
+    final appName = _auth.app.name;
+    final codePart = code == null ? '' : ' code=$code';
+    debugPrint(
+      'AuthService stage=$stage operation=$operation '
+      'projectId=$projectId app=$appName$codePart',
+    );
+  }
 
   @override
   Stream<AuthenticatedIdentity?> authStateChanges() {
@@ -81,13 +96,19 @@ class FirebaseAuthService implements AuthService {
     AuthOperation operation,
     Future<T> Function() action,
   ) async {
+    _logStage(operation, 'start');
     try {
-      return await action();
+      final result = await action();
+      _logStage(operation, 'success');
+      return result;
     } on FirebaseAuthException catch (error) {
+      _logStage(operation, 'firebase_error', code: error.code);
       throw mapFirebaseAuthException(error, operation: operation);
-    } on AuthException {
+    } on AuthException catch (error) {
+      _logStage(operation, 'auth_error', code: error.code.name);
       rethrow;
     } catch (error) {
+      _logStage(operation, 'unexpected_error');
       throw AuthException(
         AuthFailureCode.unexpected,
         'Authentication failed unexpectedly.',
