@@ -10,8 +10,15 @@ import 'package:efrps_mobile/core/auth/auth_models.dart';
 class FakeAccountProfileService implements AccountProfileService {
   final Map<String, AccountProfile> profiles = {};
   int createInitialProfileCount = 0;
+  int updateDisplayNameCount = 0;
   bool failNextCreate = false;
   Object? failNextCreateWith;
+  bool failNextUpdate = false;
+  Object? failNextUpdateWith;
+  bool pendingWriteOnUpdate = false;
+  Duration? updateDelay;
+  String? lastUpdatedDisplayName;
+  String? lastUpdatedUid;
   final _controllers = <String, StreamController<AccountProfileObservation>>{};
 
   @override
@@ -152,7 +159,32 @@ class FakeAccountProfileService implements AccountProfileService {
     required AuthenticatedIdentity identity,
     required String displayName,
   }) async {
+    updateDisplayNameCount += 1;
+    lastUpdatedUid = identity.uid;
     final prepared = prepareDisplayName(displayName);
+    lastUpdatedDisplayName = prepared;
+    final delay = updateDelay;
+    if (delay != null) {
+      await Future<void>.delayed(delay);
+    }
+    if (failNextUpdateWith != null) {
+      final error = failNextUpdateWith!;
+      failNextUpdateWith = null;
+      throw error;
+    }
+    if (failNextUpdate) {
+      failNextUpdate = false;
+      throw const AccountProfileException(
+        AccountProfileFailureCode.permissionDenied,
+        'Missing or insufficient permissions.',
+      );
+    }
+    if (prepared.isEmpty) {
+      throw const AccountProfileException(
+        AccountProfileFailureCode.validationFailed,
+        'Display name is required.',
+      );
+    }
     final existing = profiles[identity.uid];
     if (existing == null) {
       throw const AccountProfileException(
@@ -170,14 +202,36 @@ class FakeAccountProfileService implements AccountProfileService {
       updatedAt: DateTime.utc(2026, 9, 26, 2, 0),
     );
     profiles[identity.uid] = updated;
-    emitObservation(
-      identity.uid,
-      AccountProfileObservation.present(
-        profile: updated,
-        isFromCache: false,
-        hasPendingWrites: false,
-      ),
-    );
+
+    if (pendingWriteOnUpdate) {
+      emitObservation(
+        identity.uid,
+        AccountProfileObservation.present(
+          profile: updated,
+          isFromCache: true,
+          hasPendingWrites: true,
+        ),
+      );
+      scheduleMicrotask(() {
+        emitObservation(
+          identity.uid,
+          AccountProfileObservation.present(
+            profile: updated,
+            isFromCache: false,
+            hasPendingWrites: false,
+          ),
+        );
+      });
+    } else {
+      emitObservation(
+        identity.uid,
+        AccountProfileObservation.present(
+          profile: updated,
+          isFromCache: false,
+          hasPendingWrites: false,
+        ),
+      );
+    }
     return updated;
   }
 

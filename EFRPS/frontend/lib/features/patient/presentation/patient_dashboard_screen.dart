@@ -114,21 +114,40 @@ class PatientDashboardScreen extends StatelessWidget {
                             ),
                             TextButton(
                               onPressed: () {
-                                if (DevelopmentPatientProfile.maybeOf(
+                                if (isDevelopmentPreview) {
+                                  if (DevelopmentPatientProfile.maybeOf(
+                                        context,
+                                      ) ==
+                                      null) {
+                                    _showMessage(
                                       context,
-                                    ) ==
-                                    null) {
+                                      'Profile is available in the development '
+                                      'patient preview only.',
+                                    );
+                                    return;
+                                  }
+                                  Navigator.of(context).push(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) =>
+                                          const PatientProfileScreen(),
+                                    ),
+                                  );
+                                  return;
+                                }
+                                if (accountIdentity == null ||
+                                    accountProfile == null) {
                                   _showMessage(
                                     context,
-                                    'Profile is available in the development '
-                                    'patient preview only.',
+                                    'Profile requires a signed-in Patient '
+                                    'account.',
                                   );
                                   return;
                                 }
                                 Navigator.of(context).push(
                                   MaterialPageRoute<void>(
-                                    builder: (_) =>
-                                        const PatientProfileScreen(),
+                                    builder: (_) => const PatientProfileScreen(
+                                      mode: PatientProfileMode.authenticated,
+                                    ),
                                   ),
                                 );
                               },

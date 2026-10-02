@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 
 import 'core/accounts/account_profile_service.dart';
+import 'core/accounts/account_profile_schema.dart';
 import 'core/accounts/account_session_controller.dart';
 import 'core/accounts/account_session_state.dart';
 import 'core/auth/auth_session_controller.dart';
 import 'core/links/development_link_demo.dart';
 import 'core/session/app_session_scope.dart';
+import 'core/session/display_name_update_workflow_controller.dart';
 import 'core/session/registration_workflow_controller.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/presentation/account_session_gate.dart';
@@ -39,8 +41,10 @@ class EfrpsApp extends StatefulWidget {
 class _EfrpsAppState extends State<EfrpsApp> {
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   late final RegistrationWorkflowController _registrationWorkflow;
+  late final DisplayNameUpdateWorkflowController _displayNameUpdateWorkflow;
   DevelopmentPreviewServices? _developmentPreview;
   String? _protectedUid;
+  AccountRole? _protectedRole;
   int _navigatorEpoch = 0;
 
   @override
@@ -48,6 +52,10 @@ class _EfrpsAppState extends State<EfrpsApp> {
     super.initState();
     _registrationWorkflow = RegistrationWorkflowController(
       authSession: widget.authSession,
+      accountSession: widget.accountSession,
+      profileService: widget.profileService,
+    );
+    _displayNameUpdateWorkflow = DisplayNameUpdateWorkflowController(
       accountSession: widget.accountSession,
       profileService: widget.profileService,
     );
@@ -96,8 +104,22 @@ class _EfrpsAppState extends State<EfrpsApp> {
 
   void _syncProtectedNavigation() {
     final state = widget.accountSession.state;
-    final nextProtectedUid = state is AccountSessionReady
+    // Ready grants/renews protection. Same-UID ProfileUnverified only *holds*
+    // an already-granted protection so an open Profile form survives a pending
+    // display-name write — it must not grant protection on its own (e.g. during
+    // registration before the first Ready). Confirmed MissingProfile / Blocked /
+    // Failure / SignedOut drop protection. Save success still requires Ready.
+    final readyUid = state is AccountSessionReady ? state.identity.uid : null;
+    final unverifiedUid = state is AccountSessionProfileUnverified
         ? state.identity.uid
+        : null;
+    final nextProtectedUid =
+        readyUid ??
+        (unverifiedUid != null && unverifiedUid == _protectedUid
+            ? _protectedUid
+            : null);
+    final nextProtectedRole = state is AccountSessionReady
+        ? state.profile.role
         : null;
 
     final lostProtection =
@@ -107,15 +129,28 @@ class _EfrpsAppState extends State<EfrpsApp> {
         _protectedUid != null &&
         nextProtectedUid != null &&
         nextProtectedUid != _protectedUid;
+    // Same UID with a confirmed role change (e.g. Patient → Caretaker) must
+    // clear Patient Profile routes; Unverified does not carry a role so the
+    // last Ready role is retained until the next Ready or loss of protection.
+    final confirmedRoleChanged =
+        _protectedRole != null &&
+        nextProtectedRole != null &&
+        nextProtectedRole != _protectedRole;
 
-    if (lostProtection || switchedAccount) {
+    if (lostProtection || switchedAccount || confirmedRoleChanged) {
       _navigatorEpoch += 1;
       _navigatorKey.currentState?.popUntil((route) => route.isFirst);
+      _displayNameUpdateWorkflow.clearAfterSignOutOrSwitch();
       if (nextProtectedUid == null) {
         _registrationWorkflow.clearAfterSignOut();
       }
     }
     _protectedUid = nextProtectedUid;
+    if (nextProtectedRole != null) {
+      _protectedRole = nextProtectedRole;
+    } else if (nextProtectedUid == null) {
+      _protectedRole = null;
+    }
   }
 
   @override
@@ -123,6 +158,7 @@ class _EfrpsAppState extends State<EfrpsApp> {
     widget.accountSession.removeListener(_onAccountSessionChanged);
     _registrationWorkflow.removeListener(_onRegistrationWorkflowChanged);
     _registrationWorkflow.dispose();
+    _displayNameUpdateWorkflow.dispose();
     _developmentPreview?.dispose();
     // Auth/account controllers and profile service are owned by main()/tests.
     super.dispose();
@@ -135,6 +171,7 @@ class _EfrpsAppState extends State<EfrpsApp> {
       accountSession: widget.accountSession,
       profileService: widget.profileService,
       registrationWorkflow: _registrationWorkflow,
+      displayNameUpdateWorkflow: _displayNameUpdateWorkflow,
       rootNavigatorKey: _navigatorKey,
       developmentPreview: _developmentPreview,
       child: MaterialApp(

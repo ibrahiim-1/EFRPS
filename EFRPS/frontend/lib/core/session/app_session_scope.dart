@@ -4,6 +4,7 @@ import '../accounts/account_profile_service.dart';
 import '../accounts/account_session_controller.dart';
 import '../auth/auth_session_controller.dart';
 import '../links/development_link_demo.dart';
+import 'display_name_update_workflow_controller.dart';
 import 'registration_workflow_controller.dart';
 
 /// Injected application session dependencies for the authenticated UI tree.
@@ -17,6 +18,7 @@ class AppSessionScope extends InheritedWidget {
     required this.accountSession,
     required this.profileService,
     required this.registrationWorkflow,
+    required this.displayNameUpdateWorkflow,
     required this.rootNavigatorKey,
     this.developmentPreview,
     required super.child,
@@ -26,6 +28,7 @@ class AppSessionScope extends InheritedWidget {
   final AccountSessionController accountSession;
   final AccountProfileService profileService;
   final RegistrationWorkflowController registrationWorkflow;
+  final DisplayNameUpdateWorkflowController displayNameUpdateWorkflow;
   final GlobalKey<NavigatorState> rootNavigatorKey;
 
   /// Shared debug/test preview services. Null unless explicitly enabled.
@@ -81,6 +84,7 @@ class AppSessionScope extends InheritedWidget {
         accountSession != oldWidget.accountSession ||
         profileService != oldWidget.profileService ||
         registrationWorkflow != oldWidget.registrationWorkflow ||
+        displayNameUpdateWorkflow != oldWidget.displayNameUpdateWorkflow ||
         developmentPreview != oldWidget.developmentPreview;
   }
 }

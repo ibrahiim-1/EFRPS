@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../../../core/accounts/account_profile_models.dart';
 import '../../../core/accounts/account_profile_schema.dart';
-import '../../../core/accounts/account_session_controller.dart';
 import '../../../core/accounts/account_session_state.dart';
 import '../../../core/auth/auth_models.dart';
 import '../../../core/session/app_session_scope.dart';
+import '../../../core/session/display_name_update_workflow_controller.dart';
 import '../../../core/session/registration_workflow_controller.dart';
 import '../../caretaker/presentation/caretaker_dashboard_screen.dart';
 import '../../patient/presentation/patient_dashboard_screen.dart';
@@ -111,7 +111,7 @@ class AccountSessionGate extends StatelessWidget {
   }
 }
 
-class AuthenticatedPatientHome extends StatelessWidget {
+class AuthenticatedPatientHome extends StatefulWidget {
   const AuthenticatedPatientHome({
     super.key,
     required this.identity,
@@ -122,12 +122,69 @@ class AuthenticatedPatientHome extends StatelessWidget {
   final AccountProfile profile;
 
   @override
+  State<AuthenticatedPatientHome> createState() =>
+      _AuthenticatedPatientHomeState();
+}
+
+class _AuthenticatedPatientHomeState extends State<AuthenticatedPatientHome> {
+  DisplayNameUpdateWorkflowController? _workflow;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final workflow = AppSessionScope.of(context).displayNameUpdateWorkflow;
+    if (!identical(_workflow, workflow)) {
+      _workflow?.removeListener(_onDisplayNameWorkflowChanged);
+      _workflow = workflow;
+      _workflow?.addListener(_onDisplayNameWorkflowChanged);
+    }
+  }
+
+  @override
+  void dispose() {
+    _workflow?.removeListener(_onDisplayNameWorkflowChanged);
+    super.dispose();
+  }
+
+  void _onDisplayNameWorkflowChanged() {
+    final workflow = _workflow;
+    if (workflow == null || !mounted || !workflow.hasSuccessResult) {
+      return;
+    }
+    // If a profile (or other) route is still open, that screen owns the result.
+    final navigator = AppSessionScope.of(context).rootNavigatorKey.currentState;
+    if (navigator != null && navigator.canPop()) {
+      return;
+    }
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(content: Text('Profile saved.')));
+    workflow.acknowledgeResult();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return PatientDashboardScreen(
-      isDevelopmentPreview: false,
-      accountIdentity: identity,
-      accountProfile: profile,
-      onSignOut: () => AppSessionScope.of(context).signOut(),
+    final scope = AppSessionScope.of(context);
+    return ListenableBuilder(
+      listenable: scope.accountSession,
+      builder: (context, _) {
+        final state = scope.accountSession.state;
+        // Never authorize dashboard actions from a previously confirmed
+        // snapshot while the session is unverified or otherwise not Ready.
+        if (state is! AccountSessionReady) {
+          return const SessionBusyScreen(
+            title: 'Connecting',
+            message: 'Checking your account session…',
+          );
+        }
+        return PatientDashboardScreen(
+          isDevelopmentPreview: false,
+          accountIdentity: state.identity,
+          accountProfile: state.profile,
+          onSignOut: () => scope.signOut(),
+        );
+      },
     );
   }
 }

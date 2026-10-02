@@ -1,17 +1,36 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../core/accounts/account_profile_models.dart';
+import '../../../core/accounts/account_profile_schema.dart';
+import '../../../core/accounts/account_session_state.dart';
 import '../../../core/links/development_link_demo.dart';
 import '../../../core/profile/patient_profile_models.dart';
+import '../../../core/session/app_session_scope.dart';
+import '../../../core/session/display_name_update_workflow_controller.dart';
 import '../../../core/theme/app_theme.dart';
 
-/// Patient profile and emergency-contact management (FR-02 / FR-04 demo).
+/// Whether [PatientProfileScreen] uses demo mocks or the signed-in account.
+enum PatientProfileMode {
+  /// In-memory demo profile under [DevelopmentPatientProfile].
+  developmentPreview,
+
+  /// Authenticated `users/{uid}` profile via [AppSessionScope].
+  authenticated,
+}
+
+/// Patient profile and emergency-contact management (FR-02 / FR-04).
 ///
-/// No dedicated report prototype exists; layout follows existing form and
-/// notice conventions. Account email is read-only. Emergency contacts are
-/// external recipients only — not caretaker accounts or link relationships.
+/// Demo mode keeps the in-memory contact workflow. Authenticated mode edits
+/// only the account display name from `users/{uid}` and does not load demo
+/// emergency contacts.
 class PatientProfileScreen extends StatefulWidget {
-  const PatientProfileScreen({super.key});
+  const PatientProfileScreen({
+    super.key,
+    this.mode = PatientProfileMode.developmentPreview,
+  });
+
+  final PatientProfileMode mode;
 
   @override
   State<PatientProfileScreen> createState() => _PatientProfileScreenState();
@@ -21,22 +40,38 @@ class _PatientProfileScreenState extends State<PatientProfileScreen> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _nameController;
   late String _savedName;
+  late String _accountEmail;
   bool _saving = false;
+  bool _controllersReady = false;
+
+  bool get _isAuthenticated => widget.mode == PatientProfileMode.authenticated;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final scope = DevelopmentPatientProfile.of(context);
-    final profile = scope.profileService.profileFor(scope.patientId);
-    if (!_controllersReady) {
+    if (_controllersReady) {
+      return;
+    }
+    if (_isAuthenticated) {
+      final scope = AppSessionScope.of(context);
+      final state = scope.accountSession.state;
+      if (state is! AccountSessionReady ||
+          state.profile.role != AccountRole.patient) {
+        return;
+      }
+      _nameController = TextEditingController(text: state.profile.displayName);
+      _savedName = state.profile.displayName;
+      _accountEmail = state.profile.email;
+    } else {
+      final scope = DevelopmentPatientProfile.of(context);
+      final profile = scope.profileService.profileFor(scope.patientId);
       _nameController = TextEditingController(text: profile.displayName);
       _savedName = profile.displayName;
-      _controllersReady = true;
-      _nameController.addListener(() => setState(() {}));
+      _accountEmail = profile.email;
     }
+    _controllersReady = true;
+    _nameController.addListener(() => setState(() {}));
   }
-
-  bool _controllersReady = false;
 
   @override
   void dispose() {
@@ -50,6 +85,9 @@ class _PatientProfileScreenState extends State<PatientProfileScreen> {
       _controllersReady && _nameController.text.trim() != _savedName;
 
   void _showMessage(String message) {
+    if (!mounted) {
+      return;
+    }
     final messenger = ScaffoldMessenger.of(context);
     messenger
       ..hideCurrentSnackBar()
@@ -69,6 +107,11 @@ class _PatientProfileScreenState extends State<PatientProfileScreen> {
       return;
     }
     if (!(_formKey.currentState?.validate() ?? false)) {
+      return;
+    }
+
+    if (_isAuthenticated) {
+      await _saveAuthenticatedProfile();
       return;
     }
 
@@ -95,6 +138,59 @@ class _PatientProfileScreenState extends State<PatientProfileScreen> {
       setState(() => _saving = false);
       _showMessage(error.message);
     }
+  }
+
+  Future<void> _saveAuthenticatedProfile() async {
+    final scope = AppSessionScope.of(context);
+    final state = scope.accountSession.state;
+    if (state is! AccountSessionReady ||
+        state.profile.role != AccountRole.patient) {
+      _showMessage('Sign in again to update your profile.');
+      return;
+    }
+    if (scope.displayNameUpdateWorkflow.isInFlight) {
+      return;
+    }
+
+    setState(() => _saving = true);
+    final identity = state.identity;
+    final expected = prepareDisplayName(_nameController.text);
+    await scope.displayNameUpdateWorkflow.save(
+      identity: identity,
+      displayName: _nameController.text,
+    );
+    if (!mounted) {
+      return;
+    }
+
+    final workflow = scope.displayNameUpdateWorkflow;
+    final ready = scope.accountSession.state;
+    setState(() => _saving = false);
+
+    if (ready is AccountSessionReady &&
+        ready.identity.uid == identity.uid &&
+        ready.profile.displayName == expected) {
+      setState(() {
+        _savedName = ready.profile.displayName;
+        _nameController.text = ready.profile.displayName;
+      });
+      if (workflow.hasSuccessResult ||
+          workflow.phase == DisplayNameUpdatePhase.succeeded) {
+        _showMessage('Profile saved.');
+      }
+      workflow.acknowledgeResult();
+      return;
+    }
+
+    _showMessage(_describeAuthenticatedError(workflow.lastError));
+    workflow.acknowledgeResult();
+  }
+
+  String _describeAuthenticatedError(Object? error) {
+    if (error is AccountProfileException) {
+      return error.message;
+    }
+    return 'Could not save your profile. Please try again.';
   }
 
   void _cancelProfileEdits() {
@@ -167,9 +263,20 @@ class _PatientProfileScreenState extends State<PatientProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final scope = DevelopmentPatientProfile.of(context);
-    final profile = scope.profileService.profileFor(scope.patientId);
-    final contacts = scope.profileService.contactsFor(scope.patientId);
+    if (!_controllersReady) {
+      return const Scaffold(
+        backgroundColor: AppColors.white,
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    final List<EmergencyContact> contacts;
+    if (_isAuthenticated) {
+      contacts = const <EmergencyContact>[];
+    } else {
+      final scope = DevelopmentPatientProfile.of(context);
+      contacts = scope.profileService.contactsFor(scope.patientId);
+    }
 
     return Scaffold(
       backgroundColor: AppColors.white,
@@ -217,23 +324,34 @@ class _PatientProfileScreenState extends State<PatientProfileScreen> {
                             ),
                           ),
                           const SizedBox(height: 8),
-                          const Text(
-                            'Update your permitted profile details and manage '
-                            'emergency contacts for this demo.',
-                            style: TextStyle(
+                          Text(
+                            _isAuthenticated
+                                ? 'Update your permitted profile details.'
+                                : 'Update your permitted profile details and '
+                                      'manage emergency contacts for this demo.',
+                            style: const TextStyle(
                               color: AppColors.muted,
                               fontSize: 15,
                               height: 1.4,
                             ),
                           ),
                           const SizedBox(height: 16),
-                          const _NoticeBanner(
-                            text:
-                                'Development preview — in-memory profile for '
-                                'Bilal Ahmed (demo-patient-bilal). Restarting '
-                                'the app resets this state. Not an '
-                                'authenticated session.',
-                          ),
+                          if (_isAuthenticated)
+                            const _NoticeBanner(
+                              text:
+                                  'Signed-in account profile. Full name is '
+                                  'stored on your EFRPS account document. '
+                                  'Emergency contacts are not connected for '
+                                  'real accounts yet.',
+                            )
+                          else
+                            const _NoticeBanner(
+                              text:
+                                  'Development preview — in-memory profile for '
+                                  'Bilal Ahmed (demo-patient-bilal). Restarting '
+                                  'the app resets this state. Not an '
+                                  'authenticated session.',
+                            ),
                           const SizedBox(height: 24),
                           const Text(
                             'Account',
@@ -272,7 +390,7 @@ class _PatientProfileScreenState extends State<PatientProfileScreen> {
                             ),
                           ),
                           const SizedBox(height: 8),
-                          _ReadOnlyField(value: profile.email),
+                          _ReadOnlyField(value: _accountEmail),
                           const SizedBox(height: 8),
                           const Text(
                             'Account email cannot be changed here.',
@@ -291,7 +409,7 @@ class _PatientProfileScreenState extends State<PatientProfileScreen> {
                           ),
                           const SizedBox(height: 8),
                           OutlinedButton(
-                            onPressed: _cancelProfileEdits,
+                            onPressed: _saving ? null : _cancelProfileEdits,
                             style: OutlinedButton.styleFrom(
                               foregroundColor: AppColors.teal,
                               minimumSize: const Size.fromHeight(52),
@@ -312,40 +430,60 @@ class _PatientProfileScreenState extends State<PatientProfileScreen> {
                             ),
                           ),
                           const SizedBox(height: 8),
-                          const Text(
-                            'External recipients only. Adding a contact does '
-                            'not create an app account or caretaker link, and '
-                            'does not send notifications.',
-                            style: TextStyle(
-                              color: AppColors.muted,
-                              fontSize: 14,
-                              height: 1.4,
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                          if (contacts.isEmpty)
-                            const _EmptyContactsCard()
-                          else
-                            for (final contact in contacts) ...[
-                              _ContactCard(
-                                contact: contact,
-                                onEdit: () =>
-                                    _openContactEditor(existing: contact),
-                                onRemove: () => _confirmRemove(contact),
+                          if (_isAuthenticated) ...[
+                            const Text(
+                              'Emergency-contact persistence is not connected '
+                              'for signed-in accounts yet. Contacts will appear '
+                              'here after that service is wired.',
+                              style: TextStyle(
+                                color: AppColors.muted,
+                                fontSize: 14,
+                                height: 1.4,
                               ),
-                              const SizedBox(height: 12),
-                            ],
-                          FilledButton(
-                            onPressed: () => _openContactEditor(),
-                            child: const Text('Add emergency contact'),
-                          ),
-                          const SizedBox(height: 12),
-                          const _NoticeBanner(
-                            text:
-                                'Demo fields: full name and contact number. '
-                                'The report does not lock additional contact '
-                                'attributes for this screen.',
-                          ),
+                            ),
+                            const SizedBox(height: 16),
+                            const _NoticeBanner(
+                              text:
+                                  'No emergency contacts are loaded for this '
+                                  'account. Empty contact lists are not shown '
+                                  'as a successful cloud query.',
+                            ),
+                          ] else ...[
+                            const Text(
+                              'External recipients only. Adding a contact does '
+                              'not create an app account or caretaker link, and '
+                              'does not send notifications.',
+                              style: TextStyle(
+                                color: AppColors.muted,
+                                fontSize: 14,
+                                height: 1.4,
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            if (contacts.isEmpty)
+                              const _EmptyContactsCard()
+                            else
+                              for (final contact in contacts) ...[
+                                _ContactCard(
+                                  contact: contact,
+                                  onEdit: () =>
+                                      _openContactEditor(existing: contact),
+                                  onRemove: () => _confirmRemove(contact),
+                                ),
+                                const SizedBox(height: 12),
+                              ],
+                            FilledButton(
+                              onPressed: () => _openContactEditor(),
+                              child: const Text('Add emergency contact'),
+                            ),
+                            const SizedBox(height: 12),
+                            const _NoticeBanner(
+                              text:
+                                  'Demo fields: full name and contact number. '
+                                  'The report does not lock additional contact '
+                                  'attributes for this screen.',
+                            ),
+                          ],
                         ],
                       ),
                     ),
