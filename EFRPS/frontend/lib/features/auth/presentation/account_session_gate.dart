@@ -189,7 +189,7 @@ class _AuthenticatedPatientHomeState extends State<AuthenticatedPatientHome> {
   }
 }
 
-class AuthenticatedCaretakerHome extends StatelessWidget {
+class AuthenticatedCaretakerHome extends StatefulWidget {
   const AuthenticatedCaretakerHome({
     super.key,
     required this.identity,
@@ -200,12 +200,70 @@ class AuthenticatedCaretakerHome extends StatelessWidget {
   final AccountProfile profile;
 
   @override
+  State<AuthenticatedCaretakerHome> createState() =>
+      _AuthenticatedCaretakerHomeState();
+}
+
+class _AuthenticatedCaretakerHomeState
+    extends State<AuthenticatedCaretakerHome> {
+  DisplayNameUpdateWorkflowController? _workflow;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final workflow = AppSessionScope.of(context).displayNameUpdateWorkflow;
+    if (!identical(_workflow, workflow)) {
+      _workflow?.removeListener(_onDisplayNameWorkflowChanged);
+      _workflow = workflow;
+      _workflow?.addListener(_onDisplayNameWorkflowChanged);
+    }
+  }
+
+  @override
+  void dispose() {
+    _workflow?.removeListener(_onDisplayNameWorkflowChanged);
+    super.dispose();
+  }
+
+  void _onDisplayNameWorkflowChanged() {
+    final workflow = _workflow;
+    if (workflow == null || !mounted || !workflow.hasSuccessResult) {
+      return;
+    }
+    // If Edit profile (or another) route is still open, that screen owns
+    // the result snackbar.
+    final navigator = AppSessionScope.of(context).rootNavigatorKey.currentState;
+    if (navigator != null && navigator.canPop()) {
+      return;
+    }
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(content: Text('Profile saved.')));
+    workflow.acknowledgeResult();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return CaretakerDashboardScreen(
-      isDevelopmentPreview: false,
-      accountIdentity: identity,
-      accountProfile: profile,
-      onSignOut: () => AppSessionScope.of(context).signOut(),
+    final scope = AppSessionScope.of(context);
+    return ListenableBuilder(
+      listenable: scope.accountSession,
+      builder: (context, _) {
+        final state = scope.accountSession.state;
+        if (state is! AccountSessionReady ||
+            state.profile.role != AccountRole.caretaker) {
+          return const SessionBusyScreen(
+            title: 'Connecting',
+            message: 'Checking your account session…',
+          );
+        }
+        return CaretakerDashboardScreen(
+          isDevelopmentPreview: false,
+          accountIdentity: state.identity,
+          accountProfile: state.profile,
+          onSignOut: () => scope.signOut(),
+        );
+      },
     );
   }
 }

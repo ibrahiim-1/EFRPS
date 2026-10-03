@@ -11,6 +11,16 @@ abstract class CaretakerDirectoryService {
     required String query,
   });
 
+  /// Live public projection for one caretaker (patient get / owner get).
+  ///
+  /// Emits `null` when the directory document is missing. Used so linked
+  /// patients see the caretaker's current name after a rename (link/request
+  /// documents keep historical snapshot names).
+  Stream<CaretakerDirectoryEntry?> watchDirectoryEntry({
+    required AuthenticatedIdentity identity,
+    required String caretakerId,
+  });
+
   /// Ensures the signed-in caretaker has a directory entry matching their
   /// current display name. No-op for non-caretaker callers at the workflow
   /// layer; implementations still require the caller to be the document owner.

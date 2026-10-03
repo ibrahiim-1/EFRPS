@@ -49,9 +49,11 @@ class LinkWorkflowController extends ChangeNotifier {
   StreamSubscription<LinkRequestListObservation>? _linkRequestsSub;
   StreamSubscription<UnlinkRequestListObservation>? _unlinkRequestsSub;
   StreamSubscription<RelationshipListObservation>? _relationshipsSub;
+  StreamSubscription<CaretakerDirectoryEntry?>? _directoryEntrySub;
 
   String? _watchedUid;
   AccountRole? _watchedRole;
+  String? _watchedDirectoryCaretakerId;
   int _sessionGeneration = 0;
   int _mutationId = 0;
   bool _disposed = false;
@@ -62,6 +64,9 @@ class LinkWorkflowController extends ChangeNotifier {
   UnlinkRequestListObservation? unlinkRequestsObservation;
   RelationshipListObservation? relationshipsObservation;
   Object? observationError;
+
+  /// Live directory projection for the patient's linked/pending caretaker.
+  CaretakerDirectoryEntry? linkedCaretakerDirectory;
 
   List<CaretakerDirectoryEntry> searchResults = const [];
   bool searchLoading = false;
@@ -149,19 +154,58 @@ class LinkWorkflowController extends ChangeNotifier {
           sourceLinkRequestId: request.requestId,
           status: RelationshipStatus.active,
           patientDisplayName: request.patientDisplayName,
-          caretakerDisplayName: request.caretakerDisplayName,
+          caretakerDisplayName: resolvedCaretakerDisplayName(
+            caretakerId: request.caretakerId,
+            fallback: request.caretakerDisplayName,
+          ),
         );
       }
     }
+    final caretakerId = patientState.activeCaretakerId ?? '';
     return AuthenticatedRelationship(
       linkId: linkId,
       patientId: patientState.patientId,
-      caretakerId: patientState.activeCaretakerId ?? '',
+      caretakerId: caretakerId,
       sourceLinkRequestId: '',
       status: RelationshipStatus.active,
       patientDisplayName: '',
-      caretakerDisplayName: '',
+      caretakerDisplayName: resolvedCaretakerDisplayName(
+        caretakerId: caretakerId,
+        fallback: '',
+      ),
     );
+  }
+
+  /// Prefers the live caretaker directory name over frozen link snapshots.
+  String resolvedCaretakerDisplayName({
+    required String caretakerId,
+    required String fallback,
+  }) {
+    final id = caretakerId.trim();
+    final live = linkedCaretakerDirectory;
+    if (id.isNotEmpty &&
+        live != null &&
+        live.caretakerId == id &&
+        live.displayName.trim().isNotEmpty) {
+      return live.displayName.trim();
+    }
+    final trimmedFallback = fallback.trim();
+    if (trimmedFallback.isNotEmpty) {
+      return trimmedFallback;
+    }
+    return id;
+  }
+
+  String? get _targetLinkedCaretakerId {
+    final activeId = patientState.activeCaretakerId?.trim();
+    if (activeId != null && activeId.isNotEmpty) {
+      return activeId;
+    }
+    final pendingId = pendingLinkRequest?.caretakerId.trim();
+    if (pendingId != null && pendingId.isNotEmpty) {
+      return pendingId;
+    }
+    return null;
   }
 
   void _onAccountSessionChanged() {
@@ -249,6 +293,7 @@ class LinkWorkflowController extends ChangeNotifier {
                 return;
               }
               patientStateObservation = observation;
+              _syncLinkedCaretakerDirectoryWatch();
               notifyListeners();
             },
             onError: (Object error) {
@@ -267,6 +312,7 @@ class LinkWorkflowController extends ChangeNotifier {
                 return;
               }
               linkRequestsObservation = observation;
+              _syncLinkedCaretakerDirectoryWatch();
               notifyListeners();
             },
             onError: (Object error) {
@@ -295,6 +341,7 @@ class LinkWorkflowController extends ChangeNotifier {
               notifyListeners();
             },
           );
+      _syncLinkedCaretakerDirectoryWatch();
     } else if (role == AccountRole.caretaker) {
       _linkRequestsSub = _linkService
           .watchCaretakerLinkRequests(identity: identity)
@@ -363,6 +410,7 @@ class LinkWorkflowController extends ChangeNotifier {
     _linkRequestsSub = null;
     _unlinkRequestsSub = null;
     _relationshipsSub = null;
+    _stopDirectoryWatch();
     _watchedUid = null;
     _watchedRole = null;
     patientStateObservation = null;
@@ -374,6 +422,65 @@ class LinkWorkflowController extends ChangeNotifier {
     searchError = null;
     directoryEnsureError = null;
     directoryEnsureLoading = false;
+  }
+
+  void _stopDirectoryWatch() {
+    _directoryEntrySub?.cancel();
+    _directoryEntrySub = null;
+    _watchedDirectoryCaretakerId = null;
+    linkedCaretakerDirectory = null;
+  }
+
+  void _syncLinkedCaretakerDirectoryWatch() {
+    if (_disposed) {
+      return;
+    }
+    final state = _accountSession.state;
+    if (state is! AccountSessionReady ||
+        state.profile.role != AccountRole.patient ||
+        _watchedRole != AccountRole.patient) {
+      _stopDirectoryWatch();
+      return;
+    }
+    final target = _targetLinkedCaretakerId;
+    if (target == null) {
+      _stopDirectoryWatch();
+      return;
+    }
+    if (_watchedDirectoryCaretakerId == target && _directoryEntrySub != null) {
+      return;
+    }
+
+    _directoryEntrySub?.cancel();
+    _directoryEntrySub = null;
+    linkedCaretakerDirectory = null;
+    _watchedDirectoryCaretakerId = target;
+    final generation = _sessionGeneration;
+    final uid = state.identity.uid;
+    _directoryEntrySub = _directoryService
+        .watchDirectoryEntry(identity: state.identity, caretakerId: target)
+        .listen(
+          (entry) {
+            if (_disposed ||
+                generation != _sessionGeneration ||
+                _watchedUid != uid ||
+                _watchedDirectoryCaretakerId != target) {
+              return;
+            }
+            linkedCaretakerDirectory = entry;
+            notifyListeners();
+          },
+          onError: (Object error) {
+            if (_disposed ||
+                generation != _sessionGeneration ||
+                _watchedUid != uid) {
+              return;
+            }
+            // Keep frozen snapshot names if directory watch fails.
+            linkedCaretakerDirectory = null;
+            notifyListeners();
+          },
+        );
   }
 
   Future<void> searchCaretakers(String query) async {

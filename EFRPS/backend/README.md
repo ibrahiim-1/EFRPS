@@ -26,33 +26,98 @@ No Cloud Functions, Cloud Run, or paid search services.
 
 ## Deployment status
 
-Read-only Firebase Rules API check against `efrps-development-35b58`
-(release `cloud.firestore`, ruleset
-`projects/efrps-development-35b58/rulesets/0577c00f-d3f1-4d37-9ccc-51040bc15302`,
-release `updateTime` `2026-10-03T09:55:32.276112Z`):
+**Project / database:** `efrps-development-35b58` / `(default)`
 
-| Path | Live release (read-only evidence) | LOCAL `firestore.rules` in this tree |
-|---|---|---|
-| `users/{uid}` | Present (account-profile rules) | Corrected: caretaker create/rename requires atomic directory consistency (`getAfter`) |
-| `users/{uid}/emergencyContacts/{contactId}` | Present (patient contact rules) | Same intent as prior contact rules |
-| Link / directory / state / unlink paths | Present in the live ruleset | Local file is **not identical** to the live ruleset |
-| Composite indexes (`firestore.indexes.json`) | Declared in this tree; live index state not re-verified here | Required for directory/link/unlink queries |
+**Rules source verified equal to checkpoint** `570045d`
+(`git hash-object` blob `299f40db61743e1c85d8dd64ac21f9dd63931705`).
 
-**LOCAL vs deployed (evidence-backed):** The live ruleset and this repository file
-differ (normalized content hashes did not match; local ~885 lines vs deployed
-~812). Confirmed **shared** behavior that matters for send/accept: participant
-`get` on `linkRequests` / `relationships` still requires
-`resource.data.patientId|caretakerId` (so a transaction `get` of a missing fresh
-document is denied). Confirmed **local-only or divergent** areas include
-tighter caretaker-directory `get`/`list` (active Patient / owner vs broader
-signed-in access on the live release) and directory `nameKey` /
-`trim()` / `lower()` integrity checks. Emulator tests validate **this file only**.
-Do not assume local corrections are live until an explicit rules deploy is
-authorized and re-checked.
+**Pre-deploy emulator result reused:** `npm run test:rules` → **52/52**
+(inputs unchanged from that checkpoint).
+
+### Pre-deploy live rules (preserved)
+
+| Field | Value |
+|---|---|
+| Ruleset | `projects/efrps-development-35b58/rulesets/0577c00f-d3f1-4d37-9ccc-51040bc15302` |
+| Release `updateTime` | `2026-10-03T09:55:32.276112Z` |
+| Local backup | `backend/.deploy-backup/pre-deploy-firestore.rules` (+ release JSON / diff) |
+
+**Pre-deploy full diff vs intended local file:** not identical (~812 vs ~885
+lines). Expected deltas investigated and accepted before overwrite:
+
+- Caretaker-directory `get`/`list`: any signed-in → active Patient (+ owner `get`)
+- Profile/directory integrity: canonical `nameKey` (`trim`/`lower`) and
+  caretaker create/rename `getAfter` directory consistency
+- Link helper renames/refactors (`isLinkAcceptUpdate` → `isLinkRequestAccept`,
+  companion checks) with the same participant-`get` constraint on
+  `linkRequests` / `relationships`
+
+No unexpected collection removals or emergency-contact intent changes.
+
+### Rules deploy (authorized this task)
+
+Command used (rules **only**; indexes not deployed in this step):
 
 ```bash
-# From this directory, only when intentionally updating the development project:
-firebase deploy --only firestore:rules,firestore:indexes --project efrps-development-35b58
+firebase deploy --only firestore:rules --project efrps-development-35b58
+```
+
+| Field | Post-deploy verified value |
+|---|---|
+| Ruleset | `projects/efrps-development-35b58/rulesets/a07f7968-9ca3-488e-9dd4-cb9fad84463e` |
+| Release `updateTime` | `2026-10-03T12:43:29.024578Z` |
+| Equality check | Live ruleset content **equals** local `firestore.rules` after CR/LF normalize |
+| CLI result | `firestore: released rules firestore.rules to cloud.firestore` |
+
+Compiler warnings during deploy (`isActiveCaretakerAfter` unused;
+`existsAfter`/`getAfter` “Invalid function name” in the static checker) did
+**not** block release; the rules compiled and the post-deploy content match
+confirmed the intended file is live.
+
+### Composite indexes (read-only; not deployed here)
+
+Compared `firestore.indexes.json` (9 required composites) to the live
+Firestore Admin indexes API for `(default)`:
+
+| Result | Detail |
+|---|---|
+| Required | 9 |
+| Live matching | 9 |
+| Missing | **0** |
+| Not `READY` | **0** (all **READY**) |
+| Extra live composites beyond the file | **0** |
+
+Index deploy/delete was **not** performed in this task.
+
+### Manual verification timeline
+
+| When | Status |
+|---|---|
+| Eight Patient/Caretaker link/unlink + profile/contact checks | **User-reported 8/8 passed** on the **pre-deploy** ruleset (`0577c00f-…`) / checkpoint app |
+| Post-deployment manual re-check against ruleset `a07f7968-…` | **User-reported 8/8 passed** (link/unlink regression after rules deploy) |
+| Caretaker rename + patient discovery | **User-reported passed:** rename saves and persists after reload; patient search finds the updated name; link request still delivers to the same caretaker account |
+
+Live UI names for linked/pending caretakers prefer the current
+`caretakerDirectory` projection; historical `caretakerDisplayName` values on
+`linkRequests` / `relationships` / `unlinkRequests` remain unchanged.
+
+### Automated verification (checkpoint)
+
+| Suite | Result |
+|---|---|
+| JS Firestore emulator (`npm run test:rules`) | **52/52** reused — backend rules/test inputs unchanged since `570045d` |
+| Flutter analyze | No issues |
+| Flutter test (full suite, final working tree) | **332/332 passed** |
+
+Deployment + content equality prove the rules file is live. The rows above
+record the signed-in UI checks that followed.
+
+```bash
+# Rules-only (used above). Indexes are separate and were not deployed here:
+firebase deploy --only firestore:rules --project efrps-development-35b58
+
+# Indexes only — do not run unless explicitly authorized later:
+# firebase deploy --only firestore:indexes --project efrps-development-35b58
 ```
 
 Do not treat this README as authorization to deploy other Firebase services.
@@ -89,7 +154,7 @@ Access requires `request.auth.uid == uid` and an existing parent
 external recipients only — creating one does not create Auth accounts,
 caretaker links, or notifications.
 
-## Caretaker directory (LOCAL policy)
+## Caretaker directory
 
 Path: `caretakerDirectory/{caretakerId}` (document ID = Auth UID)
 

@@ -54,6 +54,31 @@ class FirestoreCaretakerDirectoryService implements CaretakerDirectoryService {
   }
 
   @override
+  Stream<CaretakerDirectoryEntry?> watchDirectoryEntry({
+    required AuthenticatedIdentity identity,
+    required String caretakerId,
+  }) {
+    _requireUid(identity);
+    final id = caretakerId.trim();
+    if (id.isEmpty) {
+      return Stream<CaretakerDirectoryEntry?>.value(null);
+    }
+    return _directory.doc(id).snapshots().map((snapshot) {
+      if (!snapshot.exists || snapshot.data() == null) {
+        return null;
+      }
+      try {
+        return parseCaretakerDirectoryEntry(
+          caretakerId: id,
+          data: snapshot.data()!,
+        );
+      } catch (_) {
+        return null;
+      }
+    });
+  }
+
+  @override
   Future<CaretakerDirectoryEntry> ensureOwnDirectoryEntry({
     required AuthenticatedIdentity identity,
     required String displayName,

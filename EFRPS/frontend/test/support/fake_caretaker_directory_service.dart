@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:efrps_mobile/core/auth/auth_models.dart';
 import 'package:efrps_mobile/core/links/caretaker_directory_models.dart';
 import 'package:efrps_mobile/core/links/caretaker_directory_schema.dart';
@@ -6,6 +8,8 @@ import 'package:efrps_mobile/core/links/caretaker_directory_service.dart';
 /// In-memory [CaretakerDirectoryService] for widget/unit tests.
 class FakeCaretakerDirectoryService implements CaretakerDirectoryService {
   final Map<String, CaretakerDirectoryEntry> entries = {};
+  final Map<String, StreamController<CaretakerDirectoryEntry?>>
+  _watchControllers = {};
 
   Object? failNextEnsureWith;
   Object? failNextSearchWith;
@@ -38,6 +42,24 @@ class FakeCaretakerDirectoryService implements CaretakerDirectoryService {
   }
 
   @override
+  Stream<CaretakerDirectoryEntry?> watchDirectoryEntry({
+    required AuthenticatedIdentity identity,
+    required String caretakerId,
+  }) {
+    final id = caretakerId.trim();
+    final controller = _watchControllers.putIfAbsent(
+      id,
+      () => StreamController<CaretakerDirectoryEntry?>.broadcast(),
+    );
+    scheduleMicrotask(() {
+      if (!controller.isClosed) {
+        controller.add(entries[id]);
+      }
+    });
+    return controller.stream;
+  }
+
+  @override
   Future<CaretakerDirectoryEntry> ensureOwnDirectoryEntry({
     required AuthenticatedIdentity identity,
     required String displayName,
@@ -62,11 +84,15 @@ class FakeCaretakerDirectoryService implements CaretakerDirectoryService {
       createdAt: DateTime.utc(2026, 1, 1),
       updatedAt: DateTime.utc(2026, 1, 2),
     );
-    entries[identity.uid] = entry;
+    seed(entry);
     return entry;
   }
 
   void seed(CaretakerDirectoryEntry entry) {
     entries[entry.caretakerId] = entry;
+    final controller = _watchControllers[entry.caretakerId];
+    if (controller != null && !controller.isClosed) {
+      controller.add(entry);
+    }
   }
 }

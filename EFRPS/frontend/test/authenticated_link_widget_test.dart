@@ -539,4 +539,56 @@ void main() {
       RelationshipStatus.ended,
     );
   });
+
+  testWidgets(
+    'Manage caretaker links shows live directory name after caretaker rename',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(400, 1600));
+      addTearDown(() async => tester.binding.setSurfaceSize(null));
+
+      final links = FakeCaretakerLinkService();
+      final patient = const AuthenticatedIdentity(
+        uid: 'uid-signed-in',
+        email: 'patient@example.com',
+        emailVerified: true,
+      );
+      final caretaker = const AuthenticatedIdentity(
+        uid: 'uid-caretaker',
+        email: 'caretaker@example.com',
+        emailVerified: true,
+      );
+      await links.sendLinkRequest(
+        identity: patient,
+        caretakerId: caretaker.uid,
+        patientDisplayName: 'Alex Patient',
+        caretakerDisplayName: 'Ahmad Khan',
+        requestId: 'req-rename',
+      );
+      await links.acceptLinkRequest(
+        identity: caretaker,
+        requestId: 'req-rename',
+      );
+
+      final directory = FakeCaretakerDirectoryService();
+      seedDirectory(directory, name: 'Ahmad Khan');
+      await pumpSignedInRole(
+        tester,
+        role: AccountRole.patient,
+        email: 'patient@example.com',
+        displayName: 'Alex Patient',
+        directory: directory,
+        links: links,
+      );
+
+      await tester.tap(find.text('Manage caretaker links'));
+      await tester.pumpAndSettle();
+      expect(find.text('Linked caretaker'), findsOneWidget);
+      expect(find.text('Ahmad Khan'), findsOneWidget);
+
+      seedDirectory(directory, name: 'Ahmad Ali');
+      await tester.pumpAndSettle();
+      expect(find.text('Ahmad Ali'), findsOneWidget);
+      expect(find.text('Ahmad Khan'), findsNothing);
+    },
+  );
 }

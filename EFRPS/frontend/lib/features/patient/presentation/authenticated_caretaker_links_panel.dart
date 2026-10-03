@@ -160,9 +160,12 @@ class _AuthenticatedCaretakerLinksPanelState
                       if (active != null) ...[
                         _StatusCard(
                           title: 'Linked caretaker',
-                          body: active.caretakerDisplayName.isEmpty
-                              ? active.caretakerId
-                              : active.caretakerDisplayName,
+                          body: workflow.resolvedCaretakerDisplayName(
+                            caretakerId: active.caretakerId,
+                            fallback: active.caretakerDisplayName.isEmpty
+                                ? active.caretakerId
+                                : active.caretakerDisplayName,
+                          ),
                           footer: pendingUnlink != null
                               ? 'Unlink request pending caretaker decision. '
                                     'Your link stays active until approved.'
@@ -179,7 +182,10 @@ class _AuthenticatedCaretakerLinksPanelState
                       ] else if (pending != null) ...[
                         _StatusCard(
                           title: 'Pending link request',
-                          body: pending.caretakerDisplayName,
+                          body: workflow.resolvedCaretakerDisplayName(
+                            caretakerId: pending.caretakerId,
+                            fallback: pending.caretakerDisplayName,
+                          ),
                           footer:
                               'Waiting for the caretaker to accept or reject.',
                         ),

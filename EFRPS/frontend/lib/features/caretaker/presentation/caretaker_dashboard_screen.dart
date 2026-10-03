@@ -10,6 +10,7 @@ import '../../../core/links/link_models.dart';
 import '../../../core/session/app_session_scope.dart';
 import '../../../core/theme/app_theme.dart';
 import '../data/sample_linked_patient.dart';
+import 'caretaker_profile_screen.dart';
 import 'link_requests_screen.dart';
 import 'linked_patient_live_summary_screen.dart';
 import 'linked_patient_summary_screen.dart';
@@ -186,14 +187,38 @@ class _CaretakerDashboardBody extends StatelessWidget {
                           ),
                           const SizedBox(height: 16),
                         ],
-                        const Text(
-                          'EFRPS',
-                          style: TextStyle(
-                            color: AppColors.teal,
-                            fontSize: 28,
-                            fontWeight: FontWeight.w700,
-                            height: 1.2,
-                          ),
+                        Row(
+                          children: [
+                            const Expanded(
+                              child: Text(
+                                'EFRPS',
+                                style: TextStyle(
+                                  color: AppColors.teal,
+                                  fontSize: 28,
+                                  fontWeight: FontWeight.w700,
+                                  height: 1.2,
+                                ),
+                              ),
+                            ),
+                            if (!isDevelopmentPreview && accountProfile != null)
+                              TextButton(
+                                onPressed: () {
+                                  Navigator.of(context).push(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) =>
+                                          const CaretakerProfileScreen(),
+                                    ),
+                                  );
+                                },
+                                style: TextButton.styleFrom(
+                                  padding: EdgeInsets.zero,
+                                  minimumSize: Size.zero,
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                child: const Text('Edit profile'),
+                              ),
+                          ],
                         ),
                         const SizedBox(height: 20),
                         const Text(

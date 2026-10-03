@@ -277,4 +277,56 @@ void main() {
     // After dispose, phase updates from the in-flight op are ignored.
     expect(workflow.mutationPhase, LinkMutationPhase.saving);
   });
+
+  test(
+    'linked caretaker display name follows live directory after rename',
+    () async {
+      directory.seed(
+        const CaretakerDirectoryEntry(
+          caretakerId: 'uid-caretaker',
+          displayName: 'Ahmad Khan',
+          nameKey: 'ahmad khan',
+          disambiguator: 'uid-ca',
+          status: 'active',
+        ),
+      );
+      await becomeReady(identity: patientIdentity, role: AccountRole.patient);
+      await workflow.sendLinkRequest(
+        caretakerId: 'uid-caretaker',
+        caretakerDisplayName: 'Ahmad Khan',
+      );
+      workflow.acknowledgeResult();
+      await links.acceptLinkRequest(
+        identity: caretakerIdentity,
+        requestId: links.linkRequests.keys.single,
+      );
+      await pumpEventQueue();
+
+      expect(
+        workflow.activeRelationshipForPatient?.caretakerDisplayName,
+        'Ahmad Khan',
+      );
+
+      directory.seed(
+        const CaretakerDirectoryEntry(
+          caretakerId: 'uid-caretaker',
+          displayName: 'Ahmad Ali',
+          nameKey: 'ahmad ali',
+          disambiguator: 'uid-ca',
+          status: 'active',
+        ),
+      );
+      await pumpEventQueue();
+
+      expect(
+        workflow.activeRelationshipForPatient?.caretakerDisplayName,
+        'Ahmad Ali',
+      );
+      // Frozen link-request snapshot remains historical.
+      expect(
+        links.linkRequests.values.single.caretakerDisplayName,
+        'Ahmad Khan',
+      );
+    },
+  );
 }
