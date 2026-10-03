@@ -415,7 +415,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(PatientProfileScreen), findsNothing);
       expect(
-        find.textContaining('not connected to this signed-in account yet'),
+        find.textContaining('records remain unavailable until a later'),
         findsOneWidget,
       );
     },

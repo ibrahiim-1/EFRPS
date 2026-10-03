@@ -7,6 +7,8 @@ import 'package:efrps_mobile/core/auth/auth_session_controller.dart';
 
 import 'fake_account_profile_service.dart';
 import 'fake_auth_service.dart';
+import 'fake_caretaker_directory_service.dart';
+import 'fake_caretaker_link_service.dart';
 import 'fake_emergency_contact_service.dart';
 
 /// Builds an [EfrpsApp] with controllable auth/profile doubles.
@@ -16,9 +18,13 @@ class TestEfrpsHarness {
     FakeAuthService? auth,
     FakeAccountProfileService? profiles,
     FakeEmergencyContactService? contacts,
+    FakeCaretakerDirectoryService? directory,
+    FakeCaretakerLinkService? links,
   }) : auth = auth ?? FakeAuthService(),
        profiles = profiles ?? FakeAccountProfileService(),
-       contacts = contacts ?? FakeEmergencyContactService() {
+       contacts = contacts ?? FakeEmergencyContactService(),
+       directory = directory ?? FakeCaretakerDirectoryService(),
+       links = links ?? FakeCaretakerLinkService() {
     authSession = AuthSessionController(authService: this.auth);
     accountSession = AccountSessionController(
       authSession: authSession,
@@ -30,6 +36,8 @@ class TestEfrpsHarness {
   final FakeAuthService auth;
   final FakeAccountProfileService profiles;
   final FakeEmergencyContactService contacts;
+  final FakeCaretakerDirectoryService directory;
+  final FakeCaretakerLinkService links;
   late final AuthSessionController authSession;
   late final AccountSessionController accountSession;
 
@@ -39,6 +47,8 @@ class TestEfrpsHarness {
       accountSession: accountSession,
       profileService: profiles,
       emergencyContactService: contacts,
+      caretakerDirectoryService: directory,
+      caretakerLinkService: links,
       enableDevelopmentPreviews: enableDevelopmentPreviews,
     );
   }
@@ -58,12 +68,16 @@ Future<TestEfrpsHarness> pumpTestEfrpsApp(
   FakeAuthService? auth,
   FakeAccountProfileService? profiles,
   FakeEmergencyContactService? contacts,
+  FakeCaretakerDirectoryService? directory,
+  FakeCaretakerLinkService? links,
 }) async {
   final harness = TestEfrpsHarness(
     enableDevelopmentPreviews: enableDevelopmentPreviews,
     auth: auth,
     profiles: profiles,
     contacts: contacts,
+    directory: directory,
+    links: links,
   );
   addTearDown(harness.dispose);
   await tester.pumpWidget(harness.createApp());

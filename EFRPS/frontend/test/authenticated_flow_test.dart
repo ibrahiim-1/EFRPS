@@ -106,7 +106,7 @@ void main() {
     expect(harness.accountSession.currentProfile?.role, AccountRole.caretaker);
     expect(find.text('Casey Care'), findsWidgets);
     expect(
-      find.textContaining('not connected to this signed-in account yet'),
+      find.textContaining('records remain unavailable until a later'),
       findsOneWidget,
     );
   });

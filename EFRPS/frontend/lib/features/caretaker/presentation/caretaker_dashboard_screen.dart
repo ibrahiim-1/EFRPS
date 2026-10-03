@@ -3,9 +3,11 @@ import 'package:flutter/material.dart';
 
 import '../../../core/accounts/account_profile_models.dart';
 import '../../../core/auth/auth_models.dart';
+import '../../../core/links/authenticated_link_models.dart';
 import '../../../core/links/demo_link_accounts.dart';
 import '../../../core/links/development_link_demo.dart';
 import '../../../core/links/link_models.dart';
+import '../../../core/session/app_session_scope.dart';
 import '../../../core/theme/app_theme.dart';
 import '../data/sample_linked_patient.dart';
 import 'link_requests_screen.dart';
@@ -38,11 +40,70 @@ class CaretakerDashboardScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final demo = DevelopmentLinkDemo.maybeOf(context);
+    if (demo == null && !isDevelopmentPreview) {
+      final workflow = AppSessionScope.of(context).linkWorkflow;
+      return ListenableBuilder(
+        listenable: workflow,
+        builder: (context, _) {
+          return _CaretakerDashboardBody(
+            isDevelopmentPreview: isDevelopmentPreview,
+            accountProfile: accountProfile,
+            onSignOut: onSignOut,
+            demo: null,
+            linkedDemo: const <CaretakerRelationship>[],
+            linkedAuthenticated: workflow.activeRelationships,
+            directoryEnsureError: workflow.directoryEnsureError,
+            directoryEnsureLoading: workflow.directoryEnsureLoading,
+            onRetryDirectoryEnsure: workflow.retryDirectoryEnsure,
+          );
+        },
+      );
+    }
+
     final linked = demo == null
         ? const <CaretakerRelationship>[]
         : demo.linkService.activeRelationshipsForCaretaker(
             demo.previewCaretaker.id,
           );
+
+    return _CaretakerDashboardBody(
+      isDevelopmentPreview: isDevelopmentPreview,
+      accountProfile: accountProfile,
+      onSignOut: onSignOut,
+      demo: demo,
+      linkedDemo: linked,
+      linkedAuthenticated: const <AuthenticatedRelationship>[],
+    );
+  }
+}
+
+class _CaretakerDashboardBody extends StatelessWidget {
+  const _CaretakerDashboardBody({
+    required this.isDevelopmentPreview,
+    required this.accountProfile,
+    required this.onSignOut,
+    required this.demo,
+    required this.linkedDemo,
+    required this.linkedAuthenticated,
+    this.directoryEnsureError,
+    this.directoryEnsureLoading = false,
+    this.onRetryDirectoryEnsure,
+  });
+
+  final bool isDevelopmentPreview;
+  final AccountProfile? accountProfile;
+  final Future<void> Function()? onSignOut;
+  final DevelopmentLinkDemo? demo;
+  final List<CaretakerRelationship> linkedDemo;
+  final List<AuthenticatedRelationship> linkedAuthenticated;
+  final Object? directoryEnsureError;
+  final bool directoryEnsureLoading;
+  final Future<void> Function()? onRetryDirectoryEnsure;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasAuthenticatedLinks = linkedAuthenticated.isNotEmpty;
+    final hasDemoLinks = linkedDemo.isNotEmpty;
 
     return Scaffold(
       backgroundColor: AppColors.white,
@@ -96,6 +157,13 @@ class CaretakerDashboardScreen extends StatelessWidget {
                             onSignOut: onSignOut,
                           ),
                           const SizedBox(height: 16),
+                          if (directoryEnsureError != null) ...[
+                            _DirectoryUnavailableBanner(
+                              loading: directoryEnsureLoading,
+                              onRetry: onRetryDirectoryEnsure,
+                            ),
+                            const SizedBox(height: 16),
+                          ],
                           Container(
                             width: double.infinity,
                             padding: const EdgeInsets.all(14),
@@ -105,10 +173,10 @@ class CaretakerDashboardScreen extends StatelessWidget {
                               border: Border.all(color: AppColors.cardBorder),
                             ),
                             child: const Text(
-                              'Caretaker linking and patient records are not '
-                              'connected to this signed-in account yet. Empty '
-                              'lists here are local placeholders, not cloud '
-                              'query results.',
+                              'Linked patients and link requests below come '
+                              'from your signed-in caretaker account. Patient '
+                              'records remain unavailable until a later '
+                              'records milestone.',
                               style: TextStyle(
                                 color: AppColors.muted,
                                 fontSize: 14,
@@ -137,10 +205,10 @@ class CaretakerDashboardScreen extends StatelessWidget {
                             height: 1.2,
                           ),
                         ),
-                        if (demo != null) ...[
+                        if (demo case final liveDemo?) ...[
                           const SizedBox(height: 8),
                           Text(
-                            'Viewing as ${demo.previewCaretaker.displayName} '
+                            'Viewing as ${liveDemo.previewCaretaker.displayName} '
                             '(demo caretaker)',
                             style: const TextStyle(
                               color: AppColors.muted,
@@ -161,15 +229,26 @@ class CaretakerDashboardScreen extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 12),
-                        if (linked.isEmpty)
+                        if (!hasDemoLinks && !hasAuthenticatedLinks)
                           const _EmptyLinkedPatientsCard()
-                        else
-                          for (var i = 0; i < linked.length; i++) ...[
+                        else if (hasDemoLinks)
+                          for (var i = 0; i < linkedDemo.length; i++) ...[
                             if (i > 0) const SizedBox(height: 10),
                             _LinkedPatientCard(
-                              relationship: linked[i],
+                              relationship: linkedDemo[i],
                               patient: demo?.patient,
                               caretakerId: demo?.previewCaretaker.id,
+                            ),
+                          ]
+                        else
+                          for (
+                            var i = 0;
+                            i < linkedAuthenticated.length;
+                            i++
+                          ) ...[
+                            if (i > 0) const SizedBox(height: 10),
+                            _AuthenticatedLinkedPatientCard(
+                              relationship: linkedAuthenticated[i],
                             ),
                           ],
                         if (kDebugMode && isDevelopmentPreview) ...[
@@ -224,6 +303,101 @@ class CaretakerDashboardScreen extends StatelessWidget {
             );
           },
         ),
+      ),
+    );
+  }
+}
+
+class _DirectoryUnavailableBanner extends StatelessWidget {
+  const _DirectoryUnavailableBanner({
+    required this.loading,
+    required this.onRetry,
+  });
+
+  final bool loading;
+  final Future<void> Function()? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.noticeFill,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.cardBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'Directory listing unavailable',
+            style: TextStyle(
+              color: AppColors.navy,
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Patients may not be able to find you by name until directory '
+            'setup succeeds. Retry when your connection is ready.',
+            style: TextStyle(
+              color: AppColors.muted,
+              fontSize: 14,
+              height: 1.35,
+            ),
+          ),
+          const SizedBox(height: 12),
+          OutlinedButton(
+            onPressed: loading || onRetry == null ? null : () => onRetry!(),
+            child: Text(loading ? 'Retrying…' : 'Retry directory setup'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AuthenticatedLinkedPatientCard extends StatelessWidget {
+  const _AuthenticatedLinkedPatientCard({required this.relationship});
+
+  final AuthenticatedRelationship relationship;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+      decoration: BoxDecoration(
+        color: AppColors.cardFill,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.cardBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            relationship.patientDisplayName.isEmpty
+                ? relationship.patientId
+                : relationship.patientDisplayName,
+            style: const TextStyle(
+              color: AppColors.navy,
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              height: 1.25,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Active link · records access comes in a later milestone',
+            style: const TextStyle(
+              color: AppColors.muted,
+              fontSize: 14,
+              height: 1.35,
+            ),
+          ),
+        ],
       ),
     );
   }

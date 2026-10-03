@@ -222,7 +222,10 @@ void main() {
     await tester.tap(find.text('Remove'));
     await tester.pumpAndSettle();
     await tester.tap(
-      find.descendant(of: find.byType(AlertDialog), matching: find.text('Remove')),
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('Remove'),
+      ),
     );
     await tester.pumpAndSettle();
     expect(find.textContaining('unavailable'), findsOneWidget);
@@ -231,7 +234,10 @@ void main() {
     await tester.tap(find.text('Remove'));
     await tester.pumpAndSettle();
     await tester.tap(
-      find.descendant(of: find.byType(AlertDialog), matching: find.text('Cancel')),
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('Cancel'),
+      ),
     );
     await tester.pumpAndSettle();
     expect(find.text('Contact left unchanged.'), findsOneWidget);
@@ -240,7 +246,10 @@ void main() {
     await tester.tap(find.text('Remove'));
     await tester.pumpAndSettle();
     await tester.tap(
-      find.descendant(of: find.byType(AlertDialog), matching: find.text('Remove')),
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('Remove'),
+      ),
     );
     await tester.pumpAndSettle();
     expect(find.text('Emergency contact removed.'), findsOneWidget);

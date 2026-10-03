@@ -1,17 +1,21 @@
 rules_version = '2';
 
-// Local Firestore security rules for EFRPS account profiles and patient
-// emergency contacts.
+// LOCAL Firestore security rules for EFRPS.
 //
 // Covered paths:
 // - users/{uid}
 // - users/{uid}/emergencyContacts/{contactId}
+// - caretakerDirectory/{caretakerId}
+// - patientLinkState/{patientId}
+// - linkRequests/{requestId}
+// - relationships/{linkId}
+// - unlinkRequests/{requestId}
 //
 // All other paths remain denied.
 //
-// These rules are repository artifacts for review and emulator tests.
-// The emergency-contact path in this file is local-only until explicitly
-// deployed. Do not treat this file as authorization to deploy.
+// LOCAL vs deployed: directory integrity and patient-only search corrections
+// may not yet match the previously deployed ruleset on
+// efrps-development-35b58. Emulator tests validate this file only.
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -21,6 +25,43 @@ service cloud.firestore {
 
     function isOwner(userId) {
       return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function userPath(userId) {
+      return /databases/$(database)/documents/users/$(userId);
+    }
+
+    function directoryPath(caretakerId) {
+      return /databases/$(database)/documents/caretakerDirectory/$(caretakerId);
+    }
+
+    function statePath(patientId) {
+      return /databases/$(database)/documents/patientLinkState/$(patientId);
+    }
+
+    function linkRequestPath(requestId) {
+      return /databases/$(database)/documents/linkRequests/$(requestId);
+    }
+
+    function relationshipPath(linkId) {
+      return /databases/$(database)/documents/relationships/$(linkId);
+    }
+
+    function unlinkRequestPath(requestId) {
+      return /databases/$(database)/documents/unlinkRequests/$(requestId);
+    }
+
+    function isNonEmptyString(value) {
+      return value is string && value.size() > 0;
+    }
+
+    function isNullableString(value) {
+      return value == null || isNonEmptyString(value);
+    }
+
+    function matchingAuthEmail(email) {
+      return request.auth.token.email != null
+        && email == request.auth.token.email;
     }
 
     function hasOnlyAccountFields(data) {
@@ -34,22 +75,73 @@ service cloud.firestore {
       ]);
     }
 
-    function isNonEmptyString(value) {
-      return value is string && value.size() > 0;
-    }
-
     function isClientProvisionableRole(role) {
       return role == 'patient' || role == 'caretaker';
     }
 
-    function matchingAuthEmail(email) {
-      return request.auth.token.email != null
-        && email == request.auth.token.email;
+    // Canonical displayName = trim(); nameKey = trim().lower().
+    // Mirrors frontend prepareDisplayName / caretakerNameKey.
+    function isCanonicalDisplayName(value) {
+      return value is string
+        && value.size() > 0
+        && value == value.trim();
     }
 
-    function isValidCreate() {
+    function canonicalNameKey(displayName) {
+      return displayName.trim().lower();
+    }
+
+    function directoryDisambiguator(caretakerId) {
+      return caretakerId.size() >= 6
+        ? caretakerId[0:6]
+        : caretakerId;
+    }
+
+    function userRoleStatus(userId) {
+      let user = get(userPath(userId));
+      return user.data.role + ':' + user.data.status;
+    }
+
+    function isActivePatient(userId) {
+      return exists(userPath(userId))
+        && userRoleStatus(userId) == 'patient:active';
+    }
+
+    function isActiveCaretaker(userId) {
+      return exists(userPath(userId))
+        && userRoleStatus(userId) == 'caretaker:active';
+    }
+
+    function signedInActivePatient() {
+      return isSignedIn() && isActivePatient(request.auth.uid);
+    }
+
+    function isActiveCaretakerAfter(userId) {
+      return existsAfter(userPath(userId))
+        && getAfter(userPath(userId)).data.role == 'caretaker'
+        && getAfter(userPath(userId)).data.status == 'active';
+    }
+
+    function directoryMatchesNameAfter(caretakerId, displayName) {
+      return existsAfter(directoryPath(caretakerId))
+        && directoryDataMatchesName(
+          getAfter(directoryPath(caretakerId)).data,
+          caretakerId,
+          displayName,
+        );
+    }
+
+    function directoryDataMatchesName(dir, caretakerId, displayName) {
+      return dir.caretakerId == caretakerId
+        && dir.displayName == displayName
+        && dir.nameKey == canonicalNameKey(displayName)
+        && dir.disambiguator == directoryDisambiguator(caretakerId)
+        && dir.status == 'active';
+    }
+
+    function isValidAccountCreate() {
       return hasOnlyAccountFields(request.resource.data)
-        && isNonEmptyString(request.resource.data.displayName)
+        && isCanonicalDisplayName(request.resource.data.displayName)
         && matchingAuthEmail(request.resource.data.email)
         && isClientProvisionableRole(request.resource.data.role)
         && request.resource.data.status == 'active'
@@ -61,18 +153,24 @@ service cloud.firestore {
       return request.resource.data.diff(resource.data)
           .affectedKeys()
           .hasOnly(['displayName', 'updatedAt'])
-        && isNonEmptyString(request.resource.data.displayName)
+        && isCanonicalDisplayName(request.resource.data.displayName)
         && request.resource.data.updatedAt == request.time;
     }
 
-    function parentUserPath(userId) {
-      return /databases/$(database)/documents/users/$(userId);
+    function caretakerProfileWriteKeepsDirectory() {
+      return request.resource.data.role != 'caretaker'
+        || directoryMatchesNameAfter(
+          request.auth.uid,
+          request.resource.data.displayName,
+        );
     }
 
-    function parentIsActivePatient(userId) {
-      return exists(parentUserPath(userId))
-        && get(parentUserPath(userId)).data.role == 'patient'
-        && get(parentUserPath(userId)).data.status == 'active';
+    function caretakerUpdateKeepsDirectory() {
+      return resource.data.role != 'caretaker'
+        || directoryMatchesNameAfter(
+          request.auth.uid,
+          request.resource.data.displayName,
+        );
     }
 
     function hasOnlyContactFields(data) {
@@ -85,9 +183,6 @@ service cloud.firestore {
       ]);
     }
 
-    // Mirrors the demo / Dart contact form: digits, spaces, +, -, ().
-    // Digit count is measured after stripping formatting characters — a total
-    // string-length band alone is insufficient.
     function isValidContactNumber(value) {
       return value is string
         && value.matches('^[0-9+()\\-\\s]+$')
@@ -115,32 +210,673 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time;
     }
 
+    function hasOnlyDirectoryFields(data) {
+      return data.keys().hasOnly([
+        'caretakerId',
+        'displayName',
+        'nameKey',
+        'disambiguator',
+        'status',
+        'createdAt',
+        'updatedAt',
+      ]);
+    }
+
+    function isValidDirectoryWrite(caretakerId) {
+      return hasOnlyDirectoryFields(request.resource.data)
+        && request.resource.data.caretakerId == caretakerId
+        && existsAfter(userPath(caretakerId))
+        && getAfter(userPath(caretakerId)).data.role == 'caretaker'
+        && getAfter(userPath(caretakerId)).data.status == 'active'
+        && request.resource.data.displayName
+          == getAfter(userPath(caretakerId)).data.displayName
+        && isCanonicalDisplayName(request.resource.data.displayName)
+        && request.resource.data.nameKey
+          == canonicalNameKey(request.resource.data.displayName)
+        && request.resource.data.disambiguator
+          == directoryDisambiguator(caretakerId)
+        && request.resource.data.status == 'active'
+        && request.resource.data.updatedAt == request.time;
+    }
+
+    function hasOnlyStateFields(data) {
+      return data.keys().hasOnly([
+        'patientId',
+        'phase',
+        'pendingLinkRequestId',
+        'activeLinkId',
+        'activeCaretakerId',
+        'pendingUnlinkRequestId',
+        'updatedAt',
+      ]);
+    }
+
+    function isValidStateShape(data, patientId) {
+      return hasOnlyStateFields(data)
+        && data.patientId == patientId
+        && data.phase in ['free', 'pending_link', 'linked', 'pending_unlink']
+        && isNullableString(data.pendingLinkRequestId)
+        && isNullableString(data.activeLinkId)
+        && isNullableString(data.activeCaretakerId)
+        && isNullableString(data.pendingUnlinkRequestId)
+        && data.updatedAt == request.time;
+    }
+
+    function freeState(data) {
+      return data.phase == 'free'
+        && data.pendingLinkRequestId == null
+        && data.activeLinkId == null
+        && data.activeCaretakerId == null
+        && data.pendingUnlinkRequestId == null;
+    }
+
+    function pendingLinkState(data, requestId) {
+      return data.phase == 'pending_link'
+        && data.pendingLinkRequestId == requestId
+        && data.activeLinkId == null
+        && data.activeCaretakerId == null
+        && data.pendingUnlinkRequestId == null;
+    }
+
+    function linkedState(data, linkId, caretakerId) {
+      return data.phase == 'linked'
+        && data.pendingLinkRequestId == null
+        && data.activeLinkId == linkId
+        && data.activeCaretakerId == caretakerId
+        && data.pendingUnlinkRequestId == null;
+    }
+
+    function pendingUnlinkState(data, linkId, caretakerId, unlinkId) {
+      return data.phase == 'pending_unlink'
+        && data.pendingLinkRequestId == null
+        && data.activeLinkId == linkId
+        && data.activeCaretakerId == caretakerId
+        && data.pendingUnlinkRequestId == unlinkId;
+    }
+
+    function caretakerCanReadPatientState() {
+      return isSignedIn()
+        && (
+          resource.data.activeCaretakerId == request.auth.uid
+          || (
+            resource.data.phase == 'pending_link'
+            && resource.data.pendingLinkRequestId is string
+            && exists(linkRequestPath(resource.data.pendingLinkRequestId))
+            && get(linkRequestPath(resource.data.pendingLinkRequestId))
+              .data.caretakerId == request.auth.uid
+          )
+        );
+    }
+
+    function hasOnlyLinkRequestFields(data) {
+      return data.keys().hasOnly([
+        'requestId',
+        'patientId',
+        'caretakerId',
+        'status',
+        'patientDisplayName',
+        'caretakerDisplayName',
+        'createdAt',
+        'resolvedAt',
+      ]);
+    }
+
+    // Authoritative eligibility: active patient + active caretaker account.
+    // Directory active status alone is not sufficient.
+    function isValidLinkRequestCreate(requestId) {
+      let caretakerId = request.resource.data.caretakerId;
+      return hasOnlyLinkRequestFields(request.resource.data)
+        && request.resource.data.requestId == requestId
+        && request.resource.data.patientId == request.auth.uid
+        && isNonEmptyString(caretakerId)
+        && request.resource.data.status == 'pending'
+        && isNonEmptyString(request.resource.data.patientDisplayName)
+        && isNonEmptyString(request.resource.data.caretakerDisplayName)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.resolvedAt == null
+        && isActivePatient(request.auth.uid)
+        && isActiveCaretaker(caretakerId)
+        && exists(directoryPath(caretakerId))
+        && get(directoryPath(caretakerId)).data.status == 'active'
+        && existsAfter(statePath(request.auth.uid))
+        && pendingLinkState(
+          getAfter(statePath(request.auth.uid)).data,
+          requestId,
+        );
+    }
+
+    function linkRequestImmutableCore() {
+      return request.resource.data.requestId == resource.data.requestId
+        && request.resource.data.patientId == resource.data.patientId
+        && request.resource.data.caretakerId == resource.data.caretakerId
+        && request.resource.data.patientDisplayName
+          == resource.data.patientDisplayName
+        && request.resource.data.caretakerDisplayName
+          == resource.data.caretakerDisplayName
+        && request.resource.data.createdAt == resource.data.createdAt;
+    }
+
+    function linkDecisionActorOk() {
+      return request.auth.uid == resource.data.caretakerId
+        && isActiveCaretaker(request.auth.uid);
+    }
+
+    function acceptCompanionOk(requestId) {
+      let linkId = 'rel_' + requestId;
+      return existsAfter(relationshipPath(linkId))
+        && existsAfter(statePath(resource.data.patientId))
+        && acceptCompanionDataOk(linkId, requestId);
+    }
+
+    function acceptCompanionDataOk(linkId, requestId) {
+      let rel = getAfter(relationshipPath(linkId));
+      let state = getAfter(statePath(resource.data.patientId));
+      return rel.data.status == 'active'
+        && rel.data.sourceLinkRequestId == requestId
+        && linkedState(state.data, linkId, resource.data.caretakerId);
+    }
+
+    function rejectCompanionOk() {
+      return existsAfter(statePath(resource.data.patientId))
+        && freeState(getAfter(statePath(resource.data.patientId)).data);
+    }
+
+    function isLinkRequestAccept(requestId) {
+      return linkDecisionActorOk()
+        && isActivePatient(resource.data.patientId)
+        && linkRequestImmutableCore()
+        && (
+          resource.data.status == 'pending'
+            ? (
+              request.resource.data.status == 'accepted'
+              && request.resource.data.resolvedAt == request.time
+              && acceptCompanionOk(requestId)
+            )
+            : (
+              resource.data.status == 'accepted'
+              && request.resource.data.status == 'accepted'
+              && request.resource.data.resolvedAt == resource.data.resolvedAt
+              && exists(relationshipPath('rel_' + requestId))
+              && get(relationshipPath('rel_' + requestId)).data.status
+                == 'active'
+            )
+        );
+    }
+
+    function isLinkRequestReject(requestId) {
+      return linkDecisionActorOk()
+        && request.resource.data.requestId == requestId
+        && linkRequestImmutableCore()
+        && (
+          resource.data.status == 'pending'
+            ? (
+              request.resource.data.status == 'rejected'
+              && request.resource.data.resolvedAt == request.time
+              && rejectCompanionOk()
+            )
+            : (
+              resource.data.status == 'rejected'
+              && request.resource.data.status == 'rejected'
+              && request.resource.data.resolvedAt == resource.data.resolvedAt
+            )
+        );
+    }
+
+    function hasOnlyRelationshipFields(data) {
+      return data.keys().hasOnly([
+        'linkId',
+        'patientId',
+        'caretakerId',
+        'sourceLinkRequestId',
+        'status',
+        'patientDisplayName',
+        'caretakerDisplayName',
+        'establishedAt',
+        'endedAt',
+      ]);
+    }
+
+    function isValidRelationshipCreate(linkId) {
+      let sourceId = request.resource.data.sourceLinkRequestId;
+      return hasOnlyRelationshipFields(request.resource.data)
+        && linkId == ('rel_' + sourceId)
+        && request.resource.data.linkId == linkId
+        && request.resource.data.status == 'active'
+        && request.resource.data.endedAt == null
+        && request.resource.data.establishedAt == request.time
+        && isNonEmptyString(request.resource.data.patientId)
+        && isNonEmptyString(request.resource.data.caretakerId)
+        && isNonEmptyString(sourceId)
+        && isNonEmptyString(request.resource.data.patientDisplayName)
+        && isNonEmptyString(request.resource.data.caretakerDisplayName)
+        && request.auth.uid == request.resource.data.caretakerId
+        && isActiveCaretaker(request.auth.uid)
+        && isActivePatient(request.resource.data.patientId)
+        && existsAfter(linkRequestPath(sourceId))
+        && existsAfter(statePath(request.resource.data.patientId))
+        && relationshipCreateCompanionsOk(linkId, sourceId);
+    }
+
+    function relationshipCreateCompanionsOk(linkId, sourceId) {
+      let afterReq = getAfter(linkRequestPath(sourceId));
+      let afterState = getAfter(statePath(request.resource.data.patientId));
+      return afterReq.data.status == 'accepted'
+        && afterReq.data.patientId == request.resource.data.patientId
+        && afterReq.data.caretakerId == request.resource.data.caretakerId
+        && linkedState(
+          afterState.data,
+          linkId,
+          request.resource.data.caretakerId,
+        );
+    }
+
+    function relationshipImmutableCore() {
+      return request.resource.data.linkId == resource.data.linkId
+        && request.resource.data.patientId == resource.data.patientId
+        && request.resource.data.caretakerId == resource.data.caretakerId
+        && request.resource.data.sourceLinkRequestId
+          == resource.data.sourceLinkRequestId
+        && request.resource.data.patientDisplayName
+          == resource.data.patientDisplayName
+        && request.resource.data.caretakerDisplayName
+          == resource.data.caretakerDisplayName
+        && request.resource.data.establishedAt == resource.data.establishedAt;
+    }
+
+    function isRelationshipEndFirst(linkId) {
+      let before = get(statePath(resource.data.patientId));
+      let unlinkId = before.data.pendingUnlinkRequestId;
+      return resource.data.status == 'active'
+        && request.resource.data.status == 'ended'
+        && request.resource.data.endedAt == request.time
+        && before.data.phase == 'pending_unlink'
+        && before.data.activeLinkId == linkId
+        && unlinkId is string
+        && existsAfter(statePath(resource.data.patientId))
+        && freeState(getAfter(statePath(resource.data.patientId)).data)
+        && existsAfter(unlinkRequestPath(unlinkId))
+        && relationshipEndUnlinkOk(unlinkId, linkId);
+    }
+
+    function relationshipEndUnlinkOk(unlinkId, linkId) {
+      let unlink = getAfter(unlinkRequestPath(unlinkId));
+      return unlink.data.status == 'approved' && unlink.data.linkId == linkId;
+    }
+
+    function isValidRelationshipEnd(linkId) {
+      return request.auth.uid == resource.data.caretakerId
+        && isActiveCaretaker(request.auth.uid)
+        && relationshipImmutableCore()
+        && (
+          resource.data.status == 'active'
+            ? isRelationshipEndFirst(linkId)
+            : (
+              resource.data.status == 'ended'
+              && request.resource.data.status == 'ended'
+              && request.resource.data.endedAt == resource.data.endedAt
+            )
+        );
+    }
+
+    function hasOnlyUnlinkFields(data) {
+      return data.keys().hasOnly([
+        'requestId',
+        'linkId',
+        'patientId',
+        'caretakerId',
+        'status',
+        'patientDisplayName',
+        'caretakerDisplayName',
+        'createdAt',
+        'resolvedAt',
+      ]);
+    }
+
+    function isValidUnlinkCreate(requestId) {
+      let linkId = request.resource.data.linkId;
+      let caretakerId = request.resource.data.caretakerId;
+      return hasOnlyUnlinkFields(request.resource.data)
+        && request.resource.data.requestId == requestId
+        && request.resource.data.patientId == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.resolvedAt == null
+        && request.resource.data.createdAt == request.time
+        && isNonEmptyString(linkId)
+        && isNonEmptyString(caretakerId)
+        && isNonEmptyString(request.resource.data.patientDisplayName)
+        && isNonEmptyString(request.resource.data.caretakerDisplayName)
+        && isActivePatient(request.auth.uid)
+        && isActiveCaretaker(caretakerId)
+        && exists(relationshipPath(linkId))
+        && get(relationshipPath(linkId)).data.status == 'active'
+        && get(relationshipPath(linkId)).data.patientId == request.auth.uid
+        && get(relationshipPath(linkId)).data.caretakerId == caretakerId
+        && existsAfter(statePath(request.auth.uid))
+        && pendingUnlinkState(
+          getAfter(statePath(request.auth.uid)).data,
+          linkId,
+          caretakerId,
+          requestId,
+        );
+    }
+
+    function unlinkImmutableCore() {
+      return request.resource.data.requestId == resource.data.requestId
+        && request.resource.data.linkId == resource.data.linkId
+        && request.resource.data.patientId == resource.data.patientId
+        && request.resource.data.caretakerId == resource.data.caretakerId
+        && request.resource.data.patientDisplayName
+          == resource.data.patientDisplayName
+        && request.resource.data.caretakerDisplayName
+          == resource.data.caretakerDisplayName
+        && request.resource.data.createdAt == resource.data.createdAt;
+    }
+
+    function unlinkApproveCompanionOk() {
+      return existsAfter(relationshipPath(resource.data.linkId))
+        && existsAfter(statePath(resource.data.patientId))
+        && unlinkApproveCompanionDataOk();
+    }
+
+    function unlinkApproveCompanionDataOk() {
+      let rel = getAfter(relationshipPath(resource.data.linkId));
+      let state = getAfter(statePath(resource.data.patientId));
+      return rel.data.status == 'ended' && freeState(state.data);
+    }
+
+    function unlinkRejectCompanionOk() {
+      return existsAfter(statePath(resource.data.patientId))
+        && linkedState(
+          getAfter(statePath(resource.data.patientId)).data,
+          resource.data.linkId,
+          resource.data.caretakerId,
+        )
+        && exists(relationshipPath(resource.data.linkId))
+        && get(relationshipPath(resource.data.linkId)).data.status == 'active';
+    }
+
+    function isUnlinkApproveUpdate() {
+      return linkDecisionActorOk()
+        && unlinkImmutableCore()
+        && (
+          resource.data.status == 'pending'
+            ? (
+              request.resource.data.status == 'approved'
+              && request.resource.data.resolvedAt == request.time
+              && unlinkApproveCompanionOk()
+            )
+            : (
+              resource.data.status == 'approved'
+              && request.resource.data.status == 'approved'
+              && request.resource.data.resolvedAt == resource.data.resolvedAt
+              && exists(relationshipPath(resource.data.linkId))
+              && get(relationshipPath(resource.data.linkId)).data.status
+                == 'ended'
+            )
+        );
+    }
+
+    function isUnlinkRejectUpdate() {
+      return linkDecisionActorOk()
+        && unlinkImmutableCore()
+        && (
+          resource.data.status == 'pending'
+            ? (
+              request.resource.data.status == 'rejected'
+              && request.resource.data.resolvedAt == request.time
+              && unlinkRejectCompanionOk()
+            )
+            : (
+              resource.data.status == 'rejected'
+              && request.resource.data.status == 'rejected'
+              && request.resource.data.resolvedAt == resource.data.resolvedAt
+            )
+        );
+    }
+
+    function pendingRequestAfter(patientId, requestId) {
+      return existsAfter(linkRequestPath(requestId))
+        && getAfter(linkRequestPath(requestId)).data.status == 'pending'
+        && getAfter(linkRequestPath(requestId)).data.patientId == patientId;
+    }
+
+    function isSendLinkStateCreate(patientId) {
+      let requestId = request.resource.data.pendingLinkRequestId;
+      return isOwner(patientId)
+        && isActivePatient(patientId)
+        && isValidStateShape(request.resource.data, patientId)
+        && requestId is string
+        && pendingLinkState(request.resource.data, requestId)
+        && pendingRequestAfter(patientId, requestId);
+    }
+
+    function isSendLinkStateUpdate(patientId) {
+      let requestId = request.resource.data.pendingLinkRequestId;
+      return isOwner(patientId)
+        && isActivePatient(patientId)
+        && freeState(resource.data)
+        && requestId is string
+        && pendingLinkState(request.resource.data, requestId)
+        && pendingRequestAfter(patientId, requestId);
+    }
+
+    function isAcceptLinkStateUpdate(patientId) {
+      let pendingId = resource.data.pendingLinkRequestId;
+      let linkId = request.resource.data.activeLinkId;
+      return isActiveCaretaker(request.auth.uid)
+        && request.resource.data.patientId == patientId
+        && pendingId is string
+        && linkId == ('rel_' + pendingId)
+        && linkedState(request.resource.data, linkId, request.auth.uid)
+        && getAfter(linkRequestPath(pendingId)).data.status == 'accepted'
+        && getAfter(linkRequestPath(pendingId)).data.caretakerId
+          == request.auth.uid
+        && getAfter(relationshipPath(linkId)).data.status == 'active';
+    }
+
+    function isRejectLinkStateUpdate(patientId) {
+      let pendingId = resource.data.pendingLinkRequestId;
+      return isActiveCaretaker(request.auth.uid)
+        && request.resource.data.patientId == patientId
+        && pendingId is string
+        && freeState(request.resource.data)
+        && getAfter(linkRequestPath(pendingId)).data.status == 'rejected'
+        && getAfter(linkRequestPath(pendingId)).data.caretakerId
+          == request.auth.uid;
+    }
+
+    function isRequestUnlinkStateUpdate(patientId) {
+      let unlinkId = request.resource.data.pendingUnlinkRequestId;
+      return isOwner(patientId)
+        && isActivePatient(patientId)
+        && resource.data.activeLinkId is string
+        && resource.data.activeCaretakerId is string
+        && unlinkId is string
+        && pendingUnlinkState(
+          request.resource.data,
+          resource.data.activeLinkId,
+          resource.data.activeCaretakerId,
+          unlinkId,
+        )
+        && getAfter(unlinkRequestPath(unlinkId)).data.status == 'pending'
+        && getAfter(unlinkRequestPath(unlinkId)).data.linkId
+          == resource.data.activeLinkId;
+    }
+
+    function isApproveUnlinkStateUpdate(patientId) {
+      let unlinkId = resource.data.pendingUnlinkRequestId;
+      return isActiveCaretaker(request.auth.uid)
+        && request.resource.data.patientId == patientId
+        && unlinkId is string
+        && resource.data.activeCaretakerId == request.auth.uid
+        && freeState(request.resource.data)
+        && getAfter(unlinkRequestPath(unlinkId)).data.status == 'approved'
+        && getAfter(relationshipPath(resource.data.activeLinkId)).data.status
+          == 'ended';
+    }
+
+    function isRejectUnlinkStateUpdate(patientId) {
+      let unlinkId = resource.data.pendingUnlinkRequestId;
+      return isActiveCaretaker(request.auth.uid)
+        && request.resource.data.patientId == patientId
+        && unlinkId is string
+        && resource.data.activeLinkId is string
+        && resource.data.activeCaretakerId == request.auth.uid
+        && linkedState(
+          request.resource.data,
+          resource.data.activeLinkId,
+          resource.data.activeCaretakerId,
+        )
+        && getAfter(unlinkRequestPath(unlinkId)).data.status == 'rejected'
+        && exists(relationshipPath(resource.data.activeLinkId))
+        && get(relationshipPath(resource.data.activeLinkId)).data.status
+          == 'active';
+    }
+
+    function stateTransitionOk(patientId) {
+      return resource.data.phase == 'free'
+        ? isSendLinkStateUpdate(patientId)
+        : resource.data.phase == 'pending_link'
+          ? (
+            request.resource.data.phase == 'linked'
+              ? isAcceptLinkStateUpdate(patientId)
+              : request.resource.data.phase == 'free'
+                ? isRejectLinkStateUpdate(patientId)
+                : false
+          )
+          : resource.data.phase == 'linked'
+            ? isRequestUnlinkStateUpdate(patientId)
+            : resource.data.phase == 'pending_unlink'
+              ? (
+                request.resource.data.phase == 'free'
+                  ? isApproveUnlinkStateUpdate(patientId)
+                  : request.resource.data.phase == 'linked'
+                    ? isRejectUnlinkStateUpdate(patientId)
+                    : false
+              )
+              : false;
+    }
+
     match /users/{userId} {
       allow get: if isOwner(userId);
       allow list: if false;
 
-      allow create: if isOwner(userId) && isValidCreate();
+      allow create: if isOwner(userId)
+        && isValidAccountCreate()
+        && caretakerProfileWriteKeepsDirectory();
 
-      allow update: if isOwner(userId) && isValidDisplayNameUpdate();
+      allow update: if isOwner(userId)
+        && isValidDisplayNameUpdate()
+        && caretakerUpdateKeepsDirectory();
 
       allow delete: if false;
 
       match /emergencyContacts/{contactId} {
-        allow get, list: if isOwner(userId) && parentIsActivePatient(userId);
+        allow get, list: if isOwner(userId) && isActivePatient(userId);
 
         allow create: if isOwner(userId)
-          && parentIsActivePatient(userId)
+          && isActivePatient(userId)
           && isValidContactCreate(userId);
 
         allow update: if isOwner(userId)
-          && parentIsActivePatient(userId)
+          && isActivePatient(userId)
           && isValidContactUpdate();
 
-        allow delete: if isOwner(userId) && parentIsActivePatient(userId);
+        allow delete: if isOwner(userId) && isActivePatient(userId);
       }
     }
 
-    // Deny every other path.
+    match /caretakerDirectory/{caretakerId} {
+      // Patients may discover active entries; caretaker owners may read own
+      // docs for maintenance/ensure. Prefix filtering is application behavior.
+      allow get: if isOwner(caretakerId) || signedInActivePatient();
+
+      allow list: if signedInActivePatient()
+        && resource.data.status == 'active'
+        && request.query.limit != null
+        && request.query.limit <= 20;
+
+      allow create: if isOwner(caretakerId)
+        && isValidDirectoryWrite(caretakerId)
+        && request.resource.data.createdAt == request.time;
+
+      allow update: if isOwner(caretakerId)
+        && isValidDirectoryWrite(caretakerId)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.caretakerId == resource.data.caretakerId;
+
+      // Deletion would break caretaker profile/directory consistency policy.
+      allow delete: if false;
+    }
+
+    match /patientLinkState/{patientId} {
+      allow get: if isOwner(patientId) || caretakerCanReadPatientState();
+      allow list: if false;
+
+      allow create: if isSendLinkStateCreate(patientId);
+
+      allow update: if isValidStateShape(request.resource.data, patientId)
+        && stateTransitionOk(patientId);
+
+      allow delete: if false;
+    }
+
+    match /linkRequests/{requestId} {
+      allow get: if isSignedIn()
+        && (resource.data.patientId == request.auth.uid
+          || resource.data.caretakerId == request.auth.uid);
+
+      allow list: if isSignedIn()
+        && (resource.data.patientId == request.auth.uid
+          || resource.data.caretakerId == request.auth.uid);
+
+      allow create: if isValidLinkRequestCreate(requestId);
+
+      allow update: if request.resource.data.status == 'accepted'
+          ? isLinkRequestAccept(requestId)
+          : request.resource.data.status == 'rejected'
+            ? isLinkRequestReject(requestId)
+            : false;
+
+      allow delete: if false;
+    }
+
+    match /relationships/{linkId} {
+      allow get: if isSignedIn()
+        && (resource.data.patientId == request.auth.uid
+          || resource.data.caretakerId == request.auth.uid);
+
+      allow list: if isSignedIn()
+        && (resource.data.patientId == request.auth.uid
+          || resource.data.caretakerId == request.auth.uid);
+
+      allow create: if isValidRelationshipCreate(linkId);
+
+      allow update: if isValidRelationshipEnd(linkId);
+
+      allow delete: if false;
+    }
+
+    match /unlinkRequests/{requestId} {
+      allow get: if isSignedIn()
+        && (resource.data.patientId == request.auth.uid
+          || resource.data.caretakerId == request.auth.uid);
+
+      allow list: if isSignedIn()
+        && (resource.data.patientId == request.auth.uid
+          || resource.data.caretakerId == request.auth.uid);
+
+      allow create: if isValidUnlinkCreate(requestId);
+
+      allow update: if request.resource.data.status == 'approved'
+          ? isUnlinkApproveUpdate()
+          : request.resource.data.status == 'rejected'
+            ? isUnlinkRejectUpdate()
+            : false;
+
+      allow delete: if false;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

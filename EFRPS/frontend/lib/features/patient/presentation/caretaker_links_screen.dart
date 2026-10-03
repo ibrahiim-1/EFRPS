@@ -5,6 +5,7 @@ import '../../../core/links/development_link_demo.dart';
 import '../../../core/links/link_models.dart';
 import '../../../core/links/link_service.dart';
 import '../../../core/theme/app_theme.dart';
+import 'authenticated_caretaker_links_panel.dart';
 
 /// Patient manage-caretaker-links screen (locked workflow direction).
 ///
@@ -177,38 +178,7 @@ class _CaretakerLinksScreenState extends State<CaretakerLinksScreen> {
   Widget build(BuildContext context) {
     final demo = DevelopmentLinkDemo.maybeOf(context);
     if (demo == null) {
-      return Scaffold(
-        backgroundColor: AppColors.white,
-        body: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: const Text('‹  Dashboard'),
-                ),
-                const SizedBox(height: 20),
-                const Text(
-                  'Manage caretaker links',
-                  style: TextStyle(
-                    color: AppColors.navy,
-                    fontSize: 26,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                const Text(
-                  'The shared link demo is available only in development '
-                  'previews.',
-                  style: TextStyle(color: AppColors.muted, fontSize: 16),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
+      return const AuthenticatedCaretakerLinksPanel();
     }
 
     final service = demo.linkService;

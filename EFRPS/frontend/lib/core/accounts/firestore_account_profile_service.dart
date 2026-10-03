@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../auth/auth_models.dart';
+import '../links/caretaker_directory_schema.dart';
 import 'account_profile_models.dart';
 import 'account_profile_observation.dart';
 import 'account_profile_parsing.dart';
@@ -136,6 +137,19 @@ class FirestoreAccountProfileService implements AccountProfileService {
           AccountProfileFields.createdAt: FieldValue.serverTimestamp(),
           AccountProfileFields.updatedAt: FieldValue.serverTimestamp(),
         });
+        if (role == AccountRole.caretaker) {
+          transaction.set(
+            _firestore
+                .collection(CaretakerDirectoryFields.collection)
+                .doc(identity.uid),
+            buildCaretakerDirectoryData(
+              caretakerId: identity.uid,
+              displayName: preparedName,
+              createdAt: FieldValue.serverTimestamp(),
+              updatedAt: FieldValue.serverTimestamp(),
+            ),
+          );
+        }
         return null;
       });
 
@@ -183,11 +197,49 @@ class FirestoreAccountProfileService implements AccountProfileService {
           );
         }
         // Ensure the stored document is still well-formed before updating.
-        parseAccountProfileDocument(uid: identity.uid, data: snapshot.data()!);
+        final existing = parseAccountProfileDocument(
+          uid: identity.uid,
+          data: snapshot.data()!,
+        );
+
+        // Firestore requires every transactional read before any write.
+        final directoryRef = existing.role == AccountRole.caretaker
+            ? _firestore
+                  .collection(CaretakerDirectoryFields.collection)
+                  .doc(identity.uid)
+            : null;
+        final directorySnap = directoryRef == null
+            ? null
+            : await transaction.get(directoryRef);
+
         transaction.update(ref, {
           AccountProfileFields.displayName: preparedName,
           AccountProfileFields.updatedAt: FieldValue.serverTimestamp(),
         });
+        if (directoryRef != null) {
+          if (directorySnap != null && directorySnap.exists) {
+            transaction.update(directoryRef, {
+              CaretakerDirectoryFields.displayName: preparedName,
+              CaretakerDirectoryFields.nameKey: caretakerNameKey(preparedName),
+              CaretakerDirectoryFields.disambiguator: caretakerDisambiguator(
+                identity.uid,
+              ),
+              CaretakerDirectoryFields.status:
+                  CaretakerDirectoryFields.activeStatus,
+              CaretakerDirectoryFields.updatedAt: FieldValue.serverTimestamp(),
+            });
+          } else {
+            transaction.set(
+              directoryRef,
+              buildCaretakerDirectoryData(
+                caretakerId: identity.uid,
+                displayName: preparedName,
+                createdAt: FieldValue.serverTimestamp(),
+                updatedAt: FieldValue.serverTimestamp(),
+              ),
+            );
+          }
+        }
       });
 
       final updated = await ref.get();

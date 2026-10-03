@@ -18,6 +18,7 @@ import {
   setDoc,
   updateDoc,
   deleteDoc,
+  writeBatch,
 } from 'firebase/firestore';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -67,17 +68,89 @@ test('authenticated owner can create a patient profile with server timestamps', 
   await assertSucceeds(getDoc(ref));
 });
 
-test('authenticated owner can create a caretaker profile', async () => {
+test('authenticated owner can create a caretaker profile with directory', async () => {
   const ctx = testEnv.authenticatedContext('uid-caretaker', {
     email: 'caretaker@example.com',
   });
-  await assertSucceeds(
+  const db = ctx.firestore();
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'users', 'uid-caretaker'), patientPayload({
+    displayName: 'Casey Caretaker',
+    email: 'caretaker@example.com',
+    role: 'caretaker',
+  }));
+  batch.set(doc(db, 'caretakerDirectory', 'uid-caretaker'), {
+    caretakerId: 'uid-caretaker',
+    displayName: 'Casey Caretaker',
+    nameKey: 'casey caretaker',
+    disambiguator: 'uid-ca',
+    status: 'active',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  await assertSucceeds(batch.commit());
+});
+
+test('caretaker profile create without matching directory is denied', async () => {
+  const ctx = testEnv.authenticatedContext('uid-caretaker', {
+    email: 'caretaker@example.com',
+  });
+  await assertFails(
     setDoc(doc(ctx.firestore(), 'users', 'uid-caretaker'), patientPayload({
       displayName: 'Casey Caretaker',
       email: 'caretaker@example.com',
       role: 'caretaker',
     })),
   );
+});
+
+test('caretaker displayName update requires atomic directory sync', async () => {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), 'users', 'uid-caretaker'), {
+      displayName: 'Casey Caretaker',
+      email: 'caretaker@example.com',
+      role: 'caretaker',
+      status: 'active',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    await setDoc(doc(context.firestore(), 'caretakerDirectory', 'uid-caretaker'), {
+      caretakerId: 'uid-caretaker',
+      displayName: 'Casey Caretaker',
+      nameKey: 'casey caretaker',
+      disambiguator: 'uid-ca',
+      status: 'active',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+  });
+
+  const ctx = testEnv.authenticatedContext('uid-caretaker', {
+    email: 'caretaker@example.com',
+  });
+  const db = ctx.firestore();
+
+  // Profile-only rename leaves directory inconsistent → denied.
+  await assertFails(
+    updateDoc(doc(db, 'users', 'uid-caretaker'), {
+      displayName: 'Casey Renamed',
+      updatedAt: serverTimestamp(),
+    }),
+  );
+
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'users', 'uid-caretaker'), {
+    displayName: 'Casey Renamed',
+    updatedAt: serverTimestamp(),
+  });
+  batch.update(doc(db, 'caretakerDirectory', 'uid-caretaker'), {
+    displayName: 'Casey Renamed',
+    nameKey: 'casey renamed',
+    disambiguator: 'uid-ca',
+    status: 'active',
+    updatedAt: serverTimestamp(),
+  });
+  await assertSucceeds(batch.commit());
 });
 
 test('owner can update only displayName and updatedAt', async () => {

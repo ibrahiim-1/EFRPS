@@ -6,6 +6,7 @@ import '../../../core/links/development_link_demo.dart';
 import '../../../core/links/link_models.dart';
 import '../../../core/theme/app_theme.dart';
 import '../data/sample_link_request.dart';
+import 'authenticated_link_requests_panel.dart';
 import 'link_request_review_screen.dart';
 
 /// Link-request list for caretakers.
@@ -22,12 +23,14 @@ class LinkRequestsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final demo = DevelopmentLinkDemo.maybeOf(context);
-    final pending = demo == null
-        ? const <LinkRequest>[]
-        : demo.linkService
-              .linkRequestsForCaretaker(demo.previewCaretaker.id)
-              .where((request) => request.status == LinkRequestStatus.pending)
-              .toList(growable: false);
+    if (demo == null) {
+      return const AuthenticatedLinkRequestsPanel();
+    }
+    final liveDemo = demo;
+    final pending = liveDemo.linkService
+        .linkRequestsForCaretaker(liveDemo.previewCaretaker.id)
+        .where((request) => request.status == LinkRequestStatus.pending)
+        .toList(growable: false);
 
     return Scaffold(
       backgroundColor: AppColors.white,
@@ -71,18 +74,16 @@ class LinkRequestsScreen extends StatelessWidget {
                             height: 1.2,
                           ),
                         ),
-                        if (demo != null) ...[
-                          const SizedBox(height: 12),
-                          Text(
-                            'Showing requests for ${demo.previewCaretaker.displayName}.',
-                            style: const TextStyle(
-                              color: AppColors.muted,
-                              fontSize: 15,
-                              fontWeight: FontWeight.w400,
-                              height: 1.35,
-                            ),
+                        const SizedBox(height: 12),
+                        Text(
+                          'Showing requests for ${liveDemo.previewCaretaker.displayName}.',
+                          style: const TextStyle(
+                            color: AppColors.muted,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w400,
+                            height: 1.35,
                           ),
-                        ],
+                        ),
                         const SizedBox(height: 20),
                         if (pending.isEmpty)
                           const _EmptyRequestsCard()
@@ -91,19 +92,19 @@ class LinkRequestsScreen extends StatelessWidget {
                             if (i > 0) const SizedBox(height: 10),
                             _PendingRequestTile(
                               request: pending[i],
-                              patient: demo!.patient,
+                              patient: liveDemo.patient,
                               onOpen: () {
                                 Navigator.of(context).push(
                                   MaterialPageRoute<void>(
                                     builder: (_) =>
                                         LinkRequestReviewScreen.live(
-                                          linkService: demo.linkService,
+                                          linkService: liveDemo.linkService,
                                           requestId: pending[i].requestId,
                                           actorCaretakerId:
-                                              demo.previewCaretaker.id,
+                                              liveDemo.previewCaretaker.id,
                                           patientDisplayName:
-                                              demo.patient.displayName,
-                                          patientEmail: demo.patient.email,
+                                              liveDemo.patient.displayName,
+                                          patientEmail: liveDemo.patient.email,
                                         ),
                                   ),
                                 );
