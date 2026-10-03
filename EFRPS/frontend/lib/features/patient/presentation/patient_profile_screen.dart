@@ -4,10 +4,13 @@ import 'package:flutter/services.dart';
 import '../../../core/accounts/account_profile_models.dart';
 import '../../../core/accounts/account_profile_schema.dart';
 import '../../../core/accounts/account_session_state.dart';
+import '../../../core/emergency_contacts/emergency_contact_models.dart';
+import '../../../core/emergency_contacts/emergency_contact_schema.dart';
 import '../../../core/links/development_link_demo.dart';
 import '../../../core/profile/patient_profile_models.dart';
 import '../../../core/session/app_session_scope.dart';
 import '../../../core/session/display_name_update_workflow_controller.dart';
+import '../../../core/session/emergency_contact_workflow_controller.dart';
 import '../../../core/theme/app_theme.dart';
 
 /// Whether [PatientProfileScreen] uses demo mocks or the signed-in account.
@@ -22,8 +25,8 @@ enum PatientProfileMode {
 /// Patient profile and emergency-contact management (FR-02 / FR-04).
 ///
 /// Demo mode keeps the in-memory contact workflow. Authenticated mode edits
-/// only the account display name from `users/{uid}` and does not load demo
-/// emergency contacts.
+/// the account display name from `users/{uid}` and manages emergency contacts
+/// through [EmergencyContactWorkflowController] — never demo data.
 class PatientProfileScreen extends StatefulWidget {
   const PatientProfileScreen({
     super.key,
@@ -207,12 +210,18 @@ class _PatientProfileScreenState extends State<PatientProfileScreen> {
   Future<void> _openContactEditor({EmergencyContact? existing}) async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
-        builder: (_) => EmergencyContactEditorScreen(existing: existing),
+        builder: (_) =>
+            EmergencyContactEditorScreen(existing: existing, mode: widget.mode),
       ),
     );
   }
 
   Future<void> _confirmRemove(EmergencyContact contact) async {
+    if (_isAuthenticated) {
+      await _confirmRemoveAuthenticated(contact);
+      return;
+    }
+
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) {
@@ -261,6 +270,82 @@ class _PatientProfileScreenState extends State<PatientProfileScreen> {
     }
   }
 
+  Future<void> _confirmRemoveAuthenticated(EmergencyContact contact) async {
+    final scope = AppSessionScope.of(context);
+    final workflow = scope.emergencyContactWorkflow;
+    if (!workflow.canMutate || workflow.isMutationInFlight) {
+      _showMessage(
+        workflow.isMutationInFlight
+            ? 'A contact change is already in progress.'
+            : 'Confirm your account connection before changing contacts.',
+      );
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: const Text('Remove emergency contact?'),
+          content: Text(
+            'Remove ${contact.fullName} (${contact.contactNumber})? '
+            'This does not delete any app account.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('Remove'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed != true || !mounted) {
+      if (confirmed == false && mounted) {
+        _showMessage('Contact left unchanged.');
+      }
+      return;
+    }
+
+    final state = scope.accountSession.state;
+    if (state is! AccountSessionReady ||
+        state.profile.role != AccountRole.patient ||
+        !workflow.canMutate) {
+      _showMessage('Confirm your account connection before changing contacts.');
+      return;
+    }
+
+    await workflow.removeContact(
+      identity: state.identity,
+      contactId: contact.contactId,
+    );
+    if (!mounted) {
+      return;
+    }
+    if (workflow.hasMutationSuccess) {
+      _showMessage('Emergency contact removed.');
+      workflow.acknowledgeMutationResult();
+      return;
+    }
+    _showMessage(_describeContactError(workflow.mutationError));
+    workflow.acknowledgeMutationResult();
+  }
+
+  String _describeContactError(Object? error) {
+    if (error is EmergencyContactException) {
+      return error.message;
+    }
+    if (error is EmergencyContactValidationException) {
+      return error.message;
+    }
+    return 'Could not update emergency contacts. Please try again.';
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!_controllersReady) {
@@ -270,14 +355,45 @@ class _PatientProfileScreenState extends State<PatientProfileScreen> {
       );
     }
 
-    final List<EmergencyContact> contacts;
     if (_isAuthenticated) {
-      contacts = const <EmergencyContact>[];
-    } else {
-      final scope = DevelopmentPatientProfile.of(context);
-      contacts = scope.profileService.contactsFor(scope.patientId);
+      final scope = AppSessionScope.of(context);
+      final workflow = scope.emergencyContactWorkflow;
+      return ListenableBuilder(
+        listenable: Listenable.merge([workflow, scope.accountSession]),
+        builder: (context, _) => _buildScaffold(
+          contacts: workflow.contacts,
+          authenticatedContactsBody: _AuthenticatedContactsSection(
+            workflow: workflow,
+            onAdd: workflow.canMutate && !workflow.isMutationInFlight
+                ? () => _openContactEditor()
+                : null,
+            onEdit: (contact) {
+              if (!workflow.canMutate || workflow.isMutationInFlight) {
+                _showMessage(
+                  workflow.isMutationInFlight
+                      ? 'A contact change is already in progress.'
+                      : 'Confirm your account connection before changing contacts.',
+                );
+                return;
+              }
+              _openContactEditor(existing: contact);
+            },
+            onRemove: _confirmRemove,
+            onRetry: () => workflow.retryListObservation(),
+          ),
+        ),
+      );
     }
 
+    final scope = DevelopmentPatientProfile.of(context);
+    final contacts = scope.profileService.contactsFor(scope.patientId);
+    return _buildScaffold(contacts: contacts);
+  }
+
+  Widget _buildScaffold({
+    required List<EmergencyContact> contacts,
+    Widget? authenticatedContactsBody,
+  }) {
     return Scaffold(
       backgroundColor: AppColors.white,
       body: SafeArea(
@@ -326,7 +442,8 @@ class _PatientProfileScreenState extends State<PatientProfileScreen> {
                           const SizedBox(height: 8),
                           Text(
                             _isAuthenticated
-                                ? 'Update your permitted profile details.'
+                                ? 'Update your permitted profile details and '
+                                      'manage your emergency contacts.'
                                 : 'Update your permitted profile details and '
                                       'manage emergency contacts for this demo.',
                             style: const TextStyle(
@@ -341,8 +458,8 @@ class _PatientProfileScreenState extends State<PatientProfileScreen> {
                               text:
                                   'Signed-in account profile. Full name is '
                                   'stored on your EFRPS account document. '
-                                  'Emergency contacts are not connected for '
-                                  'real accounts yet.',
+                                  'Emergency contacts are stored separately '
+                                  'and do not change your account role or email.',
                             )
                           else
                             const _NoticeBanner(
@@ -430,25 +547,9 @@ class _PatientProfileScreenState extends State<PatientProfileScreen> {
                             ),
                           ),
                           const SizedBox(height: 8),
-                          if (_isAuthenticated) ...[
-                            const Text(
-                              'Emergency-contact persistence is not connected '
-                              'for signed-in accounts yet. Contacts will appear '
-                              'here after that service is wired.',
-                              style: TextStyle(
-                                color: AppColors.muted,
-                                fontSize: 14,
-                                height: 1.4,
-                              ),
-                            ),
-                            const SizedBox(height: 16),
-                            const _NoticeBanner(
-                              text:
-                                  'No emergency contacts are loaded for this '
-                                  'account. Empty contact lists are not shown '
-                                  'as a successful cloud query.',
-                            ),
-                          ] else ...[
+                          if (authenticatedContactsBody != null)
+                            authenticatedContactsBody
+                          else ...[
                             const Text(
                               'External recipients only. Adding a contact does '
                               'not create an app account or caretaker link, and '
@@ -500,9 +601,14 @@ class _PatientProfileScreenState extends State<PatientProfileScreen> {
 
 /// Add or edit a single emergency contact. Cancel / back does not write.
 class EmergencyContactEditorScreen extends StatefulWidget {
-  const EmergencyContactEditorScreen({super.key, this.existing});
+  const EmergencyContactEditorScreen({
+    super.key,
+    this.existing,
+    this.mode = PatientProfileMode.developmentPreview,
+  });
 
   final EmergencyContact? existing;
+  final PatientProfileMode mode;
 
   @override
   State<EmergencyContactEditorScreen> createState() =>
@@ -515,8 +621,12 @@ class _EmergencyContactEditorScreenState
   late final TextEditingController _nameController;
   late final TextEditingController _numberController;
   bool _saving = false;
+  bool _saveSucceeded = false;
+  bool _createIdReserved = false;
+  EmergencyContactWorkflowController? _workflow;
 
   bool get _isEditing => widget.existing != null;
+  bool get _isAuthenticated => widget.mode == PatientProfileMode.authenticated;
 
   @override
   void initState() {
@@ -530,13 +640,40 @@ class _EmergencyContactEditorScreenState
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_isAuthenticated) {
+      return;
+    }
+    _workflow = AppSessionScope.of(context).emergencyContactWorkflow;
+    if (_isEditing || _createIdReserved) {
+      return;
+    }
+    final state = AppSessionScope.of(context).accountSession.state;
+    if (state is AccountSessionReady &&
+        state.profile.role == AccountRole.patient) {
+      _workflow!.ensurePendingCreateContactId(state.identity);
+      _createIdReserved = true;
+    }
+  }
+
+  @override
   void dispose() {
+    if (_isAuthenticated &&
+        !_isEditing &&
+        !_saveSucceeded &&
+        _createIdReserved) {
+      _workflow?.discardPendingCreateContactId();
+    }
     _nameController.dispose();
     _numberController.dispose();
     super.dispose();
   }
 
   void _showMessage(String message) {
+    if (!mounted) {
+      return;
+    }
     final messenger = ScaffoldMessenger.of(context);
     messenger
       ..hideCurrentSnackBar()
@@ -544,28 +681,21 @@ class _EmergencyContactEditorScreenState
   }
 
   String? _validateFullName(String? value) {
-    final name = value?.trim() ?? '';
-    if (name.isEmpty) {
-      return 'Contact full name is required.';
+    try {
+      requireEmergencyContactName(value ?? '');
+      return null;
+    } on EmergencyContactValidationException catch (error) {
+      return error.message;
     }
-    return null;
   }
 
-  static final RegExp _contactAllowed = RegExp(r'^[\d\s+\-()]+$');
-
   String? _validateContactNumber(String? value) {
-    final contact = value?.trim() ?? '';
-    if (contact.isEmpty) {
-      return 'Contact number is required.';
+    try {
+      requireEmergencyContactNumber(value ?? '');
+      return null;
+    } on EmergencyContactValidationException catch (error) {
+      return error.message;
     }
-    if (!_contactAllowed.hasMatch(contact)) {
-      return 'Enter a valid contact number.';
-    }
-    final digitCount = contact.replaceAll(RegExp(r'\D'), '').length;
-    if (digitCount < 7 || digitCount > 15) {
-      return 'Enter a contact number with 7 to 15 digits.';
-    }
-    return null;
   }
 
   Future<void> _save() async {
@@ -573,6 +703,11 @@ class _EmergencyContactEditorScreenState
       return;
     }
     if (!(_formKey.currentState?.validate() ?? false)) {
+      return;
+    }
+
+    if (_isAuthenticated) {
+      await _saveAuthenticated();
       return;
     }
 
@@ -607,6 +742,66 @@ class _EmergencyContactEditorScreenState
     }
   }
 
+  Future<void> _saveAuthenticated() async {
+    final scope = AppSessionScope.of(context);
+    final workflow = scope.emergencyContactWorkflow;
+    final state = scope.accountSession.state;
+    if (state is! AccountSessionReady ||
+        state.profile.role != AccountRole.patient ||
+        !workflow.canMutate) {
+      _showMessage('Confirm your account connection before changing contacts.');
+      return;
+    }
+    if (workflow.isMutationInFlight) {
+      return;
+    }
+
+    setState(() => _saving = true);
+    if (_isEditing) {
+      await workflow.updateContact(
+        identity: state.identity,
+        contactId: widget.existing!.contactId,
+        fullName: _nameController.text,
+        contactNumber: _numberController.text,
+      );
+    } else {
+      await workflow.createContact(
+        identity: state.identity,
+        fullName: _nameController.text,
+        contactNumber: _numberController.text,
+      );
+    }
+    if (!mounted) {
+      return;
+    }
+    setState(() => _saving = false);
+
+    if (workflow.hasMutationSuccess) {
+      _saveSucceeded = true;
+      _showMessage(
+        _isEditing ? 'Emergency contact updated.' : 'Emergency contact saved.',
+      );
+      workflow.acknowledgeMutationResult();
+      Navigator.of(context).pop();
+      return;
+    }
+
+    final error = workflow.mutationError;
+    _showMessage(
+      error is EmergencyContactException
+          ? error.message
+          : 'Could not save this emergency contact. Please try again.',
+    );
+    workflow.acknowledgeMutationResult();
+  }
+
+  void _onCancel() {
+    if (_saving) {
+      return;
+    }
+    Navigator.of(context).pop();
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -635,7 +830,7 @@ class _EmergencyContactEditorScreenState
                           Align(
                             alignment: Alignment.centerLeft,
                             child: TextButton(
-                              onPressed: () => Navigator.of(context).pop(),
+                              onPressed: _saving ? null : _onCancel,
                               style: TextButton.styleFrom(
                                 padding: EdgeInsets.zero,
                                 minimumSize: Size.zero,
@@ -657,11 +852,16 @@ class _EmergencyContactEditorScreenState
                             ),
                           ),
                           const SizedBox(height: 8),
-                          const Text(
-                            'These details stay in this demo session only. '
-                            'No notification is sent and the contact is not '
-                            'given monitoring access.',
-                            style: TextStyle(
+                          Text(
+                            _isAuthenticated
+                                ? 'External recipients only. Adding a contact '
+                                      'does not create an app account or '
+                                      'caretaker link, and does not send '
+                                      'notifications.'
+                                : 'These details stay in this demo session only. '
+                                      'No notification is sent and the contact is '
+                                      'not given monitoring access.',
+                            style: const TextStyle(
                               color: AppColors.muted,
                               fontSize: 14,
                               height: 1.4,
@@ -716,7 +916,7 @@ class _EmergencyContactEditorScreenState
                           ),
                           const SizedBox(height: 8),
                           OutlinedButton(
-                            onPressed: () => Navigator.of(context).pop(),
+                            onPressed: _saving ? null : _onCancel,
                             style: OutlinedButton.styleFrom(
                               foregroundColor: AppColors.teal,
                               minimumSize: const Size.fromHeight(52),
@@ -737,6 +937,107 @@ class _EmergencyContactEditorScreenState
           },
         ),
       ),
+    );
+  }
+}
+
+class _AuthenticatedContactsSection extends StatelessWidget {
+  const _AuthenticatedContactsSection({
+    required this.workflow,
+    required this.onAdd,
+    required this.onEdit,
+    required this.onRemove,
+    required this.onRetry,
+  });
+
+  final EmergencyContactWorkflowController workflow;
+  final VoidCallback? onAdd;
+  final ValueChanged<EmergencyContact> onEdit;
+  final ValueChanged<EmergencyContact> onRemove;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'External recipients only. Adding a contact does not create an app '
+          'account or caretaker link, and does not send notifications.',
+          style: TextStyle(color: AppColors.muted, fontSize: 14, height: 1.4),
+        ),
+        const SizedBox(height: 12),
+        if (!workflow.canMutate)
+          const _NoticeBanner(
+            text:
+                'Contact changes are paused until your account connection is '
+                'confirmed again. Existing contacts stay visible when available.',
+          ),
+        if (workflow.isObservationPendingOrCached) ...[
+          const SizedBox(height: 8),
+          const _NoticeBanner(
+            text:
+                'Contact list is still syncing. A cached or pending empty '
+                'result is not treated as a confirmed empty list.',
+          ),
+        ],
+        const SizedBox(height: 12),
+        if (workflow.isListLoading)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 24),
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else if (workflow.listError != null || workflow.hasListParseError) ...[
+          _NoticeBanner(
+            text: workflow.listError is EmergencyContactException
+                ? (workflow.listError! as EmergencyContactException).message
+                : 'Could not load emergency contacts.',
+          ),
+          const SizedBox(height: 12),
+          OutlinedButton(
+            onPressed: onRetry,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.teal,
+              minimumSize: const Size.fromHeight(52),
+              side: const BorderSide(color: AppColors.teal),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+            ),
+            child: const Text('Retry contacts'),
+          ),
+        ] else if (workflow.isConfirmedEmpty)
+          const _EmptyContactsCard()
+        else if (workflow.contacts.isEmpty &&
+            workflow.isObservationPendingOrCached)
+          const _NoticeBanner(
+            text:
+                'Waiting for a server-confirmed contact list. No contacts are '
+                'shown as confirmed empty yet.',
+          )
+        else
+          for (final contact in workflow.contacts) ...[
+            _ContactCard(
+              contact: contact,
+              onEdit: () => onEdit(contact),
+              onRemove: () => onRemove(contact),
+            ),
+            const SizedBox(height: 12),
+          ],
+        if (!workflow.isListLoading &&
+            workflow.listError == null &&
+            !workflow.hasListParseError) ...[
+          const SizedBox(height: 8),
+          FilledButton(
+            onPressed: onAdd,
+            child: Text(
+              workflow.isMutationInFlight
+                  ? 'Saving contact…'
+                  : 'Add emergency contact',
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

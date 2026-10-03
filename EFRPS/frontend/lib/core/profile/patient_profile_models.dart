@@ -30,13 +30,16 @@ class PatientProfile {
 
 /// External emergency recipient for a patient — not an app account.
 ///
-/// Updating a contact must not grant monitoring access (FR-04).
+/// Updating a contact must not grant monitoring access (FR-04). Used by both
+/// the in-memory demo service and authenticated Firestore persistence.
 class EmergencyContact {
   const EmergencyContact({
     required this.contactId,
     required this.patientId,
     required this.fullName,
     required this.contactNumber,
+    this.createdAt,
+    this.updatedAt,
   });
 
   final String contactId;
@@ -48,12 +51,25 @@ class EmergencyContact {
   /// Reachability number (same validation style as hospital contact number).
   final String contactNumber;
 
-  EmergencyContact copyWith({String? fullName, String? contactNumber}) {
+  /// Server-confirmed create time when known; null while pending/unresolved.
+  final DateTime? createdAt;
+
+  /// Server-confirmed update time when known; null while pending/unresolved.
+  final DateTime? updatedAt;
+
+  EmergencyContact copyWith({
+    String? fullName,
+    String? contactNumber,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) {
     return EmergencyContact(
       contactId: contactId,
       patientId: patientId,
       fullName: fullName ?? this.fullName,
       contactNumber: contactNumber ?? this.contactNumber,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
     );
   }
 }

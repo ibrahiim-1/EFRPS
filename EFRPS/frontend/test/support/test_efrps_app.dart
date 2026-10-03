@@ -7,6 +7,7 @@ import 'package:efrps_mobile/core/auth/auth_session_controller.dart';
 
 import 'fake_account_profile_service.dart';
 import 'fake_auth_service.dart';
+import 'fake_emergency_contact_service.dart';
 
 /// Builds an [EfrpsApp] with controllable auth/profile doubles.
 class TestEfrpsHarness {
@@ -14,8 +15,10 @@ class TestEfrpsHarness {
     this.enableDevelopmentPreviews = true,
     FakeAuthService? auth,
     FakeAccountProfileService? profiles,
+    FakeEmergencyContactService? contacts,
   }) : auth = auth ?? FakeAuthService(),
-       profiles = profiles ?? FakeAccountProfileService() {
+       profiles = profiles ?? FakeAccountProfileService(),
+       contacts = contacts ?? FakeEmergencyContactService() {
     authSession = AuthSessionController(authService: this.auth);
     accountSession = AccountSessionController(
       authSession: authSession,
@@ -26,6 +29,7 @@ class TestEfrpsHarness {
   final bool enableDevelopmentPreviews;
   final FakeAuthService auth;
   final FakeAccountProfileService profiles;
+  final FakeEmergencyContactService contacts;
   late final AuthSessionController authSession;
   late final AccountSessionController accountSession;
 
@@ -34,6 +38,7 @@ class TestEfrpsHarness {
       authSession: authSession,
       accountSession: accountSession,
       profileService: profiles,
+      emergencyContactService: contacts,
       enableDevelopmentPreviews: enableDevelopmentPreviews,
     );
   }
@@ -42,6 +47,7 @@ class TestEfrpsHarness {
     accountSession.dispose();
     authSession.dispose();
     await profiles.dispose();
+    await contacts.dispose();
     await auth.dispose();
   }
 }
@@ -51,11 +57,13 @@ Future<TestEfrpsHarness> pumpTestEfrpsApp(
   bool enableDevelopmentPreviews = true,
   FakeAuthService? auth,
   FakeAccountProfileService? profiles,
+  FakeEmergencyContactService? contacts,
 }) async {
   final harness = TestEfrpsHarness(
     enableDevelopmentPreviews: enableDevelopmentPreviews,
     auth: auth,
     profiles: profiles,
+    contacts: contacts,
   );
   addTearDown(harness.dispose);
   await tester.pumpWidget(harness.createApp());

@@ -89,11 +89,11 @@ void main() {
       'Alex Patient',
     );
     expect(
-      find.textContaining('Emergency-contact persistence is not connected'),
+      find.textContaining('Emergency contacts are stored separately'),
       findsOneWidget,
     );
-    expect(find.text('Add emergency contact'), findsNothing);
-    expect(find.text('No emergency contacts yet.'), findsNothing);
+    expect(find.text('Add emergency contact'), findsOneWidget);
+    expect(find.text('No emergency contacts yet.'), findsOneWidget);
     expect(find.textContaining('in-memory profile'), findsNothing);
     expect(
       DevelopmentPatientProfile.maybeOf(
@@ -504,6 +504,10 @@ void main() {
       find.textContaining('Emergency-contact persistence is not connected'),
       findsNothing,
     );
+    expect(
+      find.textContaining('Emergency contacts are stored separately'),
+      findsNothing,
+    );
   });
 
   testWidgets('authenticated profile fits narrow enlarged text', (
@@ -519,9 +523,7 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.text('Save profile'), findsOneWidget);
-    expect(
-      find.textContaining('Emergency-contact persistence is not connected'),
-      findsOneWidget,
-    );
+    expect(find.text('Add emergency contact'), findsOneWidget);
+    expect(find.text('No emergency contacts yet.'), findsOneWidget);
   });
 }
