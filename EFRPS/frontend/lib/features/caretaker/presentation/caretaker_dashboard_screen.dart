@@ -10,6 +10,7 @@ import '../../../core/links/link_models.dart';
 import '../../../core/session/app_session_scope.dart';
 import '../../../core/theme/app_theme.dart';
 import '../data/sample_linked_patient.dart';
+import 'authenticated_linked_patient_records_screen.dart';
 import 'caretaker_profile_screen.dart';
 import 'link_requests_screen.dart';
 import 'linked_patient_live_summary_screen.dart';
@@ -391,38 +392,59 @@ class _AuthenticatedLinkedPatientCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
-      decoration: BoxDecoration(
-        color: AppColors.cardFill,
+    final name = relationship.patientDisplayName.isEmpty
+        ? relationship.patientId
+        : relationship.patientDisplayName;
+    return Material(
+      color: AppColors.cardFill,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.cardBorder),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            relationship.patientDisplayName.isEmpty
-                ? relationship.patientId
-                : relationship.patientDisplayName,
-            style: const TextStyle(
-              color: AppColors.navy,
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-              height: 1.25,
+        onTap: () {
+          final scope = AppSessionScope.of(context);
+          scope.recordsAccess.selectLinkedPatient(
+            patientId: relationship.patientId,
+            patientDisplayName: name,
+          );
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => AuthenticatedLinkedPatientRecordsScreen(
+                relationship: relationship,
+              ),
             ),
+          );
+        },
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppColors.cardBorder),
           ),
-          const SizedBox(height: 6),
-          Text(
-            'Active link · records access comes in a later milestone',
-            style: const TextStyle(
-              color: AppColors.muted,
-              fontSize: 14,
-              height: 1.35,
-            ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                name,
+                style: const TextStyle(
+                  color: AppColors.navy,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  height: 1.25,
+                ),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Active link · open read-only clinical records',
+                style: TextStyle(
+                  color: AppColors.muted,
+                  fontSize: 14,
+                  height: 1.35,
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

@@ -63,11 +63,23 @@ class FakeCaretakerLinkService implements CaretakerLinkService {
   Stream<PatientLinkStateObservation> watchPatientLinkState({
     required AuthenticatedIdentity identity,
   }) {
+    return watchSelectedPatientLinkState(
+      identity: identity,
+      patientId: identity.uid,
+    );
+  }
+
+  @override
+  Stream<PatientLinkStateObservation> watchSelectedPatientLinkState({
+    required AuthenticatedIdentity identity,
+    required String patientId,
+  }) {
+    final trimmed = patientId.trim();
     final controller = _stateControllers.putIfAbsent(
-      identity.uid,
+      trimmed,
       () => StreamController<PatientLinkStateObservation>.broadcast(),
     );
-    scheduleMicrotask(() => _emitState(identity.uid));
+    scheduleMicrotask(() => _emitState(trimmed));
     return controller.stream;
   }
 
@@ -553,5 +565,45 @@ class FakeCaretakerLinkService implements CaretakerLinkService {
         hasPendingWrites: false,
       ),
     );
+  }
+
+  /// Test helper: re-push current relationship list for [caretakerId].
+  void emitRelationshipsNow(String caretakerId) =>
+      _emitRelationships(caretakerId);
+
+  /// Test helper: re-push current link state for [patientId].
+  void emitStateNow(String patientId) => _emitState(patientId);
+
+  /// Test helper: push an arbitrary relationship list observation.
+  void emitRelationshipsObservation(
+    String caretakerId,
+    RelationshipListObservation observation,
+  ) {
+    final controller = _relationshipControllers.putIfAbsent(
+      caretakerId,
+      () => StreamController<RelationshipListObservation>.broadcast(),
+    );
+    controller.add(observation);
+  }
+
+  /// Test helper: fail the caretaker relationships stream.
+  void emitRelationshipsError(String caretakerId, Object error) {
+    final controller = _relationshipControllers.putIfAbsent(
+      caretakerId,
+      () => StreamController<RelationshipListObservation>.broadcast(),
+    );
+    controller.addError(error);
+  }
+
+  /// Test helper: push an arbitrary selected-patient link-state observation.
+  void emitStateObservation(
+    String patientId,
+    PatientLinkStateObservation observation,
+  ) {
+    final controller = _stateControllers.putIfAbsent(
+      patientId,
+      () => StreamController<PatientLinkStateObservation>.broadcast(),
+    );
+    controller.add(observation);
   }
 }

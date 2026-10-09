@@ -19,44 +19,56 @@ and patient–caretaker link/unlink workflows. It does **not** replace
   - `linkRequests/{requestId}`
   - `relationships/{linkId}`
   - `unlinkRequests/{requestId}`
+  - `patients/{patientId}/activityWindows|activitySegments|riskSnapshots|fallEvents`
+    (contract in `PATIENT_RECORDS.md`; **live** on `efrps-development-35b58`
+    after the 2026-10-09 records rules/index deploy — see below)
 - All other paths: denied
 
 Spark-compatible design: client transactions/batches + Security Rules only.
 No Cloud Functions, Cloud Run, or paid search services.
 
+## Verification surfaces (do not conflate)
+
+| Surface | What it proves | Status |
+|---|---|---|
+| Local Flutter analyze + full suite | Client session/access/list/detail UI against fakes | **Analysis clean**; **428/428** (authenticated-records Flutter milestone; reuse for this checkpoint — implementation inputs unchanged since that run) |
+| Release web build | Safe-path `flutter build web --release` via `subst` | **Successful** (local preview served from that build) |
+| Emulator authorization tests (`npm run test:rules`) | Security Rules allow/deny against `firestore.rules` | **102/102 passed**, run for the 2026-10-09 rules/index deploy |
+| Verified live rules/index deployment | Live ruleset equals local file; required composites `READY` | **Done** 2026-10-09 (details below) |
+| Real-account UI checks | Empty-state record access, link/unlink, session protection, profile/contact regressions | **9/9 user-reported passes** (checklist below) |
+
+Populated live clinical records, ingestion/writers, wearables, and notifications
+remain **pending**. No clinical-record fixtures were written to real Auth
+accounts.
+
+Contract highlights (see `PATIENT_RECORDS.md`): durable ids use
+`sourceNamespace` = install + **allocation epoch** (counter resets change
+epoch); finalized windows with `segmentCount` 0…499 and fetch
+`segmentCount+1` (rules max 500); nested risk payload keeps runtime
+snake_case (`raw_score`, component keys, `reasons`); envelope fields are
+camelCase Auth-scoped `patientId`.
+
 ## Deployment status
 
 **Project / database:** `efrps-development-35b58` / `(default)`
+**Spark plan:** unchanged. Hosting / Functions / Cloud Run / billing: not touched.
 
-**Rules source verified equal to checkpoint** `570045d`
-(`git hash-object` blob `299f40db61743e1c85d8dd64ac21f9dd63931705`).
+### Pre-deploy live snapshot (2026-10-09 records deploy)
 
-**Pre-deploy emulator result reused:** `npm run test:rules` → **52/52**
-(inputs unchanged from that checkpoint).
-
-### Pre-deploy live rules (preserved)
+Dated backup (does **not** overwrite earlier `.deploy-backup/*` files):
+`backend/.deploy-backup/2026-10-09T0128-records-predeploy/`
 
 | Field | Value |
 |---|---|
-| Ruleset | `projects/efrps-development-35b58/rulesets/0577c00f-d3f1-4d37-9ccc-51040bc15302` |
-| Release `updateTime` | `2026-10-03T09:55:32.276112Z` |
-| Local backup | `backend/.deploy-backup/pre-deploy-firestore.rules` (+ release JSON / diff) |
+| Ruleset | `projects/efrps-development-35b58/rulesets/a07f7968-9ca3-488e-9dd4-cb9fad84463e` |
+| Release `updateTime` | `2026-10-03T12:43:29.024578Z` |
+| Live vs local | **Not equal** — only intended records additions missing live (`patients/{patientId}/…` reads + helpers). Existing account, emergency-contact, directory, and link/unlink paths/functions present on both; no unexpected live-only paths |
+| Live composites | **9** indexes, all `READY`; missing only `activitySegments` (`windowId` ASC, `startTime` ASC) |
+| Live-only indexes absent from local file | **none** |
 
-**Pre-deploy full diff vs intended local file:** not identical (~812 vs ~885
-lines). Expected deltas investigated and accepted before overwrite:
+Older backups retained: `.deploy-backup/pre-deploy-*`, `post-deploy-*` (link/profile era).
 
-- Caretaker-directory `get`/`list`: any signed-in → active Patient (+ owner `get`)
-- Profile/directory integrity: canonical `nameKey` (`trim`/`lower`) and
-  caretaker create/rename `getAfter` directory consistency
-- Link helper renames/refactors (`isLinkAcceptUpdate` → `isLinkRequestAccept`,
-  companion checks) with the same participant-`get` constraint on
-  `linkRequests` / `relationships`
-
-No unexpected collection removals or emergency-contact intent changes.
-
-### Rules deploy (authorized this task)
-
-Command used (rules **only**; indexes not deployed in this step):
+### Rules deploy (authorized 2026-10-09)
 
 ```bash
 firebase deploy --only firestore:rules --project efrps-development-35b58
@@ -64,64 +76,83 @@ firebase deploy --only firestore:rules --project efrps-development-35b58
 
 | Field | Post-deploy verified value |
 |---|---|
-| Ruleset | `projects/efrps-development-35b58/rulesets/a07f7968-9ca3-488e-9dd4-cb9fad84463e` |
-| Release `updateTime` | `2026-10-03T12:43:29.024578Z` |
+| Ruleset | `projects/efrps-development-35b58/rulesets/9d006239-fd9f-49f2-9f40-b04c8163f953` |
+| Release `updateTime` | `2026-10-08T20:39:49.878377Z` |
 | Equality check | Live ruleset content **equals** local `firestore.rules` after CR/LF normalize |
 | CLI result | `firestore: released rules firestore.rules to cloud.firestore` |
+| Post-deploy backup | `backend/.deploy-backup/2026-10-09T0138-records-postdeploy/` |
 
 Compiler warnings during deploy (`isActiveCaretakerAfter` unused;
 `existsAfter`/`getAfter` “Invalid function name” in the static checker) did
-**not** block release; the rules compiled and the post-deploy content match
-confirmed the intended file is live.
+**not** block release.
 
-### Composite indexes (read-only; not deployed here)
+### Composite index create (authorized 2026-10-09)
 
-Compared `firestore.indexes.json` (9 required composites) to the live
-Firestore Admin indexes API for `(default)`:
+Created **only** the missing composite via Firestore Admin API
+(`POST …/collectionGroups/activitySegments/indexes`). Did **not** run
+`firebase deploy --only firestore:indexes` and did **not** approve deletions.
 
-| Result | Detail |
+| Collection group | Fields | Query scope | Result |
+|---|---|---|---|
+| `activitySegments` | `windowId` ASC, `startTime` ASC | `COLLECTION` | Index `…/indexes/CICAgJiHgokK` → **READY** (polled; create alone is not proof) |
+
+Post-create inventory: **10** composites, **all READY**. The prior 9 link/directory
+indexes remain available. Single-field record sorts (`intervalStart`,
+`calculatedAt`, `startedAt`, browse `startTime`) continue to use automatic
+single-field indexes.
+
+### Prior link/profile deploy (historical)
+
+| Field | Value |
 |---|---|
-| Required | 9 |
-| Live matching | 9 |
-| Missing | **0** |
-| Not `READY` | **0** (all **READY**) |
-| Extra live composites beyond the file | **0** |
+| Ruleset | `a07f7968-9ca3-488e-9dd4-cb9fad84463e` |
+| Release `updateTime` | `2026-10-03T12:43:29.024578Z` |
+| Manual link/unlink + profile/contact | User-reported 8/8 on that ruleset |
 
-Index deploy/delete was **not** performed in this task.
-
-### Manual verification timeline
-
-| When | Status |
-|---|---|
-| Eight Patient/Caretaker link/unlink + profile/contact checks | **User-reported 8/8 passed** on the **pre-deploy** ruleset (`0577c00f-…`) / checkpoint app |
-| Post-deployment manual re-check against ruleset `a07f7968-…` | **User-reported 8/8 passed** (link/unlink regression after rules deploy) |
-| Caretaker rename + patient discovery | **User-reported passed:** rename saves and persists after reload; patient search finds the updated name; link request still delivers to the same caretaker account |
-
-Live UI names for linked/pending caretakers prefer the current
-`caretakerDirectory` projection; historical `caretakerDisplayName` values on
-`linkRequests` / `relationships` / `unlinkRequests` remain unchanged.
-
-### Automated verification (checkpoint)
+### Automated verification (deploy + Flutter milestone)
 
 | Suite | Result |
 |---|---|
-| JS Firestore emulator (`npm run test:rules`) | **52/52** reused — backend rules/test inputs unchanged since `570045d` |
-| Flutter analyze | No issues |
-| Flutter test (full suite, final working tree) | **332/332 passed** |
-
-Deployment + content equality prove the rules file is live. The rows above
-record the signed-in UI checks that followed.
+| JS Firestore emulator (`npm run test:rules`) against intended `firestore.rules` | **102/102 passed**, run for deploy (client write denial on record collections + caretaker access predicate) |
+| Flutter analyze / full suite | **Clean** / **428/428** — reused for this git checkpoint (implementation unchanged since that run) |
+| Release web build | **Successful** (safe-path subst); local preview used for manual checks |
+| Live rules equality after deploy | **equal** (normalized) to local `firestore.rules` |
+| Index readiness | `activitySegments` **READY**; **10/10** composites **READY** |
 
 ```bash
-# Rules-only (used above). Indexes are separate and were not deployed here:
 firebase deploy --only firestore:rules --project efrps-development-35b58
-
-# Indexes only — do not run unless explicitly authorized later:
-# firebase deploy --only firestore:indexes --project efrps-development-35b58
+# Index created via Admin API create (not full indexes deploy / no force delete).
 ```
 
 Do not treat this README as authorization to deploy other Firebase services.
 Do not confuse this project with the sibling `efrps-development` project.
+
+### Manual live checks (user-reported 9/9 — empty-state / access / regressions)
+
+Performed against deployed ruleset `9d006239-…` on `efrps-development-35b58`
+with the corrected local preview. These checks cover **empty-state** record
+access, link/unlink, session protection, and existing-feature regressions —
+**not** populated clinical data.
+
+**Patient**
+- [x] Sign in → Activity history / Incident log / Risk open; empty or confirming states only
+- [x] Pending / rejected / approved unlink still behave as before
+- [x] Reload and sign-out clear authorized record views
+- [x] Profile display-name + emergency contacts still read/write as before
+
+**Linked Caretaker**
+- [x] Select linked Patient → same record screens; empty/confirming only
+- [x] Pending / rejected / approved unlink hide or restore access correctly
+- [x] Reload and sign-out; selection/access behavior as expected
+- [x] Directory search / rename regressions still pass
+- [x] Session/access protection on record routes (denied/confirming when unauthorized)
+
+### Still pending (explicit)
+
+- Populated live clinical records in real accounts
+- Record ingestion / writers
+- Wearable inference in the authenticated product path
+- Notifications (FCM or other delivery)
 
 ## Account profile document
 
@@ -235,11 +266,18 @@ Suites:
 | `test/emergency_contact_rules.test.js` | Patient emergency-contact rules |
 | `test/link_workflow_rules.test.js` | Link/unlink lifecycle, races, forgery denials |
 | `test/link_adapter_transaction_rules.test.js` | Adapter-shaped read/write order under rules (JS SDK, not Flutter) |
+| `test/patient_records_rules.test.js` | Patient/Caretaker record reads, link-phase matrix, missing-doc gets, bounded queries, client write denial, regression on profile/contact/directory/link |
 
-**Latest automated result (unchanged inputs):** `npm run test:rules` → **52/52 passed**
-(2026-10-03, project `demo-efrps-accounts`).
+**Baseline before Stage 0 records:** `npm run test:rules` → **52/52** (checkpoint `b48de44` / prior link suite).
+
+**Stage 0 records + adapter query shapes:** previously **98/98**; after equal-timestamp
+multi-page pagination + revoke coverage: `npm run test:rules` → **101/101 passed**
+(project `demo-efrps-accounts`; includes `patient_records_rules.test.js`,
+`startAfterDocument` pagination, and patient/caretaker equal-timestamp page
+walks). No unintended evaluation / access-limit failures observed.
 
 Concurrent link races use **separate authenticated client instances** and
 overlapping `runTransaction` first-pass reads. That is **JavaScript emulator
 coverage**, not Flutter adapter integration and not a live
-`efrps-development-35b58` write test.
+`efrps-development-35b58` write test. Record documents in tests are seeded only
+via the rules-disabled harness — never via client writes.

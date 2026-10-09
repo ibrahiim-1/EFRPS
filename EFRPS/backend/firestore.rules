@@ -10,12 +10,16 @@ rules_version = '2';
 // - linkRequests/{requestId}
 // - relationships/{linkId}
 // - unlinkRequests/{requestId}
+// - patients/{patientId}/activityWindows/{windowId}
+// - patients/{patientId}/activitySegments/{segmentId}
+// - patients/{patientId}/riskSnapshots/{snapshotId}
+// - patients/{patientId}/fallEvents/{eventId}
 //
 // All other paths remain denied.
 //
-// LOCAL vs deployed: directory integrity and patient-only search corrections
-// may not yet match the previously deployed ruleset on
-// efrps-development-35b58. Emulator tests validate this file only.
+// LOCAL vs deployed: this file includes patient-record read rules that are
+// NOT implied live on efrps-development-35b58 until a deliberate rules deploy.
+// Emulator tests validate this file only. See PATIENT_RECORDS.md.
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -757,6 +761,81 @@ service cloud.firestore {
               : false;
     }
 
+    // --- Patient clinical records (LOCAL; read-only for clients) ---
+    // Access uses path patientId + authoritative link state/relationship.
+    // Missing-document get intentionally does NOT read resource.data
+    // (avoids permission-denied-as-absent bugs). See PATIENT_RECORDS.md.
+
+    function relationshipAllowsCaretakerRecordRead(patientId, linkId) {
+      let rel = get(relationshipPath(linkId)).data;
+      // Require keys before field reads — missing fields deny without unsafe access.
+      return rel.keys().hasAll(['status', 'patientId', 'caretakerId', 'linkId'])
+        && rel.status == 'active'
+        && rel.patientId == patientId
+        && rel.caretakerId == request.auth.uid
+        && rel.linkId == linkId;
+    }
+
+    function caretakerLinkedForRecords(patientId) {
+      let state = get(statePath(patientId)).data;
+      return state.keys().hasAll([
+          'patientId',
+          'activeCaretakerId',
+          'phase',
+          'activeLinkId'
+        ])
+        && state.patientId == patientId
+        && state.activeCaretakerId == request.auth.uid
+        && (state.phase == 'linked' || state.phase == 'pending_unlink')
+        && state.activeLinkId is string
+        && state.activeLinkId.size() > 0
+        && exists(relationshipPath(state.activeLinkId))
+        && relationshipAllowsCaretakerRecordRead(patientId, state.activeLinkId);
+    }
+
+    function canCaretakerReadPatientRecords(patientId) {
+      // isSignedIn first — never touch request.auth.uid when auth is null.
+      return isSignedIn()
+        && isActiveCaretaker(request.auth.uid)
+        && exists(userPath(patientId))
+        && get(userPath(patientId)).data.keys().hasAll(['role', 'status'])
+        && get(userPath(patientId)).data.role == 'patient'
+        && get(userPath(patientId)).data.status == 'active'
+        && exists(statePath(patientId))
+        && caretakerLinkedForRecords(patientId);
+    }
+
+    function canPatientReadOwnRecords(patientId) {
+      return isOwner(patientId) && isActivePatient(patientId);
+    }
+
+    function canReadPatientRecords(patientId) {
+      return canPatientReadOwnRecords(patientId)
+        || canCaretakerReadPatientRecords(patientId);
+    }
+
+    // Existing-doc get only: missing-doc get must not read resource.data.
+    function existingRecordPayloadMatchesPath(patientId) {
+      return resource.data.keys().hasAll(['patientId'])
+        && resource.data.patientId == patientId;
+    }
+
+    function canGetPatientRecord(patientId) {
+      return canReadPatientRecords(patientId)
+        && (resource == null || existingRecordPayloadMatchesPath(patientId));
+    }
+
+    // List auth is path + account/link context + bounded limit only.
+    // Do not require resource.data.patientId here: without a matching
+    // where('patientId'==…) constraint that check causes evaluation errors
+    // on patient-scoped subcollection queries. Adapters still validate
+    // payload patientId; writers must keep path/payload consistent.
+    function canListPatientRecords(patientId, maxLimit) {
+      return canReadPatientRecords(patientId)
+        && request.query.limit != null
+        && request.query.limit <= maxLimit;
+    }
+
     match /users/{userId} {
       allow get: if isOwner(userId);
       allow list: if false;
@@ -875,6 +954,41 @@ service cloud.firestore {
             : false;
 
       allow delete: if false;
+    }
+
+    // Patient-owned clinical records. Parent patients/{patientId} has no
+    // client-readable document; only the listed subcollections are used.
+    match /patients/{patientId} {
+      allow read, write: if false;
+
+      // Bound: latest windows for one patient (see PATIENT_RECORDS.md).
+      match /activityWindows/{windowId} {
+        allow get: if canGetPatientRecord(patientId);
+        allow list: if canListPatientRecords(patientId, 20);
+        allow create, update, delete: if false;
+      }
+
+      // Bound: complete retrieval for one window uses windowId + startTime
+      // with limit high enough to cover segmentCount (cap 500).
+      match /activitySegments/{segmentId} {
+        allow get: if canGetPatientRecord(patientId);
+        allow list: if canListPatientRecords(patientId, 500);
+        allow create, update, delete: if false;
+      }
+
+      // Bound: latest snapshot(s) only.
+      match /riskSnapshots/{snapshotId} {
+        allow get: if canGetPatientRecord(patientId);
+        allow list: if canListPatientRecords(patientId, 5);
+        allow create, update, delete: if false;
+      }
+
+      // Bound: newest incidents page.
+      match /fallEvents/{eventId} {
+        allow get: if canGetPatientRecord(patientId);
+        allow list: if canListPatientRecords(patientId, 20);
+        allow create, update, delete: if false;
+      }
     }
 
     match /{document=**} {

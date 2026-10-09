@@ -9,6 +9,8 @@ import 'core/emergency_contacts/emergency_contact_service.dart';
 import 'core/links/caretaker_directory_service.dart';
 import 'core/links/caretaker_link_service.dart';
 import 'core/links/development_link_demo.dart';
+import 'core/patient_records/patient_record_service.dart';
+import 'core/patient_records/records_access_controller.dart';
 import 'core/session/app_session_scope.dart';
 import 'core/session/display_name_update_workflow_controller.dart';
 import 'core/session/emergency_contact_workflow_controller.dart';
@@ -31,6 +33,7 @@ class EfrpsApp extends StatefulWidget {
     required this.emergencyContactService,
     required this.caretakerDirectoryService,
     required this.caretakerLinkService,
+    required this.patientRecordService,
     this.enableDevelopmentPreviews = false,
   });
 
@@ -40,6 +43,7 @@ class EfrpsApp extends StatefulWidget {
   final EmergencyContactService emergencyContactService;
   final CaretakerDirectoryService caretakerDirectoryService;
   final CaretakerLinkService caretakerLinkService;
+  final PatientRecordService patientRecordService;
 
   /// When true, owns one shared [DevelopmentPreviewServices] for debug preview
   /// routes only. Authenticated Ready dashboards stay outside that tree.
@@ -55,6 +59,7 @@ class _EfrpsAppState extends State<EfrpsApp> {
   late final DisplayNameUpdateWorkflowController _displayNameUpdateWorkflow;
   late final EmergencyContactWorkflowController _emergencyContactWorkflow;
   late final LinkWorkflowController _linkWorkflow;
+  late final RecordsAccessController _recordsAccess;
   DevelopmentPreviewServices? _developmentPreview;
   String? _protectedUid;
   AccountRole? _protectedRole;
@@ -80,6 +85,11 @@ class _EfrpsAppState extends State<EfrpsApp> {
       accountSession: widget.accountSession,
       linkService: widget.caretakerLinkService,
       directoryService: widget.caretakerDirectoryService,
+    );
+    _recordsAccess = RecordsAccessController(
+      accountSession: widget.accountSession,
+      linkWorkflow: _linkWorkflow,
+      linkService: widget.caretakerLinkService,
     );
     if (widget.enableDevelopmentPreviews) {
       _developmentPreview = DevelopmentPreviewServices();
@@ -165,6 +175,7 @@ class _EfrpsAppState extends State<EfrpsApp> {
       _displayNameUpdateWorkflow.clearAfterSignOutOrSwitch();
       _emergencyContactWorkflow.clearAfterSignOutOrSwitch();
       _linkWorkflow.clearAfterSignOutOrSwitch();
+      _recordsAccess.clearAfterSignOutOrSwitch();
       if (nextProtectedUid == null) {
         _registrationWorkflow.clearAfterSignOut();
       }
@@ -185,6 +196,7 @@ class _EfrpsAppState extends State<EfrpsApp> {
     _displayNameUpdateWorkflow.dispose();
     _emergencyContactWorkflow.dispose();
     _linkWorkflow.dispose();
+    _recordsAccess.dispose();
     _developmentPreview?.dispose();
     // Auth/account controllers and services are owned by main()/tests.
     super.dispose();
@@ -199,10 +211,12 @@ class _EfrpsAppState extends State<EfrpsApp> {
       emergencyContactService: widget.emergencyContactService,
       caretakerDirectoryService: widget.caretakerDirectoryService,
       caretakerLinkService: widget.caretakerLinkService,
+      patientRecordService: widget.patientRecordService,
       registrationWorkflow: _registrationWorkflow,
       displayNameUpdateWorkflow: _displayNameUpdateWorkflow,
       emergencyContactWorkflow: _emergencyContactWorkflow,
       linkWorkflow: _linkWorkflow,
+      recordsAccess: _recordsAccess,
       rootNavigatorKey: _navigatorKey,
       developmentPreview: _developmentPreview,
       child: MaterialApp(

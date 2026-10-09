@@ -10,6 +10,7 @@ import 'core/auth/firebase_auth_service.dart';
 import 'core/emergency_contacts/firestore_emergency_contact_service.dart';
 import 'core/links/firestore_caretaker_directory_service.dart';
 import 'core/links/firestore_caretaker_link_service.dart';
+import 'core/patient_records/firestore_patient_record_service.dart';
 import 'firebase_options.dart';
 
 Future<void> main() async {
@@ -49,6 +50,7 @@ Future<void> main() async {
   final emergencyContactService = FirestoreEmergencyContactService();
   final caretakerDirectoryService = FirestoreCaretakerDirectoryService();
   final caretakerLinkService = FirestoreCaretakerLinkService();
+  final patientRecordService = FirestorePatientRecordService();
   final authSession = AuthSessionController(authService: authService);
   final accountSession = AccountSessionController(
     authSession: authSession,
@@ -63,6 +65,7 @@ Future<void> main() async {
       emergencyContactService: emergencyContactService,
       caretakerDirectoryService: caretakerDirectoryService,
       caretakerLinkService: caretakerLinkService,
+      patientRecordService: patientRecordService,
       enableDevelopmentPreviews: kDebugMode,
     ),
   );

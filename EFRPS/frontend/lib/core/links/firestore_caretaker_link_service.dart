@@ -53,7 +53,36 @@ class FirestoreCaretakerLinkService implements CaretakerLinkService {
     required AuthenticatedIdentity identity,
   }) {
     _requireUid(identity);
-    return _stateRef(identity.uid)
+    return _watchLinkStateDocument(
+      expectedPatientId: identity.uid,
+      ref: _stateRef(identity.uid),
+    );
+  }
+
+  @override
+  Stream<PatientLinkStateObservation> watchSelectedPatientLinkState({
+    required AuthenticatedIdentity identity,
+    required String patientId,
+  }) {
+    _requireUid(identity);
+    final trimmed = patientId.trim();
+    if (trimmed.isEmpty) {
+      throw const CaretakerLinkException(
+        LinkServiceErrorCode.unknownPatient,
+        'patientId is required.',
+      );
+    }
+    return _watchLinkStateDocument(
+      expectedPatientId: trimmed,
+      ref: _stateRef(trimmed),
+    );
+  }
+
+  Stream<PatientLinkStateObservation> _watchLinkStateDocument({
+    required String expectedPatientId,
+    required DocumentReference<Map<String, dynamic>> ref,
+  }) {
+    return ref
         .snapshots(includeMetadataChanges: true)
         .map((snapshot) {
           final isFromCache = snapshot.metadata.isFromCache;
@@ -62,7 +91,7 @@ class FirestoreCaretakerLinkService implements CaretakerLinkService {
             return PatientLinkStateObservation(
               exists: false,
               value: PatientLinkState(
-                patientId: identity.uid,
+                patientId: expectedPatientId,
                 phase: PatientLinkPhase.free,
               ),
               isFromCache: isFromCache,
@@ -72,7 +101,7 @@ class FirestoreCaretakerLinkService implements CaretakerLinkService {
           try {
             return PatientLinkStateObservation(
               value: parsePatientLinkState(
-                patientId: identity.uid,
+                patientId: expectedPatientId,
                 data: snapshot.data()!,
                 requireResolvedTimestamps: !isFromCache && !hasPendingWrites,
               ),

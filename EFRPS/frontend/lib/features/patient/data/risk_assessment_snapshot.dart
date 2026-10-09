@@ -79,6 +79,7 @@ class RiskAssessmentSnapshot {
     required this.possibleFallFrequency,
     required this.mobilityDecline,
     required this.safetyOverrides,
+    this.reasons = const <String>[],
     required this.baselineAvailable,
     required this.validBaselineDays,
     required this.currentDayValid,
@@ -101,6 +102,10 @@ class RiskAssessmentSnapshot {
   final RiskComponentReading possibleFallFrequency;
   final RiskComponentReading mobilityDecline;
   final List<String> safetyOverrides;
+
+  /// Supplied engine explanation strings (`risk.reasons`). Never invented.
+  final List<String> reasons;
+
   final bool? baselineAvailable;
   final int? validBaselineDays;
   final bool? currentDayValid;
@@ -157,6 +162,9 @@ RiskAssessmentSnapshot parseRiskAssessmentSnapshot(String source) {
   final riskLevel = _requiredString(risk, 'risk_level');
   final components = _requiredMap(risk, 'components');
   final overrides = _requiredStringList(risk, 'safety_overrides');
+  final reasons = risk.containsKey('reasons') && risk['reasons'] != null
+      ? _requiredStringList(risk, 'reasons')
+      : const <String>[];
 
   final recent = _readComponent(components, 'recent_serious_fall_event');
   final shuffling = _readComponent(components, 'persistent_shuffling');
@@ -189,6 +197,7 @@ RiskAssessmentSnapshot parseRiskAssessmentSnapshot(String source) {
     possibleFallFrequency: frequency,
     mobilityDecline: mobility,
     safetyOverrides: overrides,
+    reasons: reasons,
     baselineAvailable: baselineAvailable,
     validBaselineDays: validBaselineDays,
     currentDayValid: currentDayValid,

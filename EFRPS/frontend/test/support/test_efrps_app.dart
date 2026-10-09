@@ -10,6 +10,7 @@ import 'fake_auth_service.dart';
 import 'fake_caretaker_directory_service.dart';
 import 'fake_caretaker_link_service.dart';
 import 'fake_emergency_contact_service.dart';
+import 'fake_patient_record_service.dart';
 
 /// Builds an [EfrpsApp] with controllable auth/profile doubles.
 class TestEfrpsHarness {
@@ -20,11 +21,13 @@ class TestEfrpsHarness {
     FakeEmergencyContactService? contacts,
     FakeCaretakerDirectoryService? directory,
     FakeCaretakerLinkService? links,
+    FakePatientRecordService? records,
   }) : auth = auth ?? FakeAuthService(),
        profiles = profiles ?? FakeAccountProfileService(),
        contacts = contacts ?? FakeEmergencyContactService(),
        directory = directory ?? FakeCaretakerDirectoryService(),
-       links = links ?? FakeCaretakerLinkService() {
+       links = links ?? FakeCaretakerLinkService(),
+       records = records ?? FakePatientRecordService() {
     authSession = AuthSessionController(authService: this.auth);
     accountSession = AccountSessionController(
       authSession: authSession,
@@ -38,6 +41,7 @@ class TestEfrpsHarness {
   final FakeEmergencyContactService contacts;
   final FakeCaretakerDirectoryService directory;
   final FakeCaretakerLinkService links;
+  final FakePatientRecordService records;
   late final AuthSessionController authSession;
   late final AccountSessionController accountSession;
 
@@ -49,6 +53,7 @@ class TestEfrpsHarness {
       emergencyContactService: contacts,
       caretakerDirectoryService: directory,
       caretakerLinkService: links,
+      patientRecordService: records,
       enableDevelopmentPreviews: enableDevelopmentPreviews,
     );
   }
@@ -58,6 +63,7 @@ class TestEfrpsHarness {
     authSession.dispose();
     await profiles.dispose();
     await contacts.dispose();
+    await records.dispose();
     await auth.dispose();
   }
 }
@@ -70,6 +76,7 @@ Future<TestEfrpsHarness> pumpTestEfrpsApp(
   FakeEmergencyContactService? contacts,
   FakeCaretakerDirectoryService? directory,
   FakeCaretakerLinkService? links,
+  FakePatientRecordService? records,
 }) async {
   final harness = TestEfrpsHarness(
     enableDevelopmentPreviews: enableDevelopmentPreviews,
@@ -78,6 +85,7 @@ Future<TestEfrpsHarness> pumpTestEfrpsApp(
     contacts: contacts,
     directory: directory,
     links: links,
+    records: records,
   );
   addTearDown(harness.dispose);
   await tester.pumpWidget(harness.createApp());

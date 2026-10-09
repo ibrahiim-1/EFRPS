@@ -62,63 +62,63 @@ flutter doctor --android-licenses
 | Auth login / registration / session gate | Implemented (prior commits) |
 | Patient profile display-name editing | Implemented (prior commits) |
 | Patient emergency contacts CRUD | Implemented (prior commits) |
-| Caretaker directory search + Patient→Caretaker link/unlink | **Implemented (this milestone)** |
+| Caretaker directory search + Patient→Caretaker link/unlink | Implemented (prior commits) |
+| Authenticated Patient/Caretaker activity / risk / incident **read** screens | **Implemented (this milestone)** — session/access gated; empty-state live checks passed |
 | Wearable inference pipeline in the signed-in app | **Pending** |
 | Push / notification delivery | **Pending** |
-| Authenticated activity / risk / incident records (live Firestore) | **Pending** (demo/preview fixtures may still exist) |
+| Populated live clinical records / ingestion / writers | **Pending** |
 
-Development preview / in-memory mock link demos remain available behind
-`enableDevelopmentPreviews` and are separate from the authenticated Firestore
-adapters.
+Development preview demos remain available behind `enableDevelopmentPreviews`
+and are separate from authenticated Firestore adapters.
 
-## Patient–Caretaker link/unlink (this milestone)
+## Authenticated Patient/Caretaker records (this milestone)
 
-Client paths (Spark-compatible): caretaker directory discovery, link request
-send/accept/reject, active relationship observation, unlink request
-request/approve/reject, and patient link-state concurrency. Production adapters:
+Read-only viewing of activity windows, risk snapshots, and fall/incident
+events for the signed-in Patient and for a linked Caretaker (one selected
+Patient). Includes:
 
-- `FirestoreCaretakerDirectoryService`
-- `FirestoreCaretakerLinkService` (transaction read order avoids `get` on
-  nonexistent `linkRequests` / `relationships` documents under participant-only
-  Security Rules)
-- `LinkWorkflowController` + authenticated Patient/Caretaker panels
+- Contract: `backend/PATIENT_RECORDS.md`
+- Rules + `activitySegments` composite index (deployed; see backend README)
+- `lib/core/patient_records/` read adapters, parsers, access controller, page loader
+- Authenticated screens wired from Patient/Caretaker dashboards
+- Cache/pending confirmation, pagination refresh policy, session recovery
 
 ### Verification layers (do not conflate)
 
 | Layer | What it is | Latest evidence |
 |---|---|---|
-| Flutter SDK-double / fake tests | `fake_cloud_firestore` + fakes; adapter/controller/widget coverage without the rules emulator | Included in `flutter test` |
-| JavaScript Firestore emulator rules tests | `backend` `npm run test:rules` (includes adapter-**shaped** JS transactions) | **52/52 passed** (see `backend/README.md`) |
-| Flutter analyze + full unit/widget suite | `flutter analyze`, `flutter test` | **No issues**; **320/320 passed** (2026-10-03, same tree as this checkpoint) |
-| Manual live checks on `efrps-development-35b58` | Signed-in Patient/Caretaker against deployed Auth/Firestore | **User-reported: all 8 checks passed** (below) |
+| Flutter analyze + full unit/widget/regression suite | Client logic against fakes; no live Firebase required | **No issues**; **428/428** |
+| Release web build | Safe-path `subst` + `flutter build web --release` | **Successful** |
+| JavaScript Firestore emulator rules tests | `backend` `npm run test:rules` against local `firestore.rules` | **102/102**, run for rules/index deploy |
+| Verified live rules/index deployment | `efrps-development-35b58` / `(default)` | Ruleset `9d006239-fd9f-49f2-9f40-b04c8163f953`; source matched local at deploy; **10/10** composites **READY** |
+| Manual live UI checks | Signed-in empty-state access, link/unlink, session protection, regressions | **User-reported 9/9 passed** |
 
-SDK-double tests prove adapter logic against an in-process fake. Emulator tests
-prove Security Rules (and adapter-shaped read/write order) under the **local**
-`firestore.rules` file. Manual checks prove the signed-in UI against the
-**live** development project. None of these alone is a substitute for the others.
+None of these alone substitutes for the others. Manual checks do **not** prove
+populated clinical data.
 
-### Manual live checks (user-reported passes)
+### Manual live checks (user-reported 9/9)
 
-1. Caretaker setup / directory availability for search
-2. Patient send link → pending state
-3. Caretaker rejection of a link request
-4. Caretaker acceptance with reload persistence
-5. Rejected unlink (relationship remains)
-6. Approved unlink (relationship ends)
-7. Relinking after an ended relationship
-8. Profile + emergency-contact regression (still works beside link/unlink)
+1. Patient opens Activity / Incidents / Risk (empty or confirming only)
+2. Linked Caretaker opens the same for a selected Patient (empty/confirming)
+3. Pending unlink still protects / reflects access correctly
+4. Rejected unlink keeps access as before
+5. Approved unlink hides records appropriately
+6. Reload clears or restores authorized views correctly
+7. Sign-out clears authorized record views
+8. Profile + emergency-contact regressions still pass
+9. Directory search / caretaker rename regressions still pass
 
 ### Still pending (explicit)
 
+- Populated live clinical records in real accounts
+- Record ingestion / writers
 - Wearable inference in the authenticated product path
 - Notifications (FCM or other delivery)
-- Authenticated Firestore-backed activity history, risk assessment, and
-  incident records (beyond demos/previews)
 
 ## Deployed rules note
 
-Live rules on `efrps-development-35b58` were compared read-only to
-`backend/firestore.rules`. They are **not identical**; see
-`backend/README.md` **Deployment status** for the ruleset id, shared
-participant-`get` behavior, and remaining local-vs-live gaps. This frontend
-checkpoint does **not** deploy rules or indexes.
+Live rules on `efrps-development-35b58` / `(default)` match local
+`backend/firestore.rules` as of ruleset
+`9d006239-fd9f-49f2-9f40-b04c8163f953` (2026-10-09 records deploy). See
+`backend/README.md` **Deployment status** for backups, index id, and
+verification surfaces. This frontend checkpoint does **not** redeploy.

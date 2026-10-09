@@ -7,6 +7,8 @@ import '../emergency_contacts/emergency_contact_service.dart';
 import '../links/caretaker_directory_service.dart';
 import '../links/caretaker_link_service.dart';
 import '../links/development_link_demo.dart';
+import '../patient_records/patient_record_service.dart';
+import '../patient_records/records_access_controller.dart';
 import 'display_name_update_workflow_controller.dart';
 import 'emergency_contact_workflow_controller.dart';
 import 'link_workflow_controller.dart';
@@ -25,10 +27,12 @@ class AppSessionScope extends InheritedWidget {
     required this.emergencyContactService,
     required this.caretakerDirectoryService,
     required this.caretakerLinkService,
+    required this.patientRecordService,
     required this.registrationWorkflow,
     required this.displayNameUpdateWorkflow,
     required this.emergencyContactWorkflow,
     required this.linkWorkflow,
+    required this.recordsAccess,
     required this.rootNavigatorKey,
     this.developmentPreview,
     required super.child,
@@ -40,10 +44,12 @@ class AppSessionScope extends InheritedWidget {
   final EmergencyContactService emergencyContactService;
   final CaretakerDirectoryService caretakerDirectoryService;
   final CaretakerLinkService caretakerLinkService;
+  final PatientRecordService patientRecordService;
   final RegistrationWorkflowController registrationWorkflow;
   final DisplayNameUpdateWorkflowController displayNameUpdateWorkflow;
   final EmergencyContactWorkflowController emergencyContactWorkflow;
   final LinkWorkflowController linkWorkflow;
+  final RecordsAccessController recordsAccess;
   final GlobalKey<NavigatorState> rootNavigatorKey;
 
   /// Shared debug/test preview services. Null unless explicitly enabled.
@@ -101,10 +107,12 @@ class AppSessionScope extends InheritedWidget {
         emergencyContactService != oldWidget.emergencyContactService ||
         caretakerDirectoryService != oldWidget.caretakerDirectoryService ||
         caretakerLinkService != oldWidget.caretakerLinkService ||
+        patientRecordService != oldWidget.patientRecordService ||
         registrationWorkflow != oldWidget.registrationWorkflow ||
         displayNameUpdateWorkflow != oldWidget.displayNameUpdateWorkflow ||
         emergencyContactWorkflow != oldWidget.emergencyContactWorkflow ||
         linkWorkflow != oldWidget.linkWorkflow ||
+        recordsAccess != oldWidget.recordsAccess ||
         developmentPreview != oldWidget.developmentPreview;
   }
 }

@@ -63,6 +63,9 @@ class LinkWorkflowController extends ChangeNotifier {
   LinkRequestListObservation? linkRequestsObservation;
   UnlinkRequestListObservation? unlinkRequestsObservation;
   RelationshipListObservation? relationshipsObservation;
+
+  /// Relationship-stream failure; clears prior relationship confirmation.
+  Object? relationshipsObservationError;
   Object? observationError;
 
   /// Live directory projection for the patient's linked/pending caretaker.
@@ -283,6 +286,7 @@ class LinkWorkflowController extends ChangeNotifier {
     _watchedRole = role;
     final generation = ++_sessionGeneration;
     observationError = null;
+    relationshipsObservationError = null;
 
     if (role == AccountRole.patient) {
       _stateSub = _linkService
@@ -386,6 +390,7 @@ class LinkWorkflowController extends ChangeNotifier {
               if (_disposed || generation != _sessionGeneration) {
                 return;
               }
+              relationshipsObservationError = null;
               relationshipsObservation = observation;
               notifyListeners();
             },
@@ -393,6 +398,10 @@ class LinkWorkflowController extends ChangeNotifier {
               if (_disposed || generation != _sessionGeneration) {
                 return;
               }
+              // Invalidate any prior confirmation; recovery needs a fresh
+              // server-confirmed relationship observation.
+              relationshipsObservation = null;
+              relationshipsObservationError = error;
               observationError = error;
               notifyListeners();
             },
@@ -417,6 +426,7 @@ class LinkWorkflowController extends ChangeNotifier {
     linkRequestsObservation = null;
     unlinkRequestsObservation = null;
     relationshipsObservation = null;
+    relationshipsObservationError = null;
     observationError = null;
     searchResults = const [];
     searchError = null;

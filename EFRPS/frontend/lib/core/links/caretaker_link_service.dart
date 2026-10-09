@@ -11,8 +11,20 @@ abstract class CaretakerLinkService {
 
   String allocateUnlinkRequestId({required AuthenticatedIdentity identity});
 
+  /// Caller's own `patientLinkState/{uid}` (Patient self, or unused by Caretaker).
   Stream<PatientLinkStateObservation> watchPatientLinkState({
     required AuthenticatedIdentity identity,
+  });
+
+  /// Read-only watch of `patientLinkState/{patientId}` for a selected Patient.
+  ///
+  /// Used by Caretakers to re-confirm link-phase access. Does not authorize
+  /// record display by itself — callers must also require a matching active
+  /// relationship and server-confirmed observations. Rules still enforce the
+  /// full access predicate on record paths.
+  Stream<PatientLinkStateObservation> watchSelectedPatientLinkState({
+    required AuthenticatedIdentity identity,
+    required String patientId,
   });
 
   Stream<LinkRequestListObservation> watchPatientLinkRequests({

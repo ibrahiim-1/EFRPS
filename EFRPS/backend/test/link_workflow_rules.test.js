@@ -360,6 +360,24 @@ test('participant-only reads; strangers denied', async () => {
   );
 });
 
+test('linked caretaker can get selected patientLinkState; non-active denied', async () => {
+  await seedBaseAccounts();
+  await sendLinkRequest('req-state-read');
+  await acceptLinkRequest('req-state-read');
+
+  // Selected-patient access watch uses a single-document get on the
+  // patient's link-state path (same shape as watchSelectedPatientLinkState).
+  await assertSucceeds(
+    getDoc(doc(caretakerCtx().firestore(), 'patientLinkState', PATIENT)),
+  );
+  await assertSucceeds(
+    getDoc(doc(patientCtx().firestore(), 'patientLinkState', PATIENT)),
+  );
+  await assertAuthDenied(
+    getDoc(doc(otherCtx().firestore(), 'patientLinkState', PATIENT)),
+  );
+});
+
 test('caretaker can query own link requests; patient can query own', async () => {
   await seedBaseAccounts();
   await sendLinkRequest('req-q1');

@@ -4,9 +4,13 @@ import 'package:flutter/material.dart';
 import '../../../core/accounts/account_profile_models.dart';
 import '../../../core/auth/auth_models.dart';
 import '../../../core/links/development_link_demo.dart';
+import '../../../core/session/app_session_scope.dart';
 import '../../../core/theme/app_theme.dart';
 import '../emergency/presentation/fall_confirmation_demo_screen.dart';
 import 'activity_history_screen.dart';
+import 'authenticated_activity_history_screen.dart';
+import 'authenticated_incident_log_screen.dart';
+import 'authenticated_risk_assessment_screen.dart';
 import 'caretaker_links_screen.dart';
 import 'emergency_incident_log_screen.dart';
 import 'patient_profile_screen.dart';
@@ -284,9 +288,14 @@ class PatientDashboardScreen extends StatelessWidget {
                         _DashboardActionButton(
                           label: 'Activity history',
                           onPressed: () {
+                            final authenticated =
+                                !isDevelopmentPreview &&
+                                AppSessionScope.maybeOf(context) != null;
                             Navigator.of(context).push(
                               MaterialPageRoute<void>(
-                                builder: (_) => const ActivityHistoryScreen(),
+                                builder: (_) => authenticated
+                                    ? const AuthenticatedActivityHistoryScreen()
+                                    : const ActivityHistoryScreen(),
                               ),
                             );
                           },
@@ -295,9 +304,14 @@ class PatientDashboardScreen extends StatelessWidget {
                         _DashboardActionButton(
                           label: 'Risk assessment',
                           onPressed: () {
+                            final authenticated =
+                                !isDevelopmentPreview &&
+                                AppSessionScope.maybeOf(context) != null;
                             Navigator.of(context).push(
                               MaterialPageRoute<void>(
-                                builder: (_) => const RiskAssessmentScreen(),
+                                builder: (_) => authenticated
+                                    ? const AuthenticatedRiskAssessmentScreen()
+                                    : const RiskAssessmentScreen(),
                               ),
                             );
                           },
@@ -306,10 +320,14 @@ class PatientDashboardScreen extends StatelessWidget {
                         _DashboardActionButton(
                           label: 'Emergency Incident Log',
                           onPressed: () {
+                            final authenticated =
+                                !isDevelopmentPreview &&
+                                AppSessionScope.maybeOf(context) != null;
                             Navigator.of(context).push(
                               MaterialPageRoute<void>(
-                                builder: (_) =>
-                                    const EmergencyIncidentLogScreen(),
+                                builder: (_) => authenticated
+                                    ? const AuthenticatedIncidentLogScreen()
+                                    : const EmergencyIncidentLogScreen(),
                               ),
                             );
                           },

@@ -192,6 +192,10 @@ class _PopulatedBody extends StatelessWidget {
           _OverrideNote(text: line),
           const SizedBox(height: 10),
         ],
+        for (final reason in snapshot.reasons) ...[
+          _OverrideNote(text: reason),
+          const SizedBox(height: 10),
+        ],
         _FactorRow(
           label: 'Baseline information',
           value: snapshot.baselineLabel,
