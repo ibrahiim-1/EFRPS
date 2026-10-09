@@ -1,0 +1,313 @@
+"""Fail-closed Firestore emulator adapter (not a production client).
+
+Requires an explicit local emulator endpoint and an allowed demo project id
+before any network call. Does not load Application Default Credentials or
+initialize a production Firestore client.
+
+Writes use Firestore ``currentDocument`` preconditions so creates/updates are
+enforced on the server (not check-then-write races). Emulator privileged access
+uses the emulator admin bearer ``owner`` only — never cloud credentials.
+"""
+
+from __future__ import annotations
+
+import json
+import urllib.error
+import urllib.request
+from copy import deepcopy
+from typing import Any, Optional
+from urllib.parse import quote, urlparse
+
+from .errors import PublicationValidationError
+from .storage import PreconditionFailed, StoredDocument, WriteOp
+
+ALLOWED_DEMO_PROJECTS = frozenset({'demo-efrps-accounts', 'demo-efrps-records'})
+_LOOPBACK_HOSTS = frozenset({'localhost', '127.0.0.1', '::1'})
+
+
+def _normalize_hostname(host: str) -> str:
+    host = host.strip().lower()
+    if host.startswith('[') and host.endswith(']'):
+        host = host[1:-1]
+    return host
+
+
+def require_emulator_destination(
+    *,
+    project_id: str,
+    emulator_host: str,
+) -> tuple[str, str, int]:
+    """Validate destination before connecting. Fail closed on anything else.
+
+    Returns ``(project_id, hostname, port)`` with an exact supported loopback
+    hostname and explicit port. Does not open a network connection.
+    """
+    project_id = str(project_id or '').strip()
+    raw = str(emulator_host or '').strip()
+    if not project_id:
+        raise PublicationValidationError('Firestore project_id is required.')
+    if project_id not in ALLOWED_DEMO_PROJECTS:
+        raise PublicationValidationError(
+            f'Project {project_id!r} is not an allowed demo emulator project. '
+            f'Allowed: {sorted(ALLOWED_DEMO_PROJECTS)}'
+        )
+    if not raw:
+        raise PublicationValidationError(
+            'Explicit local Firestore emulator host is required '
+            '(e.g. 127.0.0.1:8080).'
+        )
+
+    # Force a URL form so urlparse handles userinfo/path/query/fragment.
+    if '://' not in raw:
+        candidate = f'http://{raw}'
+    else:
+        candidate = raw
+
+    parsed = urlparse(candidate)
+    if parsed.scheme not in {'http'}:
+        raise PublicationValidationError(
+            f'Unsupported scheme {parsed.scheme!r}; only http:// to a local '
+            'emulator is allowed.'
+        )
+    if parsed.username is not None or parsed.password is not None:
+        raise PublicationValidationError(
+            'Userinfo is not allowed in the emulator destination.'
+        )
+    if parsed.path not in {'', '/'}:
+        raise PublicationValidationError(
+            'Paths are not allowed in the emulator destination.'
+        )
+    if parsed.params or parsed.query or parsed.fragment:
+        raise PublicationValidationError(
+            'Query/fragment parameters are not allowed in the emulator destination.'
+        )
+    if not parsed.hostname:
+        raise PublicationValidationError('Emulator destination hostname is required.')
+    if parsed.port is None:
+        raise PublicationValidationError(
+            'An explicit port is required (e.g. 127.0.0.1:8080).'
+        )
+    if not (1 <= int(parsed.port) <= 65535):
+        raise PublicationValidationError(f'Invalid emulator port: {parsed.port}')
+
+    hostname = _normalize_hostname(parsed.hostname)
+    if hostname not in _LOOPBACK_HOSTS:
+        raise PublicationValidationError(
+            f'Emulator host must be an exact loopback address '
+            f'(localhost / 127.0.0.1 / ::1), got {parsed.hostname!r}'
+        )
+    return project_id, hostname, int(parsed.port)
+
+
+def format_emulator_netloc(hostname: str, port: int) -> str:
+    if hostname == '::1':
+        return f'[::1]:{port}'
+    return f'{hostname}:{port}'
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: N802
+        raise urllib.error.HTTPError(
+            req.full_url,
+            code,
+            f'Redirects are not allowed for emulator traffic (→ {newurl})',
+            headers,
+            fp,
+        )
+
+
+def _to_firestore_value(value: Any) -> dict:
+    if value is None:
+        return {'nullValue': None}
+    if isinstance(value, bool):
+        return {'booleanValue': value}
+    if isinstance(value, int) and not isinstance(value, bool):
+        return {'integerValue': str(value)}
+    if isinstance(value, float):
+        return {'doubleValue': value}
+    if isinstance(value, str):
+        return {'stringValue': value}
+    if isinstance(value, list):
+        return {'arrayValue': {'values': [_to_firestore_value(v) for v in value]}}
+    if isinstance(value, dict):
+        return {
+            'mapValue': {
+                'fields': {k: _to_firestore_value(v) for k, v in value.items()}
+            }
+        }
+    raise TypeError(f'Unsupported Firestore value type: {type(value)!r}')
+
+
+def _from_firestore_value(node: dict) -> Any:
+    if 'nullValue' in node:
+        return None
+    if 'booleanValue' in node:
+        return bool(node['booleanValue'])
+    if 'integerValue' in node:
+        return int(node['integerValue'])
+    if 'doubleValue' in node:
+        return float(node['doubleValue'])
+    if 'stringValue' in node:
+        return node['stringValue']
+    if 'arrayValue' in node:
+        values = node['arrayValue'].get('values') or []
+        return [_from_firestore_value(v) for v in values]
+    if 'mapValue' in node:
+        fields = node['mapValue'].get('fields') or {}
+        return {k: _from_firestore_value(v) for k, v in fields.items()}
+    if 'timestampValue' in node:
+        return node['timestampValue']
+    raise TypeError(f'Unsupported Firestore value node: {node!r}')
+
+
+def _encode_document(data: dict) -> dict:
+    return {'fields': {k: _to_firestore_value(v) for k, v in data.items()}}
+
+
+def _decode_document(payload: dict) -> dict:
+    fields = payload.get('fields') or {}
+    return {k: _from_firestore_value(v) for k, v in fields.items()}
+
+
+class EmulatorFirestoreStorage:
+    """Privileged writer against the local Firestore emulator via REST.
+
+    Authenticated client writes remain denied by Security Rules. This adapter
+    uses the emulator admin bearer ``owner`` only (no cloud credentials).
+    Proxies and redirects are disabled so traffic cannot leave the validated
+    local destination.
+    """
+
+    def __init__(self, *, project_id: str, emulator_host: str):
+        project_id, hostname, port = require_emulator_destination(
+            project_id=project_id, emulator_host=emulator_host
+        )
+        self.project_id = project_id
+        self.hostname = hostname
+        self.port = port
+        self.emulator_host = format_emulator_netloc(hostname, port)
+        self._base = (
+            f'http://{self.emulator_host}/v1/projects/{project_id}/'
+            f'databases/(default)/documents'
+        )
+        # Disable system/environment proxies; reject redirects.
+        self._opener = urllib.request.build_opener(
+            urllib.request.ProxyHandler({}),
+            _NoRedirect,
+        )
+        self.lose_commit_response = False
+        # Test-only local fault injection: raise before HTTP dispatch.
+        self.fail_before_commit = None
+        # Observability for server-side precondition tests.
+        self.commit_attempts = 0
+        self.last_commit_http_status: int | None = None
+
+    def _request(
+        self,
+        method: str,
+        url: str,
+        *,
+        body: dict | None = None,
+    ) -> tuple[int, dict | None]:
+        # Hard-bind requests to the validated netloc.
+        parsed = urlparse(url)
+        expected = f'http://{self.emulator_host}'
+        if not url.startswith(expected + '/') and url != expected:
+            raise PublicationValidationError(
+                f'Refused non-local request URL {url!r} (expected {expected!r})'
+            )
+        if parsed.hostname and _normalize_hostname(parsed.hostname) not in _LOOPBACK_HOSTS:
+            raise PublicationValidationError(
+                f'Refused request hostname {parsed.hostname!r}'
+            )
+        data = None
+        headers = {
+            'Content-Type': 'application/json',
+            # Firestore emulator privileged/admin bypass — not a cloud credential.
+            'Authorization': 'Bearer owner',
+        }
+        if body is not None:
+            data = json.dumps(body).encode('utf-8')
+        request = urllib.request.Request(url, data=data, headers=headers, method=method)
+        try:
+            with self._opener.open(request, timeout=30) as response:
+                raw = response.read().decode('utf-8')
+                return response.status, (json.loads(raw) if raw else None)
+        except urllib.error.HTTPError as exc:
+            raw = exc.read().decode('utf-8')
+            try:
+                payload = json.loads(raw) if raw else None
+            except json.JSONDecodeError:
+                payload = {'raw': raw}
+            return exc.code, payload
+
+    def get(self, path: str) -> Optional[StoredDocument]:
+        url = f'{self._base}/{quote(path, safe="/")}'
+        status, payload = self._request('GET', url)
+        if status == 404:
+            return None
+        if status != 200 or not payload:
+            raise RuntimeError(f'Emulator GET failed ({status}): {payload}')
+        update_time = payload.get('updateTime')
+        if not update_time:
+            raise RuntimeError(f'Emulator GET missing updateTime for {path}')
+        return StoredDocument(data=_decode_document(payload), version=str(update_time))
+
+    def commit(self, ops: list[WriteOp]) -> None:
+        """Commit writes with server-enforced ``currentDocument`` preconditions."""
+        if not ops:
+            return
+        if self.fail_before_commit is not None:
+            self.fail_before_commit(ops)
+        writes = []
+        for op in ops:
+            name = (
+                f'projects/{self.project_id}/databases/(default)/documents/{op.path}'
+            )
+            write: dict[str, Any] = {
+                'update': {
+                    'name': name,
+                    **_encode_document(op.data),
+                }
+            }
+            if op.require_absent:
+                write['currentDocument'] = {'exists': False}
+            elif op.expected_version is not None:
+                write['currentDocument'] = {'updateTime': op.expected_version}
+            else:
+                raise ValueError(
+                    'WriteOp must set require_absent or expected_version'
+                )
+            writes.append(write)
+
+        commit_url = (
+            f'http://{self.emulator_host}/v1/projects/{self.project_id}/'
+            f'databases/(default)/documents:commit'
+        )
+        self.commit_attempts += 1
+        status, payload = self._request('POST', commit_url, body={'writes': writes})
+        self.last_commit_http_status = status
+        if status in (409, 412) or (
+            status == 400
+            and payload
+            and 'already exists' in json.dumps(payload).lower()
+        ):
+            raise PreconditionFailed(f'Emulator precondition failed ({status}): {payload}')
+        # Failed-precondition gRPC style wrappers
+        if status == 400 and payload:
+            err = json.dumps(payload).lower()
+            if 'failed_precondition' in err or 'already exists' in err:
+                raise PreconditionFailed(
+                    f'Emulator precondition failed ({status}): {payload}'
+                )
+        if status not in (200, 201):
+            raise RuntimeError(f'Emulator commit failed ({status}): {payload}')
+        if self.lose_commit_response:
+            self.lose_commit_response = False
+            raise RuntimeError(
+                'labeled fault injection: commit succeeded but response was lost'
+            )
+
+
+def patient_records_root(patient_id: str) -> str:
+    return f'patients/{patient_id}'

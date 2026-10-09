@@ -1,0 +1,104 @@
+"""Storage interface and in-memory test-harness transport.
+
+``InMemoryRecordStorage`` is a **test harness**, not a deployed ingestion
+service. It models versioned conditional/transactional publication semantics.
+"""
+
+from __future__ import annotations
+
+from copy import deepcopy
+from dataclasses import dataclass
+from typing import Callable, Optional, Protocol
+
+
+@dataclass(frozen=True)
+class StoredDocument:
+    """Document body plus the storage version observed at read time."""
+
+    data: dict
+    version: str
+
+
+@dataclass(frozen=True)
+class WriteOp:
+    """One document write inside an atomic batch.
+
+    Server-side (or harness-equivalent) preconditions:
+    - ``require_absent`` → create-only (exists == false)
+    - ``expected_version`` → update only if the live version still matches the
+      version observed when the publisher validated the read
+    """
+
+    path: str
+    data: dict
+    require_absent: bool = False
+    expected_version: Optional[str] = None
+
+
+class RecordStorage(Protocol):
+    def get(self, path: str) -> Optional[StoredDocument]:
+        ...
+
+    def commit(self, ops: list[WriteOp]) -> None:
+        """Apply all ops atomically or raise without partial application."""
+        ...
+
+
+class PreconditionFailed(RuntimeError):
+    """Create/update precondition rejected (conflict or lost race)."""
+
+
+class InMemoryRecordStorage:
+    """Process-local document map used as a labeled test harness."""
+
+    def __init__(self):
+        self._docs: dict[str, dict] = {}
+        self._versions: dict[str, int] = {}
+        self._clock = 0
+        self.commit_count = 0
+        self.fail_before_commit: Optional[Callable[[list[WriteOp]], None]] = None
+        # Labeled fault injection: commit succeeds locally, then raise as if the
+        # client lost the success response (retry must be idempotent).
+        self.lose_commit_response: bool = False
+
+    def get(self, path: str) -> Optional[StoredDocument]:
+        data = self._docs.get(path)
+        if data is None:
+            return None
+        return StoredDocument(data=deepcopy(data), version=str(self._versions[path]))
+
+    def snapshot(self) -> dict[str, dict]:
+        return {path: deepcopy(data) for path, data in self._docs.items()}
+
+    def commit(self, ops: list[WriteOp]) -> None:
+        if self.fail_before_commit is not None:
+            self.fail_before_commit(ops)
+        pending_data: dict[str, dict] = {}
+        pending_versions: dict[str, int] = {}
+        for op in ops:
+            current = self._docs.get(op.path)
+            current_version = self._versions.get(op.path)
+            if op.require_absent:
+                if current is not None:
+                    raise PreconditionFailed(f'Path already exists: {op.path}')
+                if op.expected_version is not None:
+                    raise ValueError('require_absent cannot set expected_version')
+            elif op.expected_version is not None:
+                if current is None or str(current_version) != str(op.expected_version):
+                    raise PreconditionFailed(f'Version precondition failed for {op.path}')
+            else:
+                raise ValueError(
+                    'WriteOp must set require_absent or expected_version '
+                    '(server-enforced precondition required).'
+                )
+            self._clock += 1
+            pending_data[op.path] = deepcopy(op.data)
+            pending_versions[op.path] = self._clock
+        self._docs.update(pending_data)
+        self._versions.update(pending_versions)
+        self.commit_count += 1
+        if self.lose_commit_response:
+            self.lose_commit_response = False
+            raise RuntimeError(
+                'labeled fault injection: commit succeeded but response was lost'
+            )

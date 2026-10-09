@@ -33,6 +33,16 @@ Run `python -m ai.verification.verify_step3d` from the repository root. Verifica
 uses synthetic inputs and temporary state files, reproducing 0/34/74/80 and checking
 full default-state and snapshot equality after reload.
 
+Patient-record **projection** and **emulator-only publication** live in
+`ai/runtime/records/` (see `RECORDS_PUBLICATION.md`):
+
+```bash
+python -m ai.verification.verify_record_projection
+python -m ai.verification.verify_record_publication
+```
+
+These paths do not change scoring, models, or client write denial.
+
 Contract loading is explicit and read-only: as in Step 3D, it requires
 `fall_risk_scoring_v1.maximum_score == 100`. Scores remain the tested V1 constants;
 this loader does not interpret arbitrary contract changes as new thresholds.

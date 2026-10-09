@@ -31,15 +31,18 @@ No Cloud Functions, Cloud Run, or paid search services.
 
 | Surface | What it proves | Status |
 |---|---|---|
-| Local Flutter analyze + full suite | Client session/access/list/detail UI against fakes | **Analysis clean**; **428/428** (authenticated-records Flutter milestone; reuse for this checkpoint — implementation inputs unchanged since that run) |
-| Release web build | Safe-path `flutter build web --release` via `subst` | **Successful** (local preview served from that build) |
-| Emulator authorization tests (`npm run test:rules`) | Security Rules allow/deny against `firestore.rules` | **102/102 passed**, run for the 2026-10-09 rules/index deploy |
-| Verified live rules/index deployment | Live ruleset equals local file; required composites `READY` | **Done** 2026-10-09 (details below) |
-| Real-account UI checks | Empty-state record access, link/unlink, session protection, profile/contact regressions | **9/9 user-reported passes** (checklist below) |
+| Local Flutter analyze + full suite | Client session/access/list/detail UI against fakes | **Analysis clean**; **432/432** (includes shared projector fixtures) |
+| Release web build | Safe-path `flutter build web --release` via `subst` | **Successful** at authenticated-records checkpoint (reused; not re-run this pass) |
+| Emulator authorization tests (`npm run test:rules`) | Security Rules allow/deny against `firestore.rules` | **107/107** (fixture-seeded publication auth + adapter-written auth) |
+| Python projection / publication harness | Engine → docs; identity; destination guards; replay | **PASS** (`verify_record_projection`, `verify_record_publication`) |
+| Python emulator adapter | Real `EmulatorFirestoreStorage` under local emulator | **PASS** (`npm run test:publication-emulator`; cwd fixed via `scripts/run_publication_emulator_python.mjs`) |
+| Verified live rules/index deployment | Live ruleset equals local file; required composites `READY` | **Done** 2026-10-09 (details below; not re-deployed this pass) |
+| Real-account UI checks | Empty-state record access, link/unlink, session protection, profile/contact regressions | **9/9 user-reported passes** at records-read checkpoint (not re-run this pass) |
 
-Populated live clinical records, ingestion/writers, wearables, and notifications
-remain **pending**. No clinical-record fixtures were written to real Auth
-accounts.
+Populated live clinical records, production ingestion, wearables, and notifications
+remain **pending**. Emulator-only publication is documented in
+`ai/runtime/RECORDS_PUBLICATION.md`. No clinical-record fixtures were written to
+real Auth accounts.
 
 Contract highlights (see `PATIENT_RECORDS.md`): durable ids use
 `sourceNamespace` = install + **allocation epoch** (counter resets change
@@ -267,17 +270,19 @@ Suites:
 | `test/link_workflow_rules.test.js` | Link/unlink lifecycle, races, forgery denials |
 | `test/link_adapter_transaction_rules.test.js` | Adapter-shaped read/write order under rules (JS SDK, not Flutter) |
 | `test/patient_records_rules.test.js` | Patient/Caretaker record reads, link-phase matrix, missing-doc gets, bounded queries, client write denial, regression on profile/contact/directory/link |
+| `test/patient_records_publication_rules.test.js` | **Fixture-seeded** auth: rules-disabled harness loads shared projector JSON |
+| `test/patient_records_adapter_auth.test.js` | **Adapter-written** auth: launches Python `PatientRecordPublisher`, then client reads (users/links only seeded by harness) |
 
 **Baseline before Stage 0 records:** `npm run test:rules` → **52/52** (checkpoint `b48de44` / prior link suite).
 
-**Stage 0 records + adapter query shapes:** previously **98/98**; after equal-timestamp
-multi-page pagination + revoke coverage: `npm run test:rules` → **101/101 passed**
-(project `demo-efrps-accounts`; includes `patient_records_rules.test.js`,
-`startAfterDocument` pagination, and patient/caretaker equal-timestamp page
-walks). No unintended evaluation / access-limit failures observed.
+**Authenticated records read milestone:** `npm run test:rules` → **102/102** (checkpoint `c80592d`).
+
+**Projection / emulator-publication milestone:** see `ai/runtime/RECORDS_PUBLICATION.md`.
+Rules suite is **107/107** (fixture-seeded + adapter-written publication auth).
 
 Concurrent link races use **separate authenticated client instances** and
 overlapping `runTransaction` first-pass reads. That is **JavaScript emulator
 coverage**, not Flutter adapter integration and not a live
-`efrps-development-35b58` write test. Record documents in tests are seeded only
-via the rules-disabled harness — never via client writes.
+`efrps-development-35b58` write test. Client writes to clinical record
+collections remain denied; fixture tests seed via the rules-disabled harness,
+while adapter-auth tests read documents written by the Python publisher.

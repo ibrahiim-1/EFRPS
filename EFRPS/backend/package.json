@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "test:rules": "firebase emulators:exec --only firestore --project demo-efrps-accounts \"npm test\"",
-    "test": "node --test --test-concurrency=1 test/account_profile_rules.test.js test/emergency_contact_rules.test.js test/link_workflow_rules.test.js test/link_adapter_transaction_rules.test.js test/patient_records_rules.test.js"
+    "test": "node --test --test-concurrency=1 test/account_profile_rules.test.js test/emergency_contact_rules.test.js test/link_workflow_rules.test.js test/link_adapter_transaction_rules.test.js test/patient_records_rules.test.js test/patient_records_publication_rules.test.js test/patient_records_adapter_auth.test.js",
+    "test:publication-emulator": "firebase emulators:exec --only firestore --project demo-efrps-accounts \"node scripts/run_publication_emulator_python.mjs\""
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^4.0.1",

@@ -5,8 +5,10 @@ Emergency Incident Log. Source of truth for `firestore.rules` under
 `patients/{patientId}/…`. Record **read** rules and the `activitySegments`
 composite are **live** on `efrps-development-35b58` / `(default)` as of
 ruleset `9d006239-fd9f-49f2-9f40-b04c8163f953` (see `README.md`). Authenticated
-Flutter read screens are in scope for this milestone. **Writers / ingestion
-remain out of scope** — all client writes to record collections stay denied.
+Flutter read screens are in scope. **Client writes remain denied.** An
+emulator-only privileged publication path exists under `ai/runtime/records/`
+(see `ai/runtime/RECORDS_PUBLICATION.md`); it is **not** a deployed ingestion
+service and must not target live projects.
 
 Emulator rules tests prove **authorization only**. They do not prove model
 inference, scoring correctness, or populated live clinical data.
@@ -125,7 +127,7 @@ patient monitoring clock / decision-layer clock family. Naive timestamps do
 Runtime counters (e.g. PFE) **restart**. An install id that survives process
 restarts is **not** enough if the counter resets inside that install.
 
-**`sourceNamespace`** (future writer; not implemented here) must include:
+**`sourceNamespace`** (emulator publication writer; see `ai/runtime/records/`) must include:
 
 1. A durable install / store id, and
 2. An **allocation epoch** that changes whenever the relevant runtime counter
@@ -209,11 +211,10 @@ do not change. Open/in-progress windows are out of scope for Stage-0 readers.
 Browse queries (`orderBy startTime desc limit N` across a patient) must not
 drive window gap/coverage math.
 
-**Future larger windows (not implemented):** writers split intervals so each
-published window has `segmentCount <= 499`. Publication consistency: publish
-all segment docs for a window, then write/finalize the window doc (or an
-equivalent atomic privileged write) so readers never observe a finalized
-window without its segments. Ingestion/writer details are out of Stage 0.
+**Publication:** the emulator-only publisher writes each bounded window and its
+segments atomically (`segmentCount <= 499`; oversized input rejected, never
+truncated). Larger future windows may be split by writers so each published
+window stays within the cap. Live/production ingestion remains out of scope.
 
 ## Risk snapshots (display projections)
 
@@ -304,7 +305,11 @@ disk-cache erasure.
 
 ## Client writes
 
-All client writes to record collections are **denied**. Emulator tests seed
-via the rules-disabled harness only, with synthetic Auth UIDs and
-contract-shaped payloads. Never copy demonstration fixtures into real Auth
-accounts or claim demo clinical ids are Auth subjects.
+All client writes to record collections are **denied**. Emulator tests may seed
+via the rules-disabled harness or consume Python-projected shared fixtures,
+always with synthetic Auth UIDs. Never copy demonstration fixtures into real
+Auth accounts or claim demo clinical ids are Auth subjects.
+
+Privileged publication for local emulator demos is documented in
+`ai/runtime/RECORDS_PUBLICATION.md` and fails closed unless an explicit local
+emulator endpoint and allowed demo project are supplied.
