@@ -1,0 +1,132 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
+
+import 'local_emulator_config.dart';
+
+/// Demo-only [FirebaseOptions] for the local Auth + Firestore emulators.
+///
+/// Deliberately distinct from live [DefaultFirebaseOptions]
+/// (`efrps-development-35b58`). ApiKey/appId are placeholders accepted by the
+/// Auth emulator — they are not cloud credentials.
+FirebaseOptions localEmulatorFirebaseOptions(LocalEmulatorConfig config) {
+  return FirebaseOptions(
+    apiKey: 'demo-efrps-local-emulator-key',
+    appId: '1:000000000000:web:localemulatordemo',
+    messagingSenderId: '000000000000',
+    projectId: config.projectId,
+    authDomain: '${config.projectId}.firebaseapp.com',
+    storageBucket: '${config.projectId}.appspot.com',
+  );
+}
+
+/// Result of connecting to validated local emulators.
+class LocalEmulatorBootstrap {
+  const LocalEmulatorBootstrap({
+    required this.config,
+    required this.app,
+    required this.auth,
+    required this.firestore,
+  });
+
+  final LocalEmulatorConfig config;
+  final FirebaseApp app;
+  final FirebaseAuth auth;
+  final FirebaseFirestore firestore;
+}
+
+/// Initialize Firebase against the demo project and connect Auth + Firestore
+/// emulators. Disables Firestore persistent disk cache before any reads.
+///
+/// Throws [LocalEmulatorConfigException] (or wraps Firebase errors) rather than
+/// falling back to the live development project.
+Future<LocalEmulatorBootstrap> bootstrapLocalEmulators({
+  LocalEmulatorConfig? config,
+  FirebaseApp Function()? existingApp,
+}) async {
+  final resolved = config ?? LocalEmulatorConfig.defaults();
+  if (resolved.projectId != kLocalEmulatorDemoProjectId) {
+    throw LocalEmulatorConfigException(
+      'Refusing bootstrap for project "${resolved.projectId}".',
+    );
+  }
+
+  final FirebaseApp app;
+  try {
+    final existing = existingApp?.call();
+    if (existing != null) {
+      if (existing.options.projectId != resolved.projectId) {
+        throw LocalEmulatorConfigException(
+          'Existing Firebase app project "${existing.options.projectId}" '
+          'does not match local emulator project "${resolved.projectId}".',
+        );
+      }
+      app = existing;
+    } else if (Firebase.apps.isNotEmpty) {
+      final current = Firebase.app();
+      if (current.options.projectId != resolved.projectId) {
+        throw LocalEmulatorConfigException(
+          'Firebase is already initialized for project '
+          '"${current.options.projectId}". The local emulator entry point '
+          'requires "$kLocalEmulatorDemoProjectId" and will not fall back '
+          'to a live project.',
+        );
+      }
+      app = current;
+    } else {
+      app = await Firebase.initializeApp(
+        options: localEmulatorFirebaseOptions(resolved),
+      );
+    }
+  } on LocalEmulatorConfigException {
+    rethrow;
+  } catch (error) {
+    throw LocalEmulatorConfigException(
+      'Failed to initialize Firebase for the local emulator project: $error',
+    );
+  }
+
+  if (app.options.projectId != kLocalEmulatorDemoProjectId) {
+    throw LocalEmulatorConfigException(
+      'Initialized project "${app.options.projectId}" is not the allowed '
+      'demo emulator project.',
+    );
+  }
+
+  final auth = FirebaseAuth.instanceFor(app: app);
+  final firestore = FirebaseFirestore.instanceFor(app: app);
+
+  // Disable durable offline persistence before any reads begin.
+  firestore.settings = const Settings(persistenceEnabled: false);
+
+  final authHost = resolved.authHost == '::1' ? '127.0.0.1' : resolved.authHost;
+  final firestoreHost = resolved.firestoreHost == '::1'
+      ? '127.0.0.1'
+      : resolved.firestoreHost;
+
+  try {
+    await auth.useAuthEmulator(authHost, resolved.authPort);
+    firestore.useFirestoreEmulator(firestoreHost, resolved.firestorePort);
+  } catch (error) {
+    throw LocalEmulatorConfigException(
+      'Failed to connect Auth/Firestore emulators at '
+      '${resolved.authEndpoint} / ${resolved.firestoreEndpoint}: $error',
+    );
+  }
+
+  if (kDebugMode) {
+    debugPrint(
+      'Local emulator bootstrap: project=${resolved.projectId} '
+      'auth=${resolved.authEndpoint} firestore=${resolved.firestoreEndpoint} '
+      'persistence=disabled',
+    );
+  }
+
+  return LocalEmulatorBootstrap(
+    config: resolved,
+    app: app,
+    auth: auth,
+    firestore: firestore,
+  );
+}

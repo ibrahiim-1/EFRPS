@@ -16,6 +16,7 @@ import 'fake_patient_record_service.dart';
 class TestEfrpsHarness {
   TestEfrpsHarness({
     this.enableDevelopmentPreviews = true,
+    this.showLocalTestEnvironmentBanner = false,
     FakeAuthService? auth,
     FakeAccountProfileService? profiles,
     FakeEmergencyContactService? contacts,
@@ -36,6 +37,7 @@ class TestEfrpsHarness {
   }
 
   final bool enableDevelopmentPreviews;
+  final bool showLocalTestEnvironmentBanner;
   final FakeAuthService auth;
   final FakeAccountProfileService profiles;
   final FakeEmergencyContactService contacts;
@@ -55,6 +57,7 @@ class TestEfrpsHarness {
       caretakerLinkService: links,
       patientRecordService: records,
       enableDevelopmentPreviews: enableDevelopmentPreviews,
+      showLocalTestEnvironmentBanner: showLocalTestEnvironmentBanner,
     );
   }
 
@@ -71,6 +74,7 @@ class TestEfrpsHarness {
 Future<TestEfrpsHarness> pumpTestEfrpsApp(
   WidgetTester tester, {
   bool enableDevelopmentPreviews = true,
+  bool showLocalTestEnvironmentBanner = false,
   FakeAuthService? auth,
   FakeAccountProfileService? profiles,
   FakeEmergencyContactService? contacts,
@@ -80,6 +84,7 @@ Future<TestEfrpsHarness> pumpTestEfrpsApp(
 }) async {
   final harness = TestEfrpsHarness(
     enableDevelopmentPreviews: enableDevelopmentPreviews,
+    showLocalTestEnvironmentBanner: showLocalTestEnvironmentBanner,
     auth: auth,
     profiles: profiles,
     contacts: contacts,

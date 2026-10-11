@@ -35,6 +35,7 @@ class EfrpsApp extends StatefulWidget {
     required this.caretakerLinkService,
     required this.patientRecordService,
     this.enableDevelopmentPreviews = false,
+    this.showLocalTestEnvironmentBanner = false,
   });
 
   final AuthSessionController authSession;
@@ -48,6 +49,9 @@ class EfrpsApp extends StatefulWidget {
   /// When true, owns one shared [DevelopmentPreviewServices] for debug preview
   /// routes only. Authenticated Ready dashboards stay outside that tree.
   final bool enableDevelopmentPreviews;
+
+  /// When true, shows a small non-clinical local-test banner (emulator entry).
+  final bool showLocalTestEnvironmentBanner;
 
   @override
   State<EfrpsApp> createState() => _EfrpsAppState();
@@ -222,9 +226,42 @@ class _EfrpsAppState extends State<EfrpsApp> {
       child: MaterialApp(
         key: ValueKey<int>(_navigatorEpoch),
         navigatorKey: _navigatorKey,
-        title: 'EFRPS',
+        title: widget.showLocalTestEnvironmentBanner
+            ? 'EFRPS (local test)'
+            : 'EFRPS',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light(),
+        builder: widget.showLocalTestEnvironmentBanner
+            ? (context, child) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Material(
+                      color: const Color(0xFF1B4F72),
+                      child: SafeArea(
+                        bottom: false,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          child: Text(
+                            'Local test environment — synthetic data',
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.labelMedium
+                                ?.copyWith(
+                                  color: Colors.white,
+                                  decoration: TextDecoration.none,
+                                ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Expanded(child: child ?? const SizedBox.shrink()),
+                  ],
+                );
+              }
+            : null,
         home: const AccountSessionGate(),
       ),
     );

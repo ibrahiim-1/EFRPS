@@ -371,7 +371,16 @@ void main() {
           message: 'denied',
         ),
       );
-      expect(denied.code, LinkServiceErrorCode.actorMismatch);
+      expect(denied.code, LinkServiceErrorCode.permissionDenied);
+      expect(denied.message, contains('security rules'));
+
+      final actor = mapFirestoreLinkError(
+        const CaretakerLinkException(
+          LinkServiceErrorCode.actorMismatch,
+          'Only the linked caretaker may approve this unlink request.',
+        ),
+      );
+      expect(actor.code, LinkServiceErrorCode.actorMismatch);
 
       final missing = mapFirestoreLinkError(
         FirebaseException(

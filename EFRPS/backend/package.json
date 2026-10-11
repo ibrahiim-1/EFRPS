@@ -4,8 +4,15 @@
   "type": "module",
   "scripts": {
     "test:rules": "firebase emulators:exec --only firestore --project demo-efrps-accounts \"npm test\"",
-    "test": "node --test --test-concurrency=1 test/account_profile_rules.test.js test/emergency_contact_rules.test.js test/link_workflow_rules.test.js test/link_adapter_transaction_rules.test.js test/patient_records_rules.test.js test/patient_records_publication_rules.test.js test/patient_records_adapter_auth.test.js",
-    "test:publication-emulator": "firebase emulators:exec --only firestore --project demo-efrps-accounts \"node scripts/run_publication_emulator_python.mjs\""
+    "test": "node --test --test-concurrency=1 test/account_profile_rules.test.js test/emergency_contact_rules.test.js test/link_workflow_rules.test.js test/link_adapter_transaction_rules.test.js test/patient_records_rules.test.js test/patient_records_publication_rules.test.js test/patient_records_adapter_auth.test.js test/populated_relationship_harness.test.js",
+    "test:populated-relationship": "node --test --test-concurrency=1 test/populated_relationship_harness.test.js",
+    "test:publication-emulator": "firebase emulators:exec --only firestore --project demo-efrps-accounts \"node scripts/run_publication_emulator_python.mjs\"",
+    "emulators:local": "firebase emulators:start --only auth,firestore --project demo-efrps-accounts",
+    "emulators:populated-rev2": "firebase emulators:start --config firebase.populated-rev2-manual.json --only auth,firestore --project demo-efrps-accounts",
+    "setup:populated-records": "node scripts/run_populated_records_setup.mjs",
+    "setup:populated-records:exec": "firebase emulators:exec --only auth,firestore --project demo-efrps-accounts \"node scripts/run_populated_records_setup.mjs\"",
+    "repair:populated-relationship": "node scripts/run_repair_populated_relationship.mjs",
+    "test:populated-fixtures": "firebase emulators:exec --config firebase.populated-verify.json --only firestore --project demo-efrps-accounts \"node scripts/run_populated_fixture_verify.mjs\""
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^4.0.1",

@@ -126,6 +126,9 @@ class AuthenticatedUnlinkRequestsPanel extends StatelessWidget {
       return switch (error.code) {
         LinkServiceErrorCode.actorMismatch =>
           'Only the linked caretaker may decide this unlink request.',
+        LinkServiceErrorCode.permissionDenied =>
+          'This unlink action was denied. The relationship may be incomplete '
+              'or not writable from this account.',
         LinkServiceErrorCode.conflictingDecision =>
           'That unlink request already has a conflicting decision.',
         LinkServiceErrorCode.relationshipEnded =>

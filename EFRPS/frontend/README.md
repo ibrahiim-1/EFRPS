@@ -66,7 +66,8 @@ flutter doctor --android-licenses
 | Authenticated Patient/Caretaker activity / risk / incident **read** screens | **Implemented (this milestone)** — session/access gated; empty-state live checks passed |
 | Wearable inference pipeline in the signed-in app | **Pending** |
 | Push / notification delivery | **Pending** |
-| Populated live clinical records / ingestion / writers | **Pending** |
+| Populated live clinical records / ingestion / writers | **Pending** (live project) |
+| Populated **emulator** Flutter UI (Auth + Firestore + Python publisher) | **Implemented** — see `backend/POPULATED_RECORDS_EMULATOR.md` |
 
 Development preview demos remain available behind `enableDevelopmentPreviews`
 and are separate from authenticated Firestore adapters.
@@ -87,14 +88,16 @@ Patient). Includes:
 
 | Layer | What it is | Latest evidence |
 |---|---|---|
-| Flutter analyze + full unit/widget/regression suite | Client logic against fakes; no live Firebase required | **No issues**; **428/428** |
-| Release web build | Safe-path `subst` + `flutter build web --release` | **Successful** |
-| JavaScript Firestore emulator rules tests | `backend` `npm run test:rules` against local `firestore.rules` | **102/102**, run for rules/index deploy |
+| Flutter analyze + full unit/widget/regression suite | Client logic against fakes; no live Firebase required | **No issues**; **444/444** (populated-emulator checkpoint) |
+| Release web build | Safe-path `subst` + `flutter build web --release` | **Successful** (populated-emulator checkpoint) |
+| JavaScript Firestore emulator rules / harness | `backend` rules suite + `test:populated-relationship` | Relationship harness **4/4** (this milestone); full rules suite reused when rules unchanged |
+| Populated emulator fixtures (Python / isolated 8088) | Partial-gap + page-boundary ties | **PASS** (`verify_populated_fixture_revision` / `test:populated-fixtures`) |
 | Verified live rules/index deployment | `efrps-development-35b58` / `(default)` | Ruleset `9d006239-fd9f-49f2-9f40-b04c8163f953`; source matched local at deploy; **10/10** composites **READY** |
-| Manual live UI checks | Signed-in empty-state access, link/unlink, session protection, regressions | **User-reported 9/9 passed** |
+| Manual live UI checks (empty-state era) | Signed-in empty-state access, link/unlink, session protection | **User-reported 9/9 passed** (prior) |
+| Manual populated-emulator checks | See `POPULATED_RECORDS_EMULATOR.md` | **4/4** earlier + **rev2 2026-10-11** user-reported passes |
 
 None of these alone substitutes for the others. Manual checks do **not** prove
-populated clinical data.
+populated **live** clinical data.
 
 ### Manual live checks (user-reported 9/9)
 

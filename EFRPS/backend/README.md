@@ -280,6 +280,11 @@ Suites:
 **Projection / emulator-publication milestone:** see `ai/runtime/RECORDS_PUBLICATION.md`.
 Rules suite is **107/107** (fixture-seeded + adapter-written publication auth).
 
+**Populated-records Flutter emulator milestone:** see `POPULATED_RECORDS_EMULATOR.md`
+(Auth + Firestore + Python publisher + `main_emulator.dart`). Relationship harness
+`npm run test:populated-relationship` → **4/4**; fixture revision
+`npm run test:populated-fixtures` → **PASS**.
+
 Concurrent link races use **separate authenticated client instances** and
 overlapping `runTransaction` first-pass reads. That is **JavaScript emulator
 coverage**, not Flutter adapter integration and not a live

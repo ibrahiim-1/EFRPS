@@ -335,9 +335,12 @@ CaretakerLinkException mapFirestoreLinkError(Object error) {
   }
   if (error is FirebaseException) {
     if (error.code == 'permission-denied') {
+      // Generic rules denial — not an explicit caretaker-ID mismatch check.
+      // actorMismatch is reserved for in-app identity comparisons.
       return CaretakerLinkException(
-        LinkServiceErrorCode.actorMismatch,
-        'This link action is not permitted for the signed-in account.',
+        LinkServiceErrorCode.permissionDenied,
+        'This link action was denied by security rules. '
+        'The relationship or request may be incomplete or not writable.',
         cause: error,
       );
     }

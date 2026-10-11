@@ -9,6 +9,7 @@ import '../../../core/theme/app_theme.dart';
 import '../emergency/presentation/fall_confirmation_demo_screen.dart';
 import 'activity_history_screen.dart';
 import 'authenticated_activity_history_screen.dart';
+import 'authenticated_dashboard_risk_summary.dart';
 import 'authenticated_incident_log_screen.dart';
 import 'authenticated_risk_assessment_screen.dart';
 import 'caretaker_links_screen.dart';
@@ -190,12 +191,17 @@ class PatientDashboardScreen extends StatelessWidget {
                               'Connect your wearable to receive movement observations.',
                         ),
                         const SizedBox(height: 16),
-                        const DashboardInfoCard(
-                          label: 'Latest risk assessment',
-                          value: 'No assessment available',
-                          detail:
-                              'The risk score is not a percentage chance of falling.',
-                        ),
+                        if (!isDevelopmentPreview &&
+                            accountIdentity != null &&
+                            AppSessionScope.maybeOf(context) != null)
+                          const AuthenticatedDashboardRiskSummary()
+                        else
+                          const DashboardInfoCard(
+                            label: 'Latest risk assessment',
+                            value: 'No assessment available',
+                            detail:
+                                'The risk score is not a percentage chance of falling.',
+                          ),
                         const SizedBox(height: 24),
                         FilledButton(
                           onPressed: () {

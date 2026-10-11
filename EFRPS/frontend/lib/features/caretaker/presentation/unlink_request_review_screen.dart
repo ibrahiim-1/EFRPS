@@ -246,6 +246,9 @@ class _UnlinkRequestReviewScreenState extends State<UnlinkRequestReviewScreen> {
         return 'This unlink request is no longer available.';
       case LinkServiceErrorCode.actorMismatch:
         return 'Only the linked caretaker can decide this unlink request.';
+      case LinkServiceErrorCode.permissionDenied:
+        return 'This unlink action was denied. The relationship may be '
+            'incomplete or not writable from this account.';
       case LinkServiceErrorCode.conflictingDecision:
         return 'This request was already decided differently.';
       case LinkServiceErrorCode.relationshipEnded:

@@ -15,6 +15,8 @@ import json
 import urllib.error
 import urllib.request
 from copy import deepcopy
+from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Any, Optional
 from urllib.parse import quote, urlparse
 
@@ -23,6 +25,27 @@ from .storage import PreconditionFailed, StoredDocument, WriteOp
 
 ALLOWED_DEMO_PROJECTS = frozenset({'demo-efrps-accounts', 'demo-efrps-records'})
 _LOOPBACK_HOSTS = frozenset({'localhost', '127.0.0.1', '::1'})
+
+
+@dataclass(frozen=True)
+class FirestoreTimestamp:
+    """RFC3339 timestamp for Firestore REST ``timestampValue`` encoding."""
+
+    rfc3339: str
+
+    @classmethod
+    def utc_now(cls) -> 'FirestoreTimestamp':
+        return cls(
+            datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.%f')[:-3] + 'Z'
+        )
+
+    @classmethod
+    def from_datetime(cls, value: datetime) -> 'FirestoreTimestamp':
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=timezone.utc)
+        else:
+            value = value.astimezone(timezone.utc)
+        return cls(value.strftime('%Y-%m-%dT%H:%M:%S.%f')[:-3] + 'Z')
 
 
 def _normalize_hostname(host: str) -> str:
@@ -119,6 +142,10 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 def _to_firestore_value(value: Any) -> dict:
     if value is None:
         return {'nullValue': None}
+    if isinstance(value, FirestoreTimestamp):
+        return {'timestampValue': value.rfc3339}
+    if isinstance(value, datetime):
+        return {'timestampValue': FirestoreTimestamp.from_datetime(value).rfc3339}
     if isinstance(value, bool):
         return {'booleanValue': value}
     if isinstance(value, int) and not isinstance(value, bool):

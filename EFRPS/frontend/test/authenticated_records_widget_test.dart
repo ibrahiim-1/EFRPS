@@ -119,6 +119,92 @@ void seedActiveLink(FakeCaretakerLinkService links) {
 }
 
 void main() {
+  testWidgets('dashboard risk summary shows confirmed score and clears on loss', (
+    tester,
+  ) async {
+    await useTallSurface(tester);
+    final records = FakePatientRecordService();
+    records.emitRisk(
+      'patient-1',
+      PatientRecordDocumentObservation(
+        value: fakeRisk(patientId: 'patient-1'),
+        isFromCache: false,
+        hasPendingWrites: false,
+      ),
+    );
+
+    final harness = await pumpSignedIn(
+      tester: tester,
+      role: AccountRole.patient,
+      uid: 'patient-1',
+      email: 'patient@example.com',
+      displayName: 'Pat',
+      records: records,
+    );
+
+    expect(find.byType(PatientDashboardScreen), findsOneWidget);
+    expect(find.textContaining('10 / 100 — LOW'), findsOneWidget);
+    expect(find.textContaining('Assessed: 2026-03-15T10:05:00'), findsOneWidget);
+
+    await harness.auth.signOut();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('10 / 100 — LOW'), findsNothing);
+  });
+
+  testWidgets('dashboard risk summary ignores unconfirmed cache observations', (
+    tester,
+  ) async {
+    await useTallSurface(tester);
+    final records = FakePatientRecordService();
+    records.emitRisk(
+      'patient-1',
+      PatientRecordDocumentObservation(
+        value: fakeRisk(patientId: 'patient-1'),
+        isFromCache: true,
+        hasPendingWrites: false,
+      ),
+    );
+
+    await pumpSignedIn(
+      tester: tester,
+      role: AccountRole.patient,
+      uid: 'patient-1',
+      email: 'patient@example.com',
+      records: records,
+    );
+
+    expect(find.textContaining('10 / 100'), findsNothing);
+    expect(find.textContaining('Confirming'), findsOneWidget);
+  });
+
+  testWidgets('dashboard risk summary shows confirmed-empty state', (
+    tester,
+  ) async {
+    await useTallSurface(tester);
+    final records = FakePatientRecordService();
+    records.emitRisk(
+      'patient-1',
+      const PatientRecordDocumentObservation.missing(
+        isFromCache: false,
+        hasPendingWrites: false,
+      ),
+    );
+
+    await pumpSignedIn(
+      tester: tester,
+      role: AccountRole.patient,
+      uid: 'patient-1',
+      email: 'patient@example.com',
+      records: records,
+    );
+
+    expect(find.text('No assessment available'), findsOneWidget);
+    expect(
+      find.textContaining('No risk assessment snapshot is recorded yet'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('patient self-access opens risk with server-confirmed snapshot', (
     tester,
   ) async {

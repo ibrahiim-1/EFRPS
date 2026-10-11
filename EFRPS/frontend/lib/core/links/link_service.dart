@@ -16,6 +16,7 @@ enum LinkServiceErrorCode {
   unknownRequest,
   patientAlreadyPendingOrLinked,
   actorMismatch,
+  permissionDenied,
   conflictingDecision,
   noActiveRelationship,
   relationshipEnded,

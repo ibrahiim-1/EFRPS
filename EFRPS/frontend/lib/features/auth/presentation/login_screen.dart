@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/auth/auth_models.dart';
@@ -328,13 +327,13 @@ class _LoginScreenState extends State<LoginScreen> {
                                   },
                             child: const Text('Register a hospital'),
                           ),
-                          if (kDebugMode) ...[
+                          // Explicit preview shell only — not kDebugMode.
+                          // Emulator entry sets enableDevelopmentPreviews:false.
+                          if (scope?.developmentPreview != null) ...[
                             const SizedBox(height: 16),
                             TextButton(
                               onPressed: () {
-                                AppSessionScope.maybeOf(
-                                  context,
-                                )?.openDevelopmentPreview(
+                                scope!.openDevelopmentPreview(
                                   const PatientDashboardScreen(
                                     isDevelopmentPreview: true,
                                   ),
@@ -347,9 +346,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                             TextButton(
                               onPressed: () {
-                                AppSessionScope.maybeOf(
-                                  context,
-                                )?.openDevelopmentPreview(
+                                scope!.openDevelopmentPreview(
                                   const CaretakerDashboardScreen(
                                     isDevelopmentPreview: true,
                                   ),
@@ -365,9 +362,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                             TextButton(
                               onPressed: () {
-                                AppSessionScope.maybeOf(
-                                  context,
-                                )?.openDevelopmentPreview(
+                                scope!.openDevelopmentPreview(
                                   const HospitalDashboardScreen(
                                     isDevelopmentPreview: true,
                                   ),
@@ -380,9 +375,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                             TextButton(
                               onPressed: () {
-                                AppSessionScope.maybeOf(
-                                  context,
-                                )?.openDevelopmentPreview(
+                                scope!.openDevelopmentPreview(
                                   const AdminDashboardScreen(
                                     isDevelopmentPreview: true,
                                   ),

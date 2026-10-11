@@ -229,6 +229,9 @@ class _LinkRequestReviewScreenState extends State<LinkRequestReviewScreen> {
         return 'This link request is no longer available.';
       case LinkServiceErrorCode.actorMismatch:
         return 'Only the caretaker who received this request can decide it.';
+      case LinkServiceErrorCode.permissionDenied:
+        return 'This link action was denied. The request or relationship may '
+            'be incomplete or not writable from this account.';
       case LinkServiceErrorCode.conflictingDecision:
         return 'This request was already decided differently.';
       case LinkServiceErrorCode.relationshipEnded:

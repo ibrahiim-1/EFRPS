@@ -127,6 +127,9 @@ class AuthenticatedLinkRequestsPanel extends StatelessWidget {
       return switch (error.code) {
         LinkServiceErrorCode.actorMismatch =>
           'Only the addressed caretaker may decide this request.',
+        LinkServiceErrorCode.permissionDenied =>
+          'This link action was denied. The request or relationship may be '
+              'incomplete or not writable from this account.',
         LinkServiceErrorCode.conflictingDecision =>
           'That request already has a conflicting decision.',
         LinkServiceErrorCode.relationshipEnded =>

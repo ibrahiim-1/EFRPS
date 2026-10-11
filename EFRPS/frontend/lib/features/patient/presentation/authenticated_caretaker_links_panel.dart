@@ -86,6 +86,9 @@ class _AuthenticatedCaretakerLinksPanelState
           'That caretaker account is not available.',
         LinkServiceErrorCode.actorMismatch =>
           'You do not have permission to send this link request.',
+        LinkServiceErrorCode.permissionDenied =>
+          'This link action was denied by security rules. Try again or check '
+              'the account session.',
         _ =>
           'Could not send the link request right now. Check your connection '
               'and try again.',

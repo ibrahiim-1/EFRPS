@@ -1,4 +1,4 @@
-# Raw datasets
+﻿# Raw datasets
 datasets/Raw/
 
 # Large generated model arrays
@@ -20,3 +20,11 @@ __pycache__/
 .venv/
 venv/
 .env
+# Local emulator populated-records state / manifests (synthetic only)
+ai/evaluation/RecordPublication/populated_emulator_state/
+ai/evaluation/RecordPublication/populated_emulator_state_rev2_manual/
+ai/evaluation/RecordPublication/replay_state/
+**/firestore-debug.log
+**/auth-debug.log
+**/firebase-debug.log
+**/ui-debug.log
