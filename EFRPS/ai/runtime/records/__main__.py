@@ -8,6 +8,14 @@ Examples (from ``EFRPS/``):
     --emulator-host 127.0.0.1:8080 \\
     --state-dir ai/evaluation/RecordPublication/replay_state \\
     --scenario demo
+
+  python -m ai.runtime.records sensor-replay \\
+    --patient-id emu_patient_sensor_replay_001 \\
+    --project-id demo-efrps-accounts \\
+    --emulator-host 127.0.0.1:8210 \\
+    --state-dir ai/evaluation/SensorReplay/replay_state \\
+    --install-id install_sensor_replay_1 \\
+    --seed-profile
 """
 
 from __future__ import annotations
@@ -25,6 +33,7 @@ from .allocation import AllocationStore
 from .emulator_storage import EmulatorFirestoreStorage, require_emulator_destination
 from .errors import PublicationError, PublicationValidationError
 from .projection import PatientRecordProjector
+from ..sensor_replay import DEFAULT_INSTALL_ID, DEFAULT_PATIENT_ID, DEFAULT_STATE_DIR, run_selected_sensor_replay
 from .replay import ReplayBundleStore, prepare_and_persist_replay, publish_replay_bundle
 
 
@@ -112,6 +121,25 @@ def cmd_replay(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_sensor_replay(args: argparse.Namespace) -> int:
+    manifest = run_selected_sensor_replay(
+        patient_id=args.patient_id,
+        install_id=args.install_id,
+        project_id=args.project_id,
+        emulator_host=args.emulator_host,
+        state_dir=args.state_dir,
+        fresh_allocation=args.fresh_allocation,
+        seed_profile=args.seed_profile,
+    )
+    text = json.dumps(manifest, indent=2)
+    print(text)
+    if args.manifest_path:
+        dest = Path(args.manifest_path)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(text + '\n', encoding='utf-8')
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog='python -m ai.runtime.records',
@@ -131,6 +159,32 @@ def main(argv: list[str] | None = None) -> int:
     replay.add_argument('--fresh-allocation', action='store_true')
     replay.add_argument('--scenario', default='demo')
     replay.set_defaults(func=cmd_replay)
+
+    sensor = sub.add_parser(
+        'sensor-replay',
+        help='Replay one recorded SisFall sample through real inference into an emulator',
+    )
+    sensor.add_argument('--patient-id', default=DEFAULT_PATIENT_ID)
+    sensor.add_argument('--project-id', default='demo-efrps-accounts')
+    sensor.add_argument(
+        '--emulator-host',
+        required=True,
+        help='Explicit loopback Firestore emulator host:port (do not use the manual 8080 stack)',
+    )
+    sensor.add_argument('--state-dir', default=str(DEFAULT_STATE_DIR))
+    sensor.add_argument('--install-id', default=DEFAULT_INSTALL_ID)
+    sensor.add_argument('--fresh-allocation', action='store_true')
+    sensor.add_argument(
+        '--seed-profile',
+        action='store_true',
+        help=(
+            'Create a missing harness Firestore users document only '
+            '(not Firebase Auth). Refuses to mutate an existing non-patient '
+            'or inactive profile'
+        ),
+    )
+    sensor.add_argument('--manifest-path', default=None)
+    sensor.set_defaults(func=cmd_sensor_replay)
 
     args = parser.parse_args(argv)
     try:

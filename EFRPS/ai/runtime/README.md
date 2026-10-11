@@ -43,6 +43,15 @@ python -m ai.verification.verify_record_publication
 
 These paths do not change scoring, models, or client write denial.
 
+Recorded-sensor replay (SisFall file → live preprocess → real TFLite → publisher)
+is documented in `SENSOR_REPLAY.md`:
+
+```bash
+python -m ai.verification.verify_sensor_replay
+python -m ai.runtime.records sensor-replay --emulator-host 127.0.0.1:8210 --seed-profile
+# Isolated Firestore :8210 only. --seed-profile is a harness users document, not Auth.
+```
+
 Contract loading is explicit and read-only: as in Step 3D, it requires
 `fall_risk_scoring_v1.maximum_score == 100`. Scores remain the tested V1 constants;
 this loader does not interpret arbitrary contract changes as new thresholds.

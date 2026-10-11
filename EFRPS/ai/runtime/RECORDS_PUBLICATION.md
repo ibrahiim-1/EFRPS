@@ -51,6 +51,22 @@ Behavior:
 retries omit that flag. A crash between bundle and allocation persistence
 leaves a detectable mismatch that resume refuses.
 
+Recorded IMU replay (real TFLite, isolated emulator :8210) is a separate
+command; see `SENSOR_REPLAY.md`. The sensor-replay command rejects reserved
+manual-stack ports 8080/9099/8200/9200 before seeding or publication. Seeded
+`emu_patient_sensor_replay_001` is a harness Firestore users document only —
+not a Firebase Auth account.
+
+```bash
+python -m ai.runtime.records sensor-replay \
+  --patient-id emu_patient_sensor_replay_001 \
+  --project-id demo-efrps-accounts \
+  --emulator-host 127.0.0.1:8210 \
+  --state-dir ai/evaluation/SensorReplay/replay_state \
+  --install-id install_sensor_replay_1 \
+  --seed-profile
+```
+
 ### Generated / state paths
 
 | Path | Purpose |
@@ -123,9 +139,13 @@ uses bearer `owner` only — never Application Default / cloud credentials.
 | Adapter-written rules | `patient_records_adapter_auth.test.js` (via `npm run test:rules`) | Auth matrix against documents **written by the Python publisher** (users/relationships only seeded by harness) |
 | Full rules suite | `cd backend && npm run test:rules` | All of the above JS surfaces |
 | Flutter shared fixtures | `flutter test test/shared_record_fixture_parsing_test.dart` | Parser/assembly of projector JSON |
+| Recorded-sensor replay wiring | `python -m ai.verification.verify_sensor_replay` | SisFall conversion, bound resume evidence, real/mock mismatch, profile non-mutation, reserved ports, real TFLite on the selected clip |
+| Isolated recorded-sensor emulator | `cd backend && npm run test:sensor-replay-emulator` | Two independent disposable Firestore :8210 invocations, each first-publish + resume on fresh temp state. Harness users document only; not Auth/login UI |
 
 Synthetic decision-engine replay does **not** prove sensor inference or
-populated live clinical UI.
+populated live clinical UI. Recorded-sensor replay proves the existing live
+pipeline on one SisFall clip; it does **not** prove clinical validity or a
+populated UI until a user inspects that isolated emulator.
 
 ## Remaining limitations
 
