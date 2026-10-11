@@ -10,6 +10,7 @@ Examples (from ``EFRPS/``):
     --scenario demo
 
   python -m ai.runtime.records sensor-replay \\
+    --catalog walking_adl \\
     --patient-id emu_patient_sensor_replay_001 \\
     --project-id demo-efrps-accounts \\
     --emulator-host 127.0.0.1:8210 \\
@@ -33,6 +34,7 @@ from .allocation import AllocationStore
 from .emulator_storage import EmulatorFirestoreStorage, require_emulator_destination
 from .errors import PublicationError, PublicationValidationError
 from .projection import PatientRecordProjector
+from ..sensor_recordings import CATALOG_FALL_TRAIN, CATALOG_WALKING_ADL
 from ..sensor_replay import DEFAULT_INSTALL_ID, DEFAULT_PATIENT_ID, DEFAULT_STATE_DIR, run_selected_sensor_replay
 from .replay import ReplayBundleStore, prepare_and_persist_replay, publish_replay_bundle
 
@@ -123,6 +125,7 @@ def cmd_replay(args: argparse.Namespace) -> int:
 
 def cmd_sensor_replay(args: argparse.Namespace) -> int:
     manifest = run_selected_sensor_replay(
+        catalog_id=args.catalog,
         patient_id=args.patient_id,
         install_id=args.install_id,
         project_id=args.project_id,
@@ -163,6 +166,16 @@ def main(argv: list[str] | None = None) -> int:
     sensor = sub.add_parser(
         'sensor-replay',
         help='Replay one recorded SisFall sample through real inference into an emulator',
+    )
+    sensor.add_argument(
+        '--catalog',
+        default=CATALOG_WALKING_ADL,
+        choices=(CATALOG_WALKING_ADL, CATALOG_FALL_TRAIN),
+        help=(
+            'Dataset-metadata catalog. walking_adl is the preserved ADL prefix; '
+            'fall_train is one training-split SisFall fall recording. Distinct '
+            'catalogs use distinct patient/install/state defaults.'
+        ),
     )
     sensor.add_argument('--patient-id', default=DEFAULT_PATIENT_ID)
     sensor.add_argument('--project-id', default='demo-efrps-accounts')

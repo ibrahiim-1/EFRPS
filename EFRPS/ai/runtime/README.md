@@ -48,7 +48,8 @@ is documented in `SENSOR_REPLAY.md`:
 
 ```bash
 python -m ai.verification.verify_sensor_replay
-python -m ai.runtime.records sensor-replay --emulator-host 127.0.0.1:8210 --seed-profile
+python -m ai.runtime.records sensor-replay --catalog walking_adl --emulator-host 127.0.0.1:8210 --seed-profile
+python -m ai.runtime.records sensor-replay --catalog fall_train --emulator-host 127.0.0.1:8210 --seed-profile
 # Isolated Firestore :8210 only. --seed-profile is a harness users document, not Auth.
 ```
 

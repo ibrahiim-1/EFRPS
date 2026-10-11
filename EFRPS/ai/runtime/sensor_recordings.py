@@ -1,21 +1,11 @@
-"""Load a documented recorded IMU sample into the canonical master frame.
+"""Load documented recorded IMU samples into the canonical master frame.
 
 Hardware decoding belongs here. ``StreamPreprocessor`` already expects
 canonical ``acc g`` + ``gyro rad/s`` in the locked master axis order.
 
-Selected recording (bounded milestone):
-
-* Source: public SisFall dataset (Sucerquia et al., Universidad de Antioquia)
-* File: ``datasets/Raw/SisFall_dataset/SE06/D01_SE06_R01.txt``
-* Subject ``SE06`` (elderly), activity ``D01`` (walking slowly), trial ``R01``
-* Split: Training (``recording_split_manifest.csv``), not a Test recording
-* Raw columns: 9 ADC integers; first 6 kept (ADXL345 + ITG3200); MMA8451Q discarded
-* Scales: ADXL345 ``raw / 256 → g``; ITG3200 ``raw / 14.375 → °/s`` then ``× π/180 → rad/s``
-  (same divisors as ``ai/preprocessing/SisFall_Preprocessing.ipynb``)
-* Native rate: 200 Hz (5 ms). SisFall files have no wall clock — timestamps are
-  assigned by this loader for replay, not recovered from the original capture.
-* Bounded slice: first 800 samples. Nominal duration is 4.000 s (800 / 200 Hz);
-  first-to-last assigned timestamp span is 3.995 s (799 intervals).
+Catalogued recordings are chosen from dataset metadata (split, activity code,
+binary label, trial) before any model output is inspected. Live UCI HAR stays
+withheld; this loader does not set axis-mapping signs.
 
 This module does not invent model outputs. Missing raw files are reported as a
 blocker; callers must not substitute synthetic predictions.
@@ -23,6 +13,7 @@ blocker; callers must not substitute synthetic predictions.
 
 from __future__ import annotations
 
+import csv
 import hashlib
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -39,6 +30,18 @@ SISFALL_INTERVAL_MS = 5.0
 KEPT_CHANNEL_COUNT = 6
 RAW_CHANNEL_COUNT = 9
 
+SISFALL_CITATION = (
+    'Sucerquia, A., López, J.D., & Vargas-Bonilla, J.F. (2017). '
+    'SisFall: A Fall and Movement Dataset. Sensors, 17(1), 198.'
+)
+SISFALL_SPLIT_MANIFEST = (
+    Path('datasets') / 'Processed' / 'SisFall' / 'FallDetection' / 'recording_split_manifest.csv'
+)
+
+CATALOG_WALKING_ADL = 'walking_adl'
+CATALOG_FALL_TRAIN = 'fall_train'
+
+# Walking milestone (preserved): bounded prefix chosen independently of model scores.
 SELECTED_SAMPLE_ID = 'sisfall_D01_SE06_R01_prefix_800'
 SELECTED_RELATIVE_PATH = Path('datasets') / 'Raw' / 'SisFall_dataset' / 'SE06' / 'D01_SE06_R01.txt'
 SELECTED_SUBJECT = 'SE06'
@@ -49,6 +52,16 @@ SELECTED_SPLIT = 'train'
 SELECTED_START_INDEX = 0
 SELECTED_SAMPLE_COUNT = 800
 SELECTED_ASSIGNED_START = datetime(2026, 3, 1, 10, 0, 0)
+
+# Fall extension: first train-split F01/R01 for the same elderly subject, complete trial.
+FALL_SAMPLE_ID = 'sisfall_F01_SE06_R01_complete'
+FALL_RELATIVE_PATH = Path('datasets') / 'Raw' / 'SisFall_dataset' / 'SE06' / 'F01_SE06_R01.txt'
+FALL_SUBJECT = 'SE06'
+FALL_ACTIVITY_CODE = 'F01'
+FALL_ACTIVITY_NAME = 'Fall forward while walking caused by a slip'
+FALL_TRIAL = 'R01'
+FALL_SPLIT = 'train'
+FALL_ASSIGNED_START = datetime(2026, 3, 2, 10, 0, 0)
 
 MASTER_CHANNELS = ('acc_x', 'acc_y', 'acc_z', 'gyro_x', 'gyro_y', 'gyro_z')
 RAW_CHANNEL_NAMES = (
@@ -66,6 +79,26 @@ RAW_CHANNEL_NAMES = (
 
 class RecordedSampleError(ValueError):
     """Missing or incompatible recorded-sensor input."""
+
+
+@dataclass(frozen=True)
+class SisFallCatalogEntry:
+    catalog_id: str
+    sample_id: str
+    relative_path: Path
+    subject: str
+    activity_code: str
+    activity_name: str
+    trial: str
+    split: str
+    dataset_binary_label: int
+    start_index: int
+    sample_count: int | None
+    assigned_start: datetime
+    patient_id: str
+    install_id: str
+    state_subdir: str
+    selection_reason: str
 
 
 @dataclass(frozen=True)
@@ -207,36 +240,138 @@ def load_sisfall_text(
     return samples, timestamps, meta
 
 
-def load_selected_sisfall_sample(*, project_root: str | Path | None = None) -> RecordedSensorSample:
+def _read_split_manifest(project_root: Path) -> list[dict[str, str]]:
+    path = project_root / SISFALL_SPLIT_MANIFEST
+    if not path.is_file():
+        raise RecordedSampleError(
+            f'SisFall split manifest is missing at {path}. '
+            'Selection requires dataset metadata, not model scores.'
+        )
+    with path.open(encoding='utf-8', newline='') as handle:
+        return list(csv.DictReader(handle))
+
+
+def select_training_fall_from_manifest(*, project_root: str | Path | None = None) -> dict[str, str]:
+    """Pick one train-split fall row from metadata only (no IMU, no model).
+
+    Rule: first ``SE06`` + ``F01`` + ``R01`` row with ``binary_label=1`` and
+    ``split=train``. That is the first elderly-subject fall activity and first
+    trial, matching the walking-milestone subject without inspecting scores.
+    """
     root = project_root_from(project_root)
-    path = root / SELECTED_RELATIVE_PATH
+    for row in _read_split_manifest(root):
+        if (
+            row.get('subject') == FALL_SUBJECT
+            and row.get('activity') == FALL_ACTIVITY_CODE
+            and row.get('recording') == FALL_TRIAL
+            and str(row.get('binary_label')) == '1'
+            and row.get('split') == FALL_SPLIT
+        ):
+            return dict(row)
+    raise RecordedSampleError(
+        'No training-split F01/SE06/R01 fall row exists in the split manifest.'
+    )
+
+
+def catalog_entry(catalog_id: str, *, project_root: str | Path | None = None) -> SisFallCatalogEntry:
+    if catalog_id == CATALOG_WALKING_ADL:
+        return SisFallCatalogEntry(
+            catalog_id=CATALOG_WALKING_ADL,
+            sample_id=SELECTED_SAMPLE_ID,
+            relative_path=SELECTED_RELATIVE_PATH,
+            subject=SELECTED_SUBJECT,
+            activity_code=SELECTED_ACTIVITY_CODE,
+            activity_name=SELECTED_ACTIVITY_NAME,
+            trial=SELECTED_TRIAL,
+            split=SELECTED_SPLIT,
+            dataset_binary_label=0,
+            start_index=SELECTED_START_INDEX,
+            sample_count=SELECTED_SAMPLE_COUNT,
+            assigned_start=SELECTED_ASSIGNED_START,
+            patient_id='emu_patient_sensor_replay_001',
+            install_id='install_sensor_replay_1',
+            state_subdir='replay_state',
+            selection_reason=(
+                'Preserved walking-slowly ADL prefix: train-split D01/SE06/R01, '
+                'first 800 samples. Selected from dataset metadata, not model scores.'
+            ),
+        )
+    if catalog_id == CATALOG_FALL_TRAIN:
+        row = select_training_fall_from_manifest(project_root=project_root)
+        if row.get('file') != FALL_RELATIVE_PATH.name:
+            raise RecordedSampleError(
+                f'Manifest file {row.get("file")!r} does not match the catalogued '
+                f'fall recording {FALL_RELATIVE_PATH.name}.'
+            )
+        return SisFallCatalogEntry(
+            catalog_id=CATALOG_FALL_TRAIN,
+            sample_id=FALL_SAMPLE_ID,
+            relative_path=FALL_RELATIVE_PATH,
+            subject=FALL_SUBJECT,
+            activity_code=FALL_ACTIVITY_CODE,
+            activity_name=FALL_ACTIVITY_NAME,
+            trial=FALL_TRIAL,
+            split=FALL_SPLIT,
+            dataset_binary_label=1,
+            start_index=0,
+            sample_count=None,
+            assigned_start=FALL_ASSIGNED_START,
+            patient_id='emu_patient_sensor_replay_fall_001',
+            install_id='install_sensor_replay_fall_1',
+            state_subdir='replay_state_fall',
+            selection_reason=(
+                'Deterministic metadata rule: first train-split SE06/F01/R01 row '
+                'with binary_label=1 in recording_split_manifest.csv. Complete '
+                'trial (SisFall fall takes are short labeled recordings). Not '
+                'chosen by inspecting model probabilities.'
+            ),
+        )
+    raise RecordedSampleError(f'Unknown sensor-replay catalog {catalog_id!r}.')
+
+
+def load_catalogued_sisfall_sample(
+    catalog_id: str = CATALOG_WALKING_ADL,
+    *,
+    project_root: str | Path | None = None,
+) -> RecordedSensorSample:
+    root = project_root_from(project_root)
+    entry = catalog_entry(catalog_id, project_root=root)
+    path = root / entry.relative_path
     samples, timestamps, meta = load_sisfall_text(
         path,
-        start_index=SELECTED_START_INDEX,
-        sample_count=SELECTED_SAMPLE_COUNT,
-        assigned_start=SELECTED_ASSIGNED_START,
+        start_index=entry.start_index,
+        sample_count=entry.sample_count,
+        assigned_start=entry.assigned_start,
     )
-    provenance = {
-        'sample_id': SELECTED_SAMPLE_ID,
-        'dataset': 'SisFall',
-        'citation': (
-            'Sucerquia, A., López, J.D., & Vargas-Bonilla, J.F. (2017). '
-            'SisFall: A Fall and Movement Dataset. Sensors, 17(1), 198.'
-        ),
-        'relative_path': SELECTED_RELATIVE_PATH.as_posix(),
-        'subject': SELECTED_SUBJECT,
-        'subject_group': 'elderly (SE)',
-        'activity_code': SELECTED_ACTIVITY_CODE,
-        'activity_name': SELECTED_ACTIVITY_NAME,
-        'trial': SELECTED_TRIAL,
-        'split': SELECTED_SPLIT,
-        'split_source': 'datasets/Processed/SisFall/FallDetection/recording_split_manifest.csv',
-        'bounded_slice': (
-            f'first {SELECTED_SAMPLE_COUNT} samples of the recording '
-            f'(nominal duration {SELECTED_SAMPLE_COUNT / SISFALL_NATIVE_HZ:.3f} s; '
+    if entry.sample_count is None:
+        slice_text = (
+            f'complete recording ({meta["sample_count"]} samples; '
+            f'nominal duration {meta["nominal_duration_seconds"]:.3f} s; '
+            f'first-to-last timestamp span {meta["timestamp_span_seconds"]:.3f} s)'
+        )
+    else:
+        slice_text = (
+            f'first {entry.sample_count} samples of the recording '
+            f'(nominal duration {entry.sample_count / SISFALL_NATIVE_HZ:.3f} s; '
             f'first-to-last timestamp span '
-            f'{(SELECTED_SAMPLE_COUNT - 1) / SISFALL_NATIVE_HZ:.3f} s)'
-        ),
+            f'{(entry.sample_count - 1) / SISFALL_NATIVE_HZ:.3f} s)'
+        )
+    provenance = {
+        'catalog_id': entry.catalog_id,
+        'sample_id': entry.sample_id,
+        'dataset': 'SisFall',
+        'citation': SISFALL_CITATION,
+        'relative_path': entry.relative_path.as_posix(),
+        'subject': entry.subject,
+        'subject_group': 'elderly (SE)' if entry.subject.startswith('SE') else 'adult (SA)',
+        'activity_code': entry.activity_code,
+        'activity_name': entry.activity_name,
+        'trial': entry.trial,
+        'split': entry.split,
+        'dataset_binary_label': entry.dataset_binary_label,
+        'split_source': SISFALL_SPLIT_MANIFEST.as_posix(),
+        'selection_reason': entry.selection_reason,
+        'bounded_slice': slice_text,
         'model_compatibility': {
             'sisfall': (
                 'Compatible: 200 Hz, 6-ch waist IMU, locked master axes, '
@@ -248,16 +383,23 @@ def load_selected_sisfall_sample(*, project_root: str | Path | None = None) -> R
             ),
             'uci_har': (
                 'Live inference withheld: contract Y/Z physical signs are not LOCKED. '
+                'Static wearable poses can establish chip/housing-to-body orientation '
+                'but cannot alone establish the undocumented UCI phone/body frame. '
                 'No replay_uci_signs override is applied.'
             ),
         },
         **meta,
     }
     return RecordedSensorSample(
-        sample_id=SELECTED_SAMPLE_ID,
-        relative_path=SELECTED_RELATIVE_PATH.as_posix(),
+        sample_id=entry.sample_id,
+        relative_path=entry.relative_path.as_posix(),
         absolute_path=str(path.resolve()),
         provenance=provenance,
         samples=samples,
         timestamps=timestamps,
     )
+
+
+def load_selected_sisfall_sample(*, project_root: str | Path | None = None) -> RecordedSensorSample:
+    """Preserved walking-ADL loader (catalog ``walking_adl``)."""
+    return load_catalogued_sisfall_sample(CATALOG_WALKING_ADL, project_root=project_root)

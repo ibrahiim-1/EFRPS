@@ -47,7 +47,12 @@ For offline prepared-output replay, explicitly use `mode="replay"`. This permits
 testing UCI output integration while its live physical orientation is unresolved.
 Live paired activity and live UCI model invocation remain blocked while the
 contract's UCI axis-mapping status is not `LOCKED`. Do not change that status
-without performing the required physical calibration.
+and do not copy replay-fixture signs into live configuration.
+
+Final-wearable static poses can establish chip/housing-to-body orientation but
+cannot alone establish an undocumented UCI phone/body frame. Locking the
+complete transform requires evidence for both frames, including Y/Z
+permutation and signs.
 
 Upstream still owns BLE acquisition, units, axis mapping, causal filters,
 normalization, window strides, and stream-health validation. This layer neither

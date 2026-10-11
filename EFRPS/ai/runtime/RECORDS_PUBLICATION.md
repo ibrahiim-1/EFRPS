@@ -54,16 +54,24 @@ leaves a detectable mismatch that resume refuses.
 Recorded IMU replay (real TFLite, isolated emulator :8210) is a separate
 command; see `SENSOR_REPLAY.md`. The sensor-replay command rejects reserved
 manual-stack ports 8080/9099/8200/9200 before seeding or publication. Seeded
-`emu_patient_sensor_replay_001` is a harness Firestore users document only —
-not a Firebase Auth account.
+`emu_patient_sensor_replay_001` (walking) and
+`emu_patient_sensor_replay_fall_001` (training fall) are harness Firestore
+users documents only — not Firebase Auth accounts. Catalogs use distinct
+patient, install, and state identities.
 
 ```bash
 python -m ai.runtime.records sensor-replay \
+  --catalog walking_adl \
   --patient-id emu_patient_sensor_replay_001 \
   --project-id demo-efrps-accounts \
   --emulator-host 127.0.0.1:8210 \
   --state-dir ai/evaluation/SensorReplay/replay_state \
   --install-id install_sensor_replay_1 \
+  --seed-profile
+
+python -m ai.runtime.records sensor-replay \
+  --catalog fall_train \
+  --emulator-host 127.0.0.1:8210 \
   --seed-profile
 ```
 
@@ -139,13 +147,15 @@ uses bearer `owner` only — never Application Default / cloud credentials.
 | Adapter-written rules | `patient_records_adapter_auth.test.js` (via `npm run test:rules`) | Auth matrix against documents **written by the Python publisher** (users/relationships only seeded by harness) |
 | Full rules suite | `cd backend && npm run test:rules` | All of the above JS surfaces |
 | Flutter shared fixtures | `flutter test test/shared_record_fixture_parsing_test.dart` | Parser/assembly of projector JSON |
-| Recorded-sensor replay wiring | `python -m ai.verification.verify_sensor_replay` | SisFall conversion, bound resume evidence, real/mock mismatch, profile non-mutation, reserved ports, real TFLite on the selected clip |
+| Recorded-sensor replay wiring | `python -m ai.verification.verify_sensor_replay` | SisFall conversion, catalog metadata selection, bound resume evidence, catalog-identity mismatch, real/mock mismatch, profile non-mutation, reserved ports, real TFLite on the walking clip |
 | Isolated recorded-sensor emulator | `cd backend && npm run test:sensor-replay-emulator` | Two independent disposable Firestore :8210 invocations, each first-publish + resume on fresh temp state. Harness users document only; not Auth/login UI |
+| Isolated recorded-fall emulator | `cd backend && npm run test:sensor-replay-fall-emulator` | One disposable Firestore :8210 first-publish + resume of the catalogued training fall. Latest run: 3000 samples, 29 SisFall inferences (all positive), one `POSSIBLE_FALL`, window/fall/risk publication, resume 3 no-ops. Not temporal onset accuracy. Risk `LOW`/0 is the existing unresolved-event and unavailable-activity result |
 
 Synthetic decision-engine replay does **not** prove sensor inference or
 populated live clinical UI. Recorded-sensor replay proves the existing live
-pipeline on one SisFall clip; it does **not** prove clinical validity or a
-populated UI until a user inspects that isolated emulator.
+pipeline on catalogued SisFall training recordings; it does **not** prove
+model accuracy, clinical validity, hardware validity, or a populated UI
+until a user inspects that isolated emulator.
 
 ## Remaining limitations
 

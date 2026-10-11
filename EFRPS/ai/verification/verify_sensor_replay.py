@@ -5,7 +5,8 @@ Run from ``EFRPS/``:
   python -m ai.verification.verify_sensor_replay
 
 Mocks are labeled as wiring tests. The real-model case uses on-disk TFLite
-weights and the selected SisFall recording — it is not clinical validation.
+weights and catalogued SisFall recordings — it is integration evidence, not
+model accuracy, clinical validation, or hardware validation.
 """
 
 from __future__ import annotations
@@ -27,17 +28,27 @@ from ai.runtime.records.replay import ReplayBundleStore
 from ai.runtime.records.storage import InMemoryRecordStorage, WriteOp
 from ai.runtime.sensor_recordings import (
     ADXL345_DIVISOR,
+    CATALOG_FALL_TRAIN,
+    CATALOG_WALKING_ADL,
+    FALL_SAMPLE_ID,
     ITG3200_DIVISOR,
+    RecordedSampleError,
     SELECTED_SAMPLE_COUNT,
     SELECTED_SAMPLE_ID,
+    catalog_entry,
     convert_sisfall_raw_row,
+    load_catalogued_sisfall_sample,
     load_selected_sisfall_sample,
+    select_training_fall_from_manifest,
 )
 from ai.runtime.sensor_replay import (
     DEFAULT_INSTALL_ID,
     DEFAULT_PATIENT_ID,
+    bindings_for_catalog,
+    dataset_label_comparison,
     persist_sensor_replay,
     publish_sensor_replay_bundle,
+    replay_identity_from_sample,
     require_sensor_replay_destination,
     run_recorded_inference,
     run_selected_sensor_replay,
@@ -134,6 +145,85 @@ class ConversionChecks(unittest.TestCase):
         self.assertAlmostEqual(delta, 3.995)
         self.assertNotEqual(delta, 4.0)
         self.assertIsNone(sample.first_timestamp.tzinfo)
+        self.assertEqual(sample.provenance['catalog_id'], CATALOG_WALKING_ADL)
+        self.assertEqual(sample.provenance['dataset_binary_label'], 0)
+
+
+class CatalogSelectionChecks(unittest.TestCase):
+    def test_training_fall_is_chosen_from_manifest_metadata(self):
+        row = select_training_fall_from_manifest(project_root=_ROOT)
+        self.assertEqual(row['subject'], 'SE06')
+        self.assertEqual(row['activity'], 'F01')
+        self.assertEqual(row['recording'], 'R01')
+        self.assertEqual(str(row['binary_label']), '1')
+        self.assertEqual(row['split'], 'train')
+        self.assertEqual(row['file'], 'F01_SE06_R01.txt')
+
+    def test_fall_catalog_loads_complete_labeled_trial(self):
+        sample = load_catalogued_sisfall_sample(CATALOG_FALL_TRAIN, project_root=_ROOT)
+        self.assertEqual(sample.sample_id, FALL_SAMPLE_ID)
+        self.assertEqual(sample.sample_count, 3000)
+        self.assertEqual(sample.samples.shape, (3000, 6))
+        self.assertTrue(np.isfinite(sample.samples).all())
+        self.assertEqual(sample.provenance['catalog_id'], CATALOG_FALL_TRAIN)
+        self.assertEqual(sample.provenance['split'], 'train')
+        self.assertEqual(sample.provenance['activity_code'], 'F01')
+        self.assertEqual(sample.provenance['dataset_binary_label'], 1)
+        self.assertAlmostEqual(sample.provenance['nominal_duration_seconds'], 15.0)
+        self.assertAlmostEqual(sample.provenance['timestamp_span_seconds'], 14.995)
+        self.assertIn('model probabilities', sample.provenance['selection_reason'])
+        uci = sample.provenance['model_compatibility']['uci_har']
+        self.assertIn('withheld', uci.lower())
+        self.assertIn('phone/body frame', uci)
+        self.assertIn('No replay_uci_signs override is applied', uci)
+
+    def test_walking_catalog_identity_stays_distinct_from_fall(self):
+        walking = catalog_entry(CATALOG_WALKING_ADL, project_root=_ROOT)
+        fall = catalog_entry(CATALOG_FALL_TRAIN, project_root=_ROOT)
+        self.assertNotEqual(walking.sample_id, fall.sample_id)
+        self.assertNotEqual(walking.patient_id, fall.patient_id)
+        self.assertNotEqual(walking.install_id, fall.install_id)
+        self.assertNotEqual(walking.state_subdir, fall.state_subdir)
+        self.assertNotEqual(walking.relative_path, fall.relative_path)
+        self.assertEqual(walking.dataset_binary_label, 0)
+        self.assertEqual(fall.dataset_binary_label, 1)
+        _entry, patient, install, state = bindings_for_catalog(CATALOG_FALL_TRAIN)
+        self.assertEqual(patient, fall.patient_id)
+        self.assertEqual(install, fall.install_id)
+        self.assertEqual(state.name, fall.state_subdir)
+
+    def test_unknown_catalog_is_rejected(self):
+        with self.assertRaises(RecordedSampleError):
+            catalog_entry('not_a_catalog', project_root=_ROOT)
+
+    def test_dataset_label_comparison_reports_missed_detection(self):
+        missed = dataset_label_comparison(
+            {
+                'identity': {
+                    'dataset_binary_label': 1,
+                    'activity_code': 'F01',
+                    'activity_name': 'Fall forward while walking caused by a slip',
+                },
+                'runtime_outputs': {
+                    'possible_fall_events': [],
+                    'fall_window_actions': [{'probability': 0.11}],
+                },
+            }
+        )
+        self.assertEqual(missed['comparison'], 'missed_detection')
+        self.assertEqual(missed['runtime_fall_event_count'], 0)
+        self.assertAlmostEqual(missed['peak_fall_probability'], 0.11)
+        self.assertIsNone(missed['patient_response'])
+        walking = dataset_label_comparison(
+            {
+                'identity': {'dataset_binary_label': 0, 'activity_code': 'D01'},
+                'runtime_outputs': {
+                    'possible_fall_events': [],
+                    'fall_window_actions': [{'probability': 0.05}],
+                },
+            }
+        )
+        self.assertEqual(walking['comparison'], 'no_fall_required')
 
 
 class DestinationChecks(unittest.TestCase):
@@ -271,6 +361,47 @@ class WiringChecks(unittest.TestCase):
             with self.assertRaises(PublicationValidationError) as ctx:
                 persist_sensor_replay(high, state_dir=tmp, install_id=DEFAULT_INSTALL_ID)
             self.assertIn('runtime outputs', str(ctx.exception))
+
+    def test_resume_rejects_different_catalog_identity_before_writes(self):
+        walking = _mock_inference()
+        fall_sample = load_catalogued_sisfall_sample(
+            CATALOG_FALL_TRAIN, project_root=_ROOT
+        )
+        fall_identity = replay_identity_from_sample(
+            fall_sample,
+            evidence_kind='mocked_interpreter_wiring',
+            project_root=_ROOT,
+        )
+        storage = InMemoryRecordStorage()
+        with TemporaryDirectory() as tmp:
+            persist_sensor_replay(walking, state_dir=tmp, install_id=DEFAULT_INSTALL_ID)
+            commits = storage.commit_count
+            with self.assertRaises(PublicationValidationError) as ctx:
+                persist_sensor_replay(
+                    None,
+                    state_dir=tmp,
+                    install_id=DEFAULT_INSTALL_ID,
+                    patient_id=PATIENT,
+                    requested_identity=fall_identity,
+                    project_root=_ROOT,
+                )
+            self.assertTrue(
+                'sample_id' in str(ctx.exception) or 'catalog_id' in str(ctx.exception)
+            )
+            with self.assertRaises(PublicationValidationError):
+                run_selected_sensor_replay(
+                    catalog_id=CATALOG_FALL_TRAIN,
+                    patient_id=PATIENT,
+                    install_id=DEFAULT_INSTALL_ID,
+                    emulator_host=HOST,
+                    state_dir=tmp,
+                    project_root=_ROOT,
+                    storage=storage,
+                    use_harness_profile_lookup=True,
+                    interpreter_factory=FakeInterpreter,
+                )
+            self.assertEqual(storage.snapshot(), {})
+            self.assertEqual(storage.commit_count, commits)
 
     def test_injected_storage_requires_explicit_profile_lookup(self):
         inference = _mock_inference()

@@ -27,8 +27,13 @@ Implemented behavior:
 - HAR70+: `[master_y, -master_x, master_z]`, frozen z-score,
   float32 `(1,128,3)` tensor, stride 64.
 - UCI: mapped acceleration minus continuous initialized gravity estimate, mapped
-  gyro in rad/s, frozen mean/scale, float32 `(1,128,6)`, stride 64. Physical Y/Z
-  signs remain unresolved in the existing contract, so no live UCI tensor is emitted.
+  gyro in rad/s, frozen mean/scale, float32 `(1,128,6)`, stride 64. Live UCI
+  remains withheld: the contract Y/Z signs are not LOCKED. Final-wearable
+  static poses can establish chip/housing-to-body orientation but cannot
+  alone establish an undocumented UCI phone/body frame. Locking the complete
+  transform requires evidence for both frames, including Y/Z permutation and
+  signs. Contract status is unchanged; replay-fixture signs are not copied
+  into live configuration. No live UCI tensor is emitted.
 - Step 2E timing classification: 2.5–7.5 ms normal; short recoverable gaps up to
   15 ms insert up to two linear samples; larger gaps reset filters and windows.
   The received sample after a large gap is sample one of the rebuilt stream.
@@ -76,9 +81,11 @@ Detected gaps explicitly clear bridge smoothing before subsequent inference.
 
 For synthetic verification only, use `mode='replay'` on the bridge and explicitly
 provide `replay_uci_signs=(1,1)` to the streaming pipeline. These signs are fixture
-inputs, not calibration results. Live mode rejects replay sign overrides. A future
-physically calibrated contract must provide explicit signed master-axis mappings
-and a LOCKED status before live UCI preprocessing is enabled.
+inputs, not calibration results. Live mode rejects replay sign overrides. Do not
+copy those fixture signs into live configuration. A future physically calibrated
+contract must provide evidence for both the wearable/body frame and the
+undocumented UCI phone/body frame — including Y/Z permutation and signs — and a
+LOCKED status before live UCI preprocessing is enabled.
 
 Signal/filter state is intentionally not added to the existing patient persistence
 schema. On process restart, reload patient/bridge state as appropriate, create a

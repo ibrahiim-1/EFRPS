@@ -7,8 +7,14 @@ Uses the canonical live path:
     PatientRecordProjector → prepare_and_persist_replay →
     PatientRecordPublisher
 
-Live UCI HAR stays withheld (unresolved Y/Z). This module does not invent
-activity labels, fall events, or risk scores.
+Live UCI HAR and paired activity stay withheld. Final-wearable static poses
+can establish chip/housing-to-body orientation but cannot alone establish an
+undocumented UCI phone/body frame. Locking the complete transform requires
+evidence for both frames, including Y/Z permutation and signs. Contract
+status is unchanged; replay-fixture signs are not copied into live mode.
+
+This module does not invent activity labels, fall events, risk scores,
+patient responses, emergency outcomes, or notification delivery.
 
 Resume publishes the persisted bundle and its bound evidence only. A newer
 inference is never mixed into an older allocation identity.
@@ -40,8 +46,11 @@ from .records.replay import (
 )
 from .records.storage import RecordStorage, WriteOp
 from .sensor_recordings import (
+    CATALOG_FALL_TRAIN,
+    CATALOG_WALKING_ADL,
     RecordedSensorSample,
-    load_selected_sisfall_sample,
+    catalog_entry,
+    load_catalogued_sisfall_sample,
     project_root_from,
 )
 from .stream_preprocessing import StreamingPatientPipeline
@@ -63,6 +72,7 @@ SENSOR_REPLAY_PROFILE = {
 }
 
 _IDENTITY_COMPARE_KEYS = (
+    'catalog_id',
     'sample_id',
     'relative_path',
     'source_sha256',
@@ -72,10 +82,26 @@ _IDENTITY_COMPARE_KEYS = (
     'sample_interval_ms',
     'first_timestamp',
     'last_timestamp',
+    'dataset_binary_label',
     'evidence_kind',
     'runtime_mode',
     'uci_live_status',
 )
+
+UCI_AUDIT_CONCLUSION = {
+    'live_uci': 'withheld',
+    'paired_activity': 'withheld',
+    'contract_status': 'unchanged_partially_locked',
+    'replay_uci_signs_copied_to_live': False,
+    'static_wearable_poses': (
+        'Final-wearable static poses can establish chip/housing-to-body '
+        'orientation, but cannot alone establish an undocumented UCI '
+        'phone/body frame.'
+    ),
+    'complete_transform_requires': (
+        'Evidence for both frames, including Y/Z permutation and signs.'
+    ),
+}
 
 
 @dataclass
@@ -176,6 +202,7 @@ def replay_identity_from_sample(
         }
     provenance = sample.provenance
     return {
+        'catalog_id': provenance.get('catalog_id', CATALOG_WALKING_ADL),
         'sample_id': sample.sample_id,
         'relative_path': sample.relative_path,
         'source_sha256': provenance['source_sha256'],
@@ -188,6 +215,13 @@ def replay_identity_from_sample(
         'nominal_duration_seconds': provenance['nominal_duration_seconds'],
         'timestamp_span_seconds': provenance['timestamp_span_seconds'],
         'clock_origin': provenance['timestamp_origin'],
+        'subject': provenance.get('subject'),
+        'activity_code': provenance.get('activity_code'),
+        'activity_name': provenance.get('activity_name'),
+        'trial': provenance.get('trial'),
+        'split': provenance.get('split'),
+        'dataset_binary_label': provenance.get('dataset_binary_label'),
+        'selection_reason': provenance.get('selection_reason'),
         'evidence_kind': evidence_kind,
         'runtime_mode': 'live',
         'uci_live_status': 'withheld_unresolved_yz_mapping',
@@ -196,6 +230,82 @@ def replay_identity_from_sample(
             'relative_path': CONTRACT_RELATIVE_PATH.as_posix(),
             'sha256': _sha256_file(contract_path),
         },
+    }
+
+
+def bindings_for_catalog(
+    catalog_id: str,
+    *,
+    patient_id: str | None = None,
+    install_id: str | None = None,
+    state_dir: str | Path | None = None,
+    project_root: str | Path | None = None,
+):
+    """Resolve distinct patient/install/state identities per catalogued recording."""
+    entry = catalog_entry(catalog_id, project_root=project_root)
+    use_patient = patient_id
+    use_install = install_id
+    use_state = state_dir
+    if catalog_id != CATALOG_WALKING_ADL:
+        if use_patient in (None, DEFAULT_PATIENT_ID):
+            use_patient = entry.patient_id
+        if use_install in (None, DEFAULT_INSTALL_ID):
+            use_install = entry.install_id
+        if use_state is None or Path(use_state) == DEFAULT_STATE_DIR:
+            use_state = DEFAULT_STATE_DIR.parent / entry.state_subdir
+    else:
+        use_patient = use_patient or entry.patient_id
+        use_install = use_install or entry.install_id
+        use_state = use_state or DEFAULT_STATE_DIR
+    return entry, str(use_patient), str(use_install), Path(use_state)
+
+
+def dataset_label_comparison(evidence: Mapping[str, Any]) -> dict[str, Any]:
+    """Compare the dataset binary label with actual runtime fall events.
+
+    Does not invent patient responses, emergency outcomes, or notifications.
+    A missed detection is reported; additional recordings are not searched.
+    """
+    identity = dict(evidence.get('identity') or {})
+    outputs = dict(evidence.get('runtime_outputs') or {})
+    label = identity.get('dataset_binary_label')
+    events = list(outputs.get('possible_fall_events') or [])
+    window_actions = list(outputs.get('fall_window_actions') or [])
+    peaks = [
+        float(row['probability'])
+        for row in window_actions
+        if row.get('probability') is not None
+    ]
+    event_peaks = [
+        float(row['peak_fall_probability'])
+        for row in events
+        if row.get('peak_fall_probability') is not None
+    ]
+    peak = max(peaks + event_peaks) if (peaks or event_peaks) else None
+    detected = bool(events)
+    if label == 1:
+        comparison = 'detected' if detected else 'missed_detection'
+    elif label == 0:
+        comparison = 'unexpected_fall' if detected else 'no_fall_required'
+    else:
+        comparison = 'unknown_dataset_label'
+    return {
+        'dataset_binary_label': label,
+        'activity_code': identity.get('activity_code'),
+        'activity_name': identity.get('activity_name'),
+        'runtime_fall_event_count': len(events),
+        'runtime_event_statuses': [row.get('status') for row in events],
+        'peak_fall_probability': peak,
+        'comparison': comparison,
+        'patient_response': None,
+        'emergency_outcome': None,
+        'notification_delivery': None,
+        'note': (
+            'Compares the dataset binary label with runtime fall events only. '
+            'Does not invent patient responses, emergency outcomes, or '
+            'notification delivery. A missed detection is reported; additional '
+            'recordings are not searched and no fall event is forced.'
+        ),
     }
 
 
@@ -636,6 +746,7 @@ def _document_ids(bundle: ReplayBundle) -> dict[str, list[str]]:
 def _evidence_is_not(evidence_kind: str) -> list[str]:
     labels = [
         'synthetic IMU fixture',
+        'model accuracy evaluation',
         'clinical validation',
         'device or hardware validation',
         'populated UI verification',
@@ -644,6 +755,43 @@ def _evidence_is_not(evidence_kind: str) -> list[str]:
     if evidence_kind.startswith('real_'):
         labels.insert(1, 'mocked TFLite interpreter')
     return labels
+
+
+def _expected_notes(identity: Mapping[str, Any], bundle: ReplayBundle, comparison: Mapping[str, Any]) -> list[str]:
+    catalog = identity.get('catalog_id')
+    fall_note = (
+        'A walking-slowly ADL clip is not required to produce a fall.'
+        if catalog != CATALOG_FALL_TRAIN
+        else (
+            'Dataset label is fall (binary_label=1). Runtime events are reported '
+            f"as {comparison.get('comparison')}; a missed detection is not "
+            'replaced by searching another recording or forcing a fall event.'
+        )
+    )
+    return [
+        (
+            'One finalized activity window covering the assigned first-to-last '
+            f"timestamp span of {identity.get('timestamp_span_seconds')} s "
+            f"(nominal duration {identity.get('nominal_duration_seconds')} s)."
+        ),
+        'Activity segments appear only if the live paired HAR+UCI path produced them; live UCI is withheld, so zero segments is the expected existing-pipeline result.',
+        'Unavailable activity/mobility fields are preserved from the engine; thresholds and risk scoring are unchanged.',
+        'Fall events appear only if SisFall probability reached the locked 0.323 threshold. '
+        + fall_note,
+        'Risk snapshot reflects engine output for this interval (baseline mobility typically unavailable).',
+        (
+            f'{bundle.patient_id} is a harness Firestore users document only; '
+            'Firebase Auth is not provisioned. The disposable Firestore emulator '
+            'is not a login-ready UI environment.'
+        ),
+        'UI population on this isolated emulator is not claimed until a user inspects it.',
+        UCI_AUDIT_CONCLUSION['static_wearable_poses']
+        + ' '
+        + UCI_AUDIT_CONCLUSION['complete_transform_requires']
+        + ' Contract status is unchanged; replay-fixture signs are not copied into live configuration.',
+        'This is integration evidence on a training recording, not model accuracy, clinical validation, or hardware validation.',
+        'Patient responses, emergency outcomes, and notification delivery are not invented.',
+    ]
 
 
 def build_run_manifest(
@@ -657,10 +805,14 @@ def build_run_manifest(
 ) -> dict[str, Any]:
     identity = dict(evidence.get('identity') or {})
     kind = str(identity.get('evidence_kind') or '')
+    comparison = dataset_label_comparison(evidence)
     return {
         'milestone': 'recorded_sensor_replay',
+        'milestone_scope': 'integration_evidence_training_recording',
+        'catalog_id': identity.get('catalog_id'),
         'evidence_kind': kind,
         'evidence_is_not': _evidence_is_not(kind),
+        'uci_audit': dict(UCI_AUDIT_CONCLUSION),
         'input': identity,
         'model_files': evidence.get('model_files'),
         'runtime_mode': identity.get('runtime_mode'),
@@ -678,6 +830,8 @@ def build_run_manifest(
         'processed_samples': evidence.get('processed_samples'),
         'prepared_windows': evidence.get('prepared_windows'),
         'inferred_windows': evidence.get('inferred_windows'),
+        'peak_fall_probability': comparison.get('peak_fall_probability'),
+        'dataset_label_comparison': comparison,
         'runtime_outputs': evidence.get('runtime_outputs'),
         'published_document_ids': _document_ids(bundle),
         'publication': {
@@ -695,30 +849,19 @@ def build_run_manifest(
             'login_ready_ui': False,
             'patient_identity': bundle.patient_id,
             'patient_identity_kind': 'harness_firestore_users_document',
-            'notes': [
-                (
-                    'One finalized activity window covering the assigned first-to-last '
-                    f"timestamp span of {identity.get('timestamp_span_seconds')} s "
-                    f"(nominal 800-sample duration {identity.get('nominal_duration_seconds')} s)."
-                ),
-                'Activity segments appear only if the live paired HAR+UCI path produced them; live UCI is withheld, so zero segments is the expected existing-pipeline result.',
-                'Unavailable activity/mobility fields are preserved from the engine; thresholds and risk scoring are unchanged.',
-                'Fall events appear only if SisFall probability reached the locked 0.323 threshold. A walking-slowly ADL clip is not required to produce a fall.',
-                'Risk snapshot reflects engine output for this short interval (baseline mobility typically unavailable).',
-                'emu_patient_sensor_replay_001 is a harness Firestore users document only; Firebase Auth is not provisioned. The disposable Firestore emulator is not a login-ready UI environment.',
-                'UI population on this isolated emulator is not claimed until a user inspects it.',
-            ],
+            'notes': _expected_notes(identity, bundle, comparison),
         },
     }
 
 
 def run_selected_sensor_replay(
     *,
-    patient_id: str = DEFAULT_PATIENT_ID,
-    install_id: str = DEFAULT_INSTALL_ID,
+    catalog_id: str = CATALOG_WALKING_ADL,
+    patient_id: str | None = None,
+    install_id: str | None = None,
     project_id: str = DEFAULT_PROJECT_ID,
     emulator_host: str,
-    state_dir: str | Path = DEFAULT_STATE_DIR,
+    state_dir: str | Path | None = None,
     fresh_allocation: bool = False,
     seed_profile: bool = False,
     project_root: str | Path | None = None,
@@ -727,9 +870,16 @@ def run_selected_sensor_replay(
     profile_lookup: Callable[[str], Optional[Mapping]] | None = None,
     use_harness_profile_lookup: bool = False,
 ) -> dict[str, Any]:
-    """Load the selected sample, infer or resume bound evidence, and publish."""
+    """Load one catalogued sample, infer or resume bound evidence, and publish."""
     require_sensor_replay_destination(
         project_id=project_id, emulator_host=emulator_host
+    )
+    _entry, patient_id, install_id, state_dir = bindings_for_catalog(
+        catalog_id,
+        patient_id=patient_id,
+        install_id=install_id,
+        state_dir=state_dir,
+        project_root=project_root,
     )
     if seed_profile:
         if storage is None:
@@ -738,7 +888,7 @@ def run_selected_sensor_replay(
             )
         seed_sensor_replay_patient(storage, patient_id)
 
-    sample = load_selected_sisfall_sample(project_root=project_root)
+    sample = load_catalogued_sisfall_sample(catalog_id, project_root=project_root)
     kind = evidence_kind_for_interpreter(interpreter_factory)
     requested_identity = replay_identity_from_sample(
         sample,
