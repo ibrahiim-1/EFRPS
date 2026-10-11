@@ -150,6 +150,7 @@ uses bearer `owner` only — never Application Default / cloud credentials.
 | Recorded-sensor replay wiring | `python -m ai.verification.verify_sensor_replay` | SisFall conversion, catalog metadata selection, bound resume evidence, catalog-identity mismatch, real/mock mismatch, profile non-mutation, reserved ports, real TFLite on the walking clip |
 | Isolated recorded-sensor emulator | `cd backend && npm run test:sensor-replay-emulator` | Two independent disposable Firestore :8210 invocations, each first-publish + resume on fresh temp state. Harness users document only; not Auth/login UI |
 | Isolated recorded-fall emulator | `cd backend && npm run test:sensor-replay-fall-emulator` | One disposable Firestore :8210 first-publish + resume of the catalogued training fall. Latest run: 3000 samples, 29 SisFall inferences (all positive), one `POSSIBLE_FALL`, window/fall/risk publication, resume 3 no-ops. Not temporal onset accuracy. Risk `LOW`/0 is the existing unresolved-event and unavailable-activity result |
+| Authenticated recorded-fall demo | `backend/RECORDED_FALL_AUTH_DEMO.md` | Persistent Auth 9210 + Firestore 8210 + `main_emulator.dart` on 5210. Same publisher/rules/screens; Patient Auth UID owns the published fall records. Automated Auth-demo checks **7/7** (reused). User-reported manual passes on **2026-10-12** are listed separately in that doc |
 
 Synthetic decision-engine replay does **not** prove sensor inference or
 populated live clinical UI. Recorded-sensor replay proves the existing live

@@ -180,3 +180,9 @@ python -m ai.verification.verify_sensor_replay
 cd backend && npm run test:sensor-replay-emulator
 cd backend && npm run test:sensor-replay-fall-emulator
 ```
+
+An authenticated Flutter demonstration that publishes this same training-fall
+recording under a real Auth-emulator Patient UID is documented in
+`backend/RECORDED_FALL_AUTH_DEMO.md`. That path reuses this replay; it does
+not add a second records implementation. Isolated Auth `9210` / Firestore
+`8210` / web `5210` — it does not take over the reserved manual-test stacks.

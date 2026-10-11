@@ -68,6 +68,7 @@ flutter doctor --android-licenses
 | Push / notification delivery | **Pending** |
 | Populated live clinical records / ingestion / writers | **Pending** (live project) |
 | Populated **emulator** Flutter UI (Auth + Firestore + Python publisher) | **Implemented** — see `backend/POPULATED_RECORDS_EMULATOR.md` |
+| Authenticated **recorded-fall** emulator demo | **Implemented** — see `backend/RECORDED_FALL_AUTH_DEMO.md` (Auth 9210 / Firestore 8210 / web 5210; existing replay + screens) |
 
 Development preview demos remain available behind `enableDevelopmentPreviews`
 and are separate from authenticated Firestore adapters.
