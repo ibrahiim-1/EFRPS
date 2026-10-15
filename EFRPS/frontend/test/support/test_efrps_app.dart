@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:efrps_mobile/app.dart';
 import 'package:efrps_mobile/core/accounts/account_session_controller.dart';
 import 'package:efrps_mobile/core/auth/auth_session_controller.dart';
+import 'package:efrps_mobile/core/emergency_alerts/emergency_alert_service.dart';
+import 'package:efrps_mobile/core/fall_response/fall_response_service.dart';
 
 import 'fake_account_profile_service.dart';
 import 'fake_auth_service.dart';
@@ -23,6 +25,8 @@ class TestEfrpsHarness {
     FakeCaretakerDirectoryService? directory,
     FakeCaretakerLinkService? links,
     FakePatientRecordService? records,
+    this.fallResponseService,
+    this.emergencyAlertService,
   }) : auth = auth ?? FakeAuthService(),
        profiles = profiles ?? FakeAccountProfileService(),
        contacts = contacts ?? FakeEmergencyContactService(),
@@ -44,6 +48,8 @@ class TestEfrpsHarness {
   final FakeCaretakerDirectoryService directory;
   final FakeCaretakerLinkService links;
   final FakePatientRecordService records;
+  final FallResponseService? fallResponseService;
+  final EmergencyAlertService? emergencyAlertService;
   late final AuthSessionController authSession;
   late final AccountSessionController accountSession;
 
@@ -56,6 +62,8 @@ class TestEfrpsHarness {
       caretakerDirectoryService: directory,
       caretakerLinkService: links,
       patientRecordService: records,
+      fallResponseService: fallResponseService,
+      emergencyAlertService: emergencyAlertService,
       enableDevelopmentPreviews: enableDevelopmentPreviews,
       showLocalTestEnvironmentBanner: showLocalTestEnvironmentBanner,
     );
@@ -81,6 +89,8 @@ Future<TestEfrpsHarness> pumpTestEfrpsApp(
   FakeCaretakerDirectoryService? directory,
   FakeCaretakerLinkService? links,
   FakePatientRecordService? records,
+  FallResponseService? fallResponseService,
+  EmergencyAlertService? emergencyAlertService,
 }) async {
   final harness = TestEfrpsHarness(
     enableDevelopmentPreviews: enableDevelopmentPreviews,
@@ -91,6 +101,8 @@ Future<TestEfrpsHarness> pumpTestEfrpsApp(
     directory: directory,
     links: links,
     records: records,
+    fallResponseService: fallResponseService,
+    emergencyAlertService: emergencyAlertService,
   );
   addTearDown(harness.dispose);
   await tester.pumpWidget(harness.createApp());

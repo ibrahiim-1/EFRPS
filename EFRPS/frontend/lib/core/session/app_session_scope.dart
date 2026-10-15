@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../accounts/account_profile_service.dart';
 import '../accounts/account_session_controller.dart';
 import '../auth/auth_session_controller.dart';
+import '../emergency_alerts/emergency_alert_service.dart';
 import '../emergency_contacts/emergency_contact_service.dart';
 import '../links/caretaker_directory_service.dart';
 import '../links/caretaker_link_service.dart';
@@ -30,6 +31,7 @@ class AppSessionScope extends InheritedWidget {
     required this.caretakerLinkService,
     required this.patientRecordService,
     this.fallResponseService,
+    this.emergencyAlertService,
     required this.registrationWorkflow,
     required this.displayNameUpdateWorkflow,
     required this.emergencyContactWorkflow,
@@ -48,6 +50,9 @@ class AppSessionScope extends InheritedWidget {
   final CaretakerLinkService caretakerLinkService;
   final PatientRecordService patientRecordService;
   final FallResponseService? fallResponseService;
+
+  /// Emulator Stage-2 caretaker inbox only; null when flag-off or not injected.
+  final EmergencyAlertService? emergencyAlertService;
   final RegistrationWorkflowController registrationWorkflow;
   final DisplayNameUpdateWorkflowController displayNameUpdateWorkflow;
   final EmergencyContactWorkflowController emergencyContactWorkflow;
@@ -112,6 +117,7 @@ class AppSessionScope extends InheritedWidget {
         caretakerLinkService != oldWidget.caretakerLinkService ||
         patientRecordService != oldWidget.patientRecordService ||
         fallResponseService != oldWidget.fallResponseService ||
+        emergencyAlertService != oldWidget.emergencyAlertService ||
         registrationWorkflow != oldWidget.registrationWorkflow ||
         displayNameUpdateWorkflow != oldWidget.displayNameUpdateWorkflow ||
         emergencyContactWorkflow != oldWidget.emergencyContactWorkflow ||

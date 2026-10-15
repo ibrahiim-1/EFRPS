@@ -22,6 +22,13 @@ from ..fall_events import (
 )
 from ..patient_decision_engine import EFRPSPatientDecisionEngine
 from .allocation import AllocationState, NamespaceBinding
+from .caretaker_emergency_alerts import (
+    ALERT_STATUS_CREATED,
+    ALERT_TERMINAL_STATUSES,
+    execute_locked_emergency_alert,
+    plan_caretaker_emergency_alert,
+    validate_alert_publication_fields,
+)
 from .errors import PublicationConflictError, PublicationValidationError
 from .fall_response import (
     DECISION_ADMISSION_CLOSED,
@@ -290,6 +297,8 @@ class FallResponseProcessor:
         self.test_fail_after_risk_publish = False
         self.test_fail_during_journal_create = False
         self.test_fail_after_projection_publish = False
+        self.test_fail_after_alert_lock = False
+        self.test_fail_after_alert_publish = False
         # Labeled hook: runs immediately before Firestore admission close.
         self.test_before_admission_close: Callable[[], None] | None = None
         self._patient_op_locks: dict[str, PatientOperationLock] = {}
@@ -588,6 +597,140 @@ class FallResponseProcessor:
             journal
         )
 
+    def _ensure_caretaker_emergency_alert(self, journal: PublicationJournal) -> None:
+        """Publish or skip a caretaker emergency alert after clinical completion.
+
+        Alert outcome is separate from clinical workflow / projections. Recipient
+        or skip is locked onto the journal before the Firestore alert write so
+        retries cannot retarget a new caretaker after relink. Operational
+        ``createdAt`` is locked with the plan for retry identity.
+        """
+        if journal.phase != JOURNAL_COMPLETED:
+            return
+        if journal.alerts_published:
+            return
+        store = self._journal_store(journal.patient_id, journal.fall_document_id)
+        # Reload under store to honor fail-closed validation of persisted state.
+        journal = store.load() or journal
+        if journal.alerts_published:
+            return
+
+        if journal.alert_publication_status not in ALERT_TERMINAL_STATUSES:
+            plan = plan_caretaker_emergency_alert(
+                self.storage,
+                patient_id=journal.patient_id,
+                fall_document_id=journal.fall_document_id,
+                action=journal.action,
+                created_at=self.clock.now(),
+            )
+            validate_alert_publication_fields(
+                alerts_published=False,
+                alert_publication_status=plan.status,
+                alert_link_id=plan.link_id,
+                alert_caretaker_id=plan.caretaker_id,
+                alert_created_at=plan.created_at,
+            )
+            journal.alert_publication_status = plan.status
+            journal.alert_link_id = plan.link_id
+            journal.alert_caretaker_id = plan.caretaker_id
+            journal.alert_created_at = plan.created_at
+            store.save(journal)
+            if self.test_fail_after_alert_lock:
+                self.test_fail_after_alert_lock = False
+                raise RuntimeError('labeled fault: interrupted after alert lock')
+        else:
+            plan = plan_caretaker_emergency_alert(
+                self.storage,
+                patient_id=journal.patient_id,
+                fall_document_id=journal.fall_document_id,
+                action=journal.action,
+                prior_status=journal.alert_publication_status,
+                prior_link_id=journal.alert_link_id,
+                prior_caretaker_id=journal.alert_caretaker_id,
+                prior_created_at=journal.alert_created_at,
+            )
+
+        if plan.status == ALERT_STATUS_CREATED:
+            execute_locked_emergency_alert(
+                self.storage,
+                plan=plan,
+                action=journal.action,
+                clinical_resolved_at=journal.clinical_resolved_at,
+            )
+            if self.test_fail_after_alert_publish:
+                self.test_fail_after_alert_publish = False
+                raise RuntimeError('labeled fault: interrupted after alert publish')
+
+        journal.alerts_published = True
+        journal.alert_publication_status = plan.status
+        journal.alert_link_id = plan.link_id
+        journal.alert_caretaker_id = plan.caretaker_id
+        journal.alert_created_at = plan.created_at
+        store.save(journal)
+
+    def _ensure_alert_for_fall(
+        self, patient_id: str, fall_document_id: str
+    ) -> None:
+        """Retry pending alert publication for one fall only (not clinical)."""
+        journal = self._journal_store(patient_id, fall_document_id).load()
+        if journal is None or journal.phase != JOURNAL_COMPLETED:
+            return
+        if journal.alerts_published:
+            return
+        self._ensure_caretaker_emergency_alert(journal)
+
+    def retry_pending_alerts_for_patient(self, patient_id: str) -> dict[str, Any]:
+        """Best-effort alert retries; never part of mandatory clinical resume.
+
+        Returns ``{attempted, completed, errors}``. Clinical journals/engine are
+        not modified. Failures remain observable and retryable.
+        """
+        patient_id = require_safe_patient_id(patient_id)
+        with self._patient_operation(patient_id):
+            return self._retry_pending_alerts_unlocked(patient_id)
+
+    def _retry_pending_alerts_unlocked(self, patient_id: str) -> dict[str, Any]:
+        attempted = 0
+        completed = 0
+        errors: list[dict[str, Any]] = []
+        journals_dir = self.state_dir / patient_id / 'journals'
+        if not journals_dir.is_dir():
+            return {'attempted': 0, 'completed': 0, 'errors': []}
+        for path in sorted(journals_dir.glob('*.json')):
+            if path.name.endswith('.lock') or '.tmp' in path.name:
+                continue
+            fall_document_id = path.stem
+            try:
+                journal = self._journal_store(patient_id, fall_document_id).load()
+            except PublicationValidationError as exc:
+                errors.append(
+                    {
+                        'fall_document_id': fall_document_id,
+                        'error': str(exc),
+                    }
+                )
+                continue
+            if journal is None or journal.phase != JOURNAL_COMPLETED:
+                continue
+            if journal.alerts_published:
+                continue
+            attempted += 1
+            try:
+                self._ensure_caretaker_emergency_alert(journal)
+                completed += 1
+            except Exception as exc:  # noqa: BLE001 — alert must not halt sweep
+                errors.append(
+                    {
+                        'fall_document_id': fall_document_id,
+                        'error': str(exc),
+                    }
+                )
+        return {
+            'attempted': attempted,
+            'completed': completed,
+            'errors': errors,
+        }
+
     def _ensure_projections_for_workflow(
         self, workflow: FallResponseWorkflow
     ) -> None:
@@ -640,6 +783,8 @@ class FallResponseProcessor:
                         f'Outstanding journal for {fall_document_id} has no workflow.'
                     )
                 if journal.phase == JOURNAL_COMPLETED:
+                    # Clinical projections only — alert retries are separate so
+                    # one fall's alert failure cannot block another fall.
                     if not journal.projections_published:
                         self._publish_completed_projections(workflow, journal)
                     continue
@@ -1110,6 +1255,8 @@ class FallResponseProcessor:
         )
         # Client projections only after the journal is durably completed.
         self._publish_completed_projections(workflow, journal)
+        # Alert publication is post-clinical for this fall only.
+        self._ensure_caretaker_emergency_alert(journal)
         return ProcessResult(
             outcome=journal.outcome,
             action=journal.action,
@@ -1134,6 +1281,10 @@ class FallResponseProcessor:
             )
             if not journal.projections_published:
                 self._publish_completed_projections(workflow, journal)
+            # This fall only — not other patients' outstanding alerts.
+            if not journal.alerts_published:
+                journal = store.load() or journal
+                self._ensure_caretaker_emergency_alert(journal)
             return self._result_from_durable(workflow)
 
         if journal.phase == JOURNAL_DECIDED:
@@ -1317,6 +1468,8 @@ class FallResponseProcessor:
             if journal is not None and journal.phase != JOURNAL_COMPLETED:
                 return self._resume_journal(workflow)
             if workflow.status == WORKFLOW_RESOLVED:
+                # Retry this fall's pending alert only (post-clinical).
+                self._ensure_alert_for_fall(patient_id, fall_document_id)
                 return self._result_from_durable(
                     workflow, requested_command_id=command_id
                 )
@@ -1398,6 +1551,7 @@ class FallResponseProcessor:
             if journal is not None and journal.phase != JOURNAL_COMPLETED:
                 return self._resume_journal(workflow)
             if workflow.status == WORKFLOW_RESOLVED:
+                self._ensure_alert_for_fall(patient_id, fall_document_id)
                 return self._result_from_durable(workflow, timeout_request=True)
 
             now = self.clock.now()

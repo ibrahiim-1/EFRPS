@@ -144,6 +144,13 @@ Never mark workflow `completed` before the local journal is `completed`.
 Restart repairs missing projections. Admission-gate rules unchanged. Engine and
 journal payloads stay local-only. Caretakers use clinical fall/risk reads only.
 
+After emergency finals (`CALL_FOR_HELP` / timeout `NO_RESPONSE`), Stage-1
+caretaker emergency alerts may be published under
+`relationships/{linkId}/emergencyAlerts/{fallDocumentId}` — see
+`CARETAKER_EMERGENCY_ALERTS.md` (Stage 1–2 checkpoint). Alert publication is
+separate from clinical completion and does not mean push delivery. Stage 2
+Flutter inbox demo: `backend/CARETAKER_EMERGENCY_ALERT_INBOX_DEMO.md`.
+
 UI demo + persistent worker: `backend/FALL_RESPONSE_UI_DEMO.md` (ports
 **8230 / 9230 / 5230**). Preview origin is **`http://localhost:5230`** (debug
 web). FlutterFire Auth web restores the Auth emulator marker only on

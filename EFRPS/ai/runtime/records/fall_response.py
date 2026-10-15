@@ -23,6 +23,8 @@ from typing import Any, Iterator, Mapping, Optional, Protocol
 from .errors import PublicationValidationError
 from .validation import require_safe_patient_id
 
+# Imported lazily in PublicationJournal validation to avoid cycles with alerts.
+
 PATIENT_ACTIONS = frozenset({'IM_OK', 'CALL_FOR_HELP'})
 PROCESSOR_ONLY_ACTION = 'NO_RESPONSE'
 COMMAND_SCHEMA_VERSION = 1
@@ -390,6 +392,14 @@ class PublicationJournal:
     expected_fall_version: str | None = None
     # Client projections published after journal completion (recoverable).
     projections_published: bool = False
+    # Caretaker emergency alert publication (separate from clinical workflow).
+    # Recipient / skip is locked before alerts_published becomes true.
+    alerts_published: bool = False
+    alert_publication_status: str | None = None
+    alert_link_id: str | None = None
+    alert_caretaker_id: str | None = None
+    # Locked operational timestamp for created alerts (fixed-precision UTC).
+    alert_created_at: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -411,10 +421,38 @@ class PublicationJournal:
             'phase': self.phase,
             'expected_fall_version': self.expected_fall_version,
             'projections_published': bool(self.projections_published),
+            'alerts_published': bool(self.alerts_published),
+            'alert_publication_status': self.alert_publication_status,
+            'alert_link_id': self.alert_link_id,
+            'alert_caretaker_id': self.alert_caretaker_id,
+            'alert_created_at': self.alert_created_at,
         }
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> 'PublicationJournal':
+        from .caretaker_emergency_alerts import validate_alert_publication_fields
+
+        if 'projections_published' in data and not isinstance(
+            data.get('projections_published'), bool
+        ):
+            raise PublicationValidationError(
+                'projections_published must be a boolean when present.'
+            )
+        if 'alerts_published' in data and not isinstance(
+            data.get('alerts_published'), bool
+        ):
+            raise PublicationValidationError(
+                'alerts_published must be a boolean when present.'
+            )
+        alerts_published = bool(data.get('alerts_published', False))
+        projections_published = bool(data.get('projections_published', False))
+        validate_alert_publication_fields(
+            alerts_published=alerts_published,
+            alert_publication_status=data.get('alert_publication_status'),
+            alert_link_id=data.get('alert_link_id'),
+            alert_caretaker_id=data.get('alert_caretaker_id'),
+            alert_created_at=data.get('alert_created_at'),
+        )
         return cls(
             version=int(data['version']),
             patient_id=require_safe_patient_id(str(data['patient_id'])),
@@ -435,7 +473,12 @@ class PublicationJournal:
             outcome=str(data['outcome']),
             phase=str(data['phase']),
             expected_fall_version=data.get('expected_fall_version'),
-            projections_published=bool(data.get('projections_published', False)),
+            projections_published=projections_published,
+            alerts_published=alerts_published,
+            alert_publication_status=data.get('alert_publication_status'),
+            alert_link_id=data.get('alert_link_id'),
+            alert_caretaker_id=data.get('alert_caretaker_id'),
+            alert_created_at=data.get('alert_created_at'),
         )
 
 
@@ -709,6 +752,83 @@ class FallResponseWorkflowStore:
         _atomic_write_json(self.path, workflow.to_dict())
 
 
+def _require_bool_flag(value: Any, *, field: str) -> bool:
+    """Reject non-bool flag values before any coercion (e.g. string \"false\")."""
+    if not isinstance(value, bool):
+        raise PublicationValidationError(f'{field} must be a boolean.')
+    return value
+
+
+def _validate_incoming_journal_flags(journal: PublicationJournal) -> None:
+    """Validate flag types and alert-field consistency before create/save mutate."""
+    from .caretaker_emergency_alerts import validate_alert_publication_fields
+
+    _require_bool_flag(journal.projections_published, field='projections_published')
+    _require_bool_flag(journal.alerts_published, field='alerts_published')
+    validate_alert_publication_fields(
+        alerts_published=journal.alerts_published,
+        alert_publication_status=journal.alert_publication_status,
+        alert_link_id=journal.alert_link_id,
+        alert_caretaker_id=journal.alert_caretaker_id,
+        alert_created_at=journal.alert_created_at,
+    )
+
+
+def _reject_conflicting_journal_alert_save(
+    current: PublicationJournal, journal: PublicationJournal
+) -> None:
+    """Reject stale/conflicting alert binding updates without mutating storage."""
+    # Incoming flags/bindings must already be type-safe (save entry validates).
+    # Decision identity must remain stable on same-phase repairs.
+    if (
+        current.patient_id != journal.patient_id
+        or current.fall_document_id != journal.fall_document_id
+        or current.action != journal.action
+        or current.winning_command_id != journal.winning_command_id
+        or current.clinical_resolved_at != journal.clinical_resolved_at
+        or current.risk_document_id != journal.risk_document_id
+        or current.outcome != journal.outcome
+    ):
+        raise PublicationValidationError(
+            'Refusing same-phase journal save that changes decision identity.'
+        )
+    if current.alert_publication_status is None:
+        return
+    # Locked bindings are immutable; identical retries are allowed.
+    if (
+        journal.alert_publication_status is not None
+        and journal.alert_publication_status != current.alert_publication_status
+    ):
+        raise PublicationValidationError(
+            'Refusing alert_publication_status change after lock.'
+        )
+    if (
+        journal.alert_link_id is not None
+        and journal.alert_link_id != current.alert_link_id
+    ):
+        raise PublicationValidationError(
+            'Refusing alert_link_id change after lock.'
+        )
+    if (
+        journal.alert_caretaker_id is not None
+        and journal.alert_caretaker_id != current.alert_caretaker_id
+    ):
+        raise PublicationValidationError(
+            'Refusing alert_caretaker_id change after lock.'
+        )
+    if (
+        journal.alert_created_at is not None
+        and journal.alert_created_at != current.alert_created_at
+    ):
+        raise PublicationValidationError(
+            'Refusing alert_created_at change after lock.'
+        )
+    if current.alerts_published and not journal.alerts_published:
+        raise PublicationValidationError(
+            'Refusing to clear alerts_published once set.'
+        )
+
+
 class PublicationJournalStore:
     """Create-once journal with atomic publish and monotonic phase updates."""
 
@@ -731,6 +851,7 @@ class PublicationJournalStore:
 
     def try_create(self, journal: PublicationJournal) -> PublicationJournal:
         """Atomically publish a complete journal file; first writer wins."""
+        _validate_incoming_journal_flags(journal)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with _exclusive_path_lock(self.lock_path):
             existing = self.load()
@@ -767,6 +888,7 @@ class PublicationJournalStore:
 
     def save(self, journal: PublicationJournal) -> None:
         """Advance phase monotonically under lock."""
+        _validate_incoming_journal_flags(journal)
         with _exclusive_path_lock(self.lock_path):
             current = self.load()
             if current is None:
@@ -786,14 +908,34 @@ class PublicationJournalStore:
                     f'{journal.phase!r}.'
                 )
             if new_ord == cur_ord:
-                # Same phase: allow repairing projections_published after an
-                # interrupt between Firestore projection writes and the flag.
-                if (
-                    current.phase == JOURNAL_COMPLETED
-                    and bool(journal.projections_published)
-                    and not bool(current.projections_published)
-                ):
+                # Same phase: repair projection / alert flags after interrupt.
+                if current.phase != JOURNAL_COMPLETED:
+                    return
+                _reject_conflicting_journal_alert_save(current, journal)
+
+                changed = False
+                if journal.projections_published and not current.projections_published:
                     current.projections_published = True
+                    changed = True
+                # Lock recipient/skip once; never replace an existing lock.
+                if (
+                    journal.alert_publication_status is not None
+                    and current.alert_publication_status is None
+                ):
+                    current.alert_publication_status = journal.alert_publication_status
+                    current.alert_link_id = journal.alert_link_id
+                    current.alert_caretaker_id = journal.alert_caretaker_id
+                    current.alert_created_at = journal.alert_created_at
+                    changed = True
+                if journal.alerts_published and not current.alerts_published:
+                    if current.alert_publication_status is None:
+                        raise PublicationValidationError(
+                            'Cannot set alerts_published without a locked '
+                            'alert_publication_status.'
+                        )
+                    current.alerts_published = True
+                    changed = True
+                if changed:
                     _atomic_write_json(self.path, current.to_dict())
                 return
             # Identity of the decision must not change across phases.

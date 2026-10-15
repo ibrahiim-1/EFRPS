@@ -551,10 +551,19 @@ class AuthenticatedIncidentDetailScreen extends StatefulWidget {
     super.key,
     required this.documentId,
     this.backLabel = '‹  Incident log',
+    this.requiredLinkId,
+    this.requiredPatientId,
   });
 
   final String documentId;
   final String backLabel;
+
+  /// When set (caretaker alert inbox), grant.relationship.linkId must match.
+  /// Prevents an old route from silently adopting a new relationship grant.
+  final String? requiredLinkId;
+
+  /// When set, authorized grant.patientId must match this pinned patient.
+  final String? requiredPatientId;
 
   @override
   State<AuthenticatedIncidentDetailScreen> createState() =>
@@ -612,7 +621,7 @@ class _AuthenticatedIncidentDetailScreenState
       return;
     }
     final grant = access.authorizedGrant;
-    if (grant == null) {
+    if (grant == null || !_grantMatchesPinnedContext(grant)) {
       final sub = _sub;
       _sub = null;
       unawaited(sub?.cancel());
@@ -620,7 +629,10 @@ class _AuthenticatedIncidentDetailScreenState
       _fallResponse = null;
       setState(() {
         _observation = null;
-        _error = null;
+        _error = grant == null
+            ? null
+            : 'This incident route is pinned to a prior link context. '
+                  'Access under a different relationship is not shown here.';
         _loading = false;
         _boundGeneration = -1;
         _boundPatientId = null;
@@ -636,6 +648,24 @@ class _AuthenticatedIncidentDetailScreenState
     }
     _start(grant, access.generation, records);
     _syncFallResponse(accessState: access.state);
+  }
+
+  bool _grantMatchesPinnedContext(RecordsAccessGrant grant) {
+    final requiredPatientId = widget.requiredPatientId;
+    if (requiredPatientId != null && grant.patientId != requiredPatientId) {
+      return false;
+    }
+    final requiredLinkId = widget.requiredLinkId;
+    if (requiredLinkId == null) {
+      return true;
+    }
+    final relationship = grant.relationship;
+    if (relationship == null) {
+      // Patient self-access must not satisfy a caretaker-pinned link route.
+      return false;
+    }
+    return relationship.linkId == requiredLinkId &&
+        relationship.patientId == grant.patientId;
   }
 
   void _syncFallResponse({RecordsAccessState? accessState}) {
@@ -749,10 +779,21 @@ class _AuthenticatedIncidentDetailScreenState
                 : null,
           );
         }
+        if (!_grantMatchesPinnedContext(accessState.grant)) {
+          return RecordsStatusView(
+            title: 'Incident details',
+            message:
+                'This incident route is pinned to a prior link context. '
+                'Access under a different relationship is not shown here.',
+            backLabel: widget.backLabel,
+          );
+        }
         if (_error != null) {
           return RecordsStatusView(
             title: 'Incident details',
-            message: describePatientRecordError(_error!),
+            message: _error is String
+                ? _error! as String
+                : describePatientRecordError(_error!),
             backLabel: widget.backLabel,
           );
         }

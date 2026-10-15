@@ -176,6 +176,32 @@ def run_once(
                     }
                 )
 
+        # Post-clinical alert retries must not block command/timeout progress.
+        try:
+            alert_summary = processor.retry_pending_alerts_for_patient(patient_id)
+            patient_summary['alerts'] = alert_summary
+            summary.setdefault('alerts_attempted', 0)
+            summary.setdefault('alerts_completed', 0)
+            summary['alerts_attempted'] += int(alert_summary.get('attempted') or 0)
+            summary['alerts_completed'] += int(alert_summary.get('completed') or 0)
+            for item in alert_summary.get('errors') or []:
+                summary['errors'].append(
+                    {
+                        'patient_id': patient_id,
+                        'fall_document_id': item.get('fall_document_id'),
+                        'phase': 'alert',
+                        'error': item.get('error'),
+                    }
+                )
+        except Exception as exc:  # noqa: BLE001
+            summary['errors'].append(
+                {
+                    'patient_id': patient_id,
+                    'phase': 'alert',
+                    'error': str(exc),
+                }
+            )
+
         summary['patients'].append(patient_summary)
     summary['at'] = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.%f')[:-3] + 'Z'
     return summary
@@ -212,7 +238,13 @@ def run_loop(
     )
     while True:
         summary = run_once(processor, storage, state_dir=state_dir)
-        if summary['commands'] or summary['timeouts'] or summary['resumes'] or summary['errors']:
+        if (
+            summary['commands']
+            or summary['timeouts']
+            or summary['resumes']
+            or summary.get('alerts_attempted')
+            or summary['errors']
+        ):
             print(json.dumps(summary, indent=2), flush=True)
         if once:
             return 0 if not summary['errors'] else 1

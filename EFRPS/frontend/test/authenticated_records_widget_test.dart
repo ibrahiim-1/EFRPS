@@ -5,6 +5,7 @@ import 'package:efrps_mobile/core/accounts/account_profile_models.dart';
 import 'package:efrps_mobile/core/accounts/account_profile_schema.dart';
 import 'package:efrps_mobile/core/accounts/account_session_state.dart';
 import 'package:efrps_mobile/core/auth/auth_models.dart';
+import 'package:efrps_mobile/core/emergency_alerts/emergency_alert_service.dart';
 import 'package:efrps_mobile/core/links/authenticated_link_models.dart';
 import 'package:efrps_mobile/core/accounts/account_profile_observation.dart';
 import 'package:efrps_mobile/core/patient_records/patient_record_errors.dart';
@@ -57,6 +58,7 @@ Future<TestEfrpsHarness> pumpSignedIn({
   String displayName = 'Display',
   FakeCaretakerLinkService? links,
   FakePatientRecordService? records,
+  EmergencyAlertService? emergencyAlertService,
 }) async {
   final auth = FakeAuthService();
   final profiles = FakeAccountProfileService();
@@ -76,6 +78,7 @@ Future<TestEfrpsHarness> pumpSignedIn({
     profiles: profiles,
     links: linkService,
     records: recordService,
+    emergencyAlertService: emergencyAlertService,
   );
 
   await tester.enterText(

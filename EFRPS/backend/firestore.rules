@@ -9,6 +9,7 @@ rules_version = '2';
 // - patientLinkState/{patientId}
 // - linkRequests/{requestId}
 // - relationships/{linkId}
+// - relationships/{linkId}/emergencyAlerts/{fallDocumentId} (Stage-1 caretaker alerts)
 // - unlinkRequests/{requestId}
 // - patients/{patientId}/activityWindows/{windowId}
 // - patients/{patientId}/activitySegments/{segmentId}
@@ -840,6 +841,96 @@ service cloud.firestore {
         && request.query.limit <= maxLimit;
     }
 
+    // Stage-1 caretaker emergency alerts live under the exact relationship.
+    // Access requires currently valid access to THAT linkId (not merely the
+    // same caretaker UID). Relink to a new relationship must not restore
+    // read access to alerts bound to the ended link. Pending unlink retains
+    // access (same semantics as clinical record reads).
+
+    function relationshipAllowsCaretakerAlertAccess(linkId) {
+      return exists(relationshipPath(linkId))
+        && get(relationshipPath(linkId)).data.keys().hasAll([
+          'status',
+          'patientId',
+          'caretakerId',
+          'linkId'
+        ])
+        && relationshipAllowsCaretakerRecordRead(
+          get(relationshipPath(linkId)).data.patientId,
+          linkId
+        );
+    }
+
+    function caretakerCurrentlyBoundToLink(linkId) {
+      let rel = get(relationshipPath(linkId)).data;
+      let patientId = rel.patientId;
+      return exists(statePath(patientId))
+        && get(statePath(patientId)).data.keys().hasAll([
+          'patientId',
+          'activeCaretakerId',
+          'phase',
+          'activeLinkId'
+        ])
+        && get(statePath(patientId)).data.patientId == patientId
+        && get(statePath(patientId)).data.activeCaretakerId == request.auth.uid
+        && get(statePath(patientId)).data.activeLinkId == linkId
+        && (get(statePath(patientId)).data.phase == 'linked'
+          || get(statePath(patientId)).data.phase == 'pending_unlink')
+        && exists(userPath(patientId))
+        && get(userPath(patientId)).data.keys().hasAll(['role', 'status'])
+        && get(userPath(patientId)).data.role == 'patient'
+        && get(userPath(patientId)).data.status == 'active';
+    }
+
+    function canCaretakerAccessLinkForAlerts(linkId) {
+      return isSignedIn()
+        && isActiveCaretaker(request.auth.uid)
+        && relationshipAllowsCaretakerAlertAccess(linkId)
+        && caretakerCurrentlyBoundToLink(linkId);
+    }
+
+    function existingAlertPayloadMatchesPath(linkId, fallDocumentId) {
+      return resource.data.keys().hasAll([
+          'schemaVersion',
+          'alertId',
+          'fallDocumentId',
+          'patientId',
+          'caretakerId',
+          'linkId',
+          'resolutionStatus',
+          'resolutionAction',
+          'clinicalResolvedAt',
+          'createdAt'
+        ])
+        && resource.data.linkId == linkId
+        && resource.data.caretakerId == request.auth.uid
+        && resource.data.patientId is string
+        && resource.data.patientId.size() > 0
+        && exists(relationshipPath(linkId))
+        && get(relationshipPath(linkId)).data.keys().hasAll(['patientId'])
+        && resource.data.patientId
+          == get(relationshipPath(linkId)).data.patientId
+        && resource.data.fallDocumentId == fallDocumentId
+        && resource.data.alertId == fallDocumentId;
+    }
+
+    function canGetEmergencyAlert(linkId, fallDocumentId) {
+      return canCaretakerAccessLinkForAlerts(linkId)
+        && (resource == null
+          || existingAlertPayloadMatchesPath(linkId, fallDocumentId));
+    }
+
+    // List: path + currently bound caretaker + bounded limit only.
+    // Do not add resource-field predicates here — they break the intended
+    // orderBy(createdAt)+limit query. Payload integrity for listed docs is
+    // the trusted publisher's responsibility (rules are not filters). Get
+    // still verifies path/payload binding for individual documents.
+    function canListEmergencyAlerts(linkId, maxLimit) {
+      return canCaretakerAccessLinkForAlerts(linkId)
+        && request.query.limit != null
+        && request.query.limit <= maxLimit;
+    }
+
     function fallEventPath(patientId, fallDocumentId) {
       return /databases/$(database)/documents/patients/$(patientId)/fallEvents/$(fallDocumentId);
     }
@@ -994,6 +1085,14 @@ service cloud.firestore {
       allow update: if isValidRelationshipEnd(linkId);
 
       allow delete: if false;
+
+      // Stage-1 durable caretaker emergency alerts (publisher/admin write only).
+      // Bound: newest page for one relationship. Get verifies payload binding.
+      match /emergencyAlerts/{fallDocumentId} {
+        allow get: if canGetEmergencyAlert(linkId, fallDocumentId);
+        allow list: if canListEmergencyAlerts(linkId, 20);
+        allow create, update, delete: if false;
+      }
     }
 
     match /unlinkRequests/{requestId} {

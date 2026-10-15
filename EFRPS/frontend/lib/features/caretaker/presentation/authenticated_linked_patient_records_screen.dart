@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../core/emergency_alerts/emergency_alert_feature.dart';
 import '../../../core/links/authenticated_link_models.dart';
 import '../../../core/patient_records/records_access_controller.dart';
 import '../../../core/patient_records/records_access_models.dart'
@@ -11,6 +12,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../patient/presentation/authenticated_activity_history_screen.dart';
 import '../../patient/presentation/authenticated_incident_log_screen.dart';
 import '../../patient/presentation/authenticated_risk_assessment_screen.dart';
+import 'authenticated_emergency_alerts_screen.dart';
 import 'caretaker_record_access.dart';
 
 /// Authenticated caretaker summary for one selected linked patient.
@@ -217,6 +219,24 @@ class _AuthenticatedLinkedPatientRecordsScreenState
                       );
                     },
                   ),
+                  if (isEmergencyAlertInboxEnabled &&
+                      AppSessionScope.of(context).emergencyAlertService !=
+                          null) ...[
+                    const SizedBox(height: 12),
+                    _ActionButton(
+                      label: 'Emergency alerts',
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) =>
+                                const AuthenticatedEmergencyAlertsScreen(
+                                  backLabel: '‹  Linked patient',
+                                ),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
                 ],
               ),
             ),

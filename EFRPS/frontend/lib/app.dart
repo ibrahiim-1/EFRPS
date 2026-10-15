@@ -5,6 +5,7 @@ import 'core/accounts/account_profile_schema.dart';
 import 'core/accounts/account_session_controller.dart';
 import 'core/accounts/account_session_state.dart';
 import 'core/auth/auth_session_controller.dart';
+import 'core/emergency_alerts/emergency_alert_service.dart';
 import 'core/emergency_contacts/emergency_contact_service.dart';
 import 'core/links/caretaker_directory_service.dart';
 import 'core/links/caretaker_link_service.dart';
@@ -36,6 +37,7 @@ class EfrpsApp extends StatefulWidget {
     required this.caretakerLinkService,
     required this.patientRecordService,
     this.fallResponseService,
+    this.emergencyAlertService,
     this.enableDevelopmentPreviews = false,
     this.showLocalTestEnvironmentBanner = false,
   });
@@ -48,6 +50,7 @@ class EfrpsApp extends StatefulWidget {
   final CaretakerLinkService caretakerLinkService;
   final PatientRecordService patientRecordService;
   final FallResponseService? fallResponseService;
+  final EmergencyAlertService? emergencyAlertService;
 
   /// When true, owns one shared [DevelopmentPreviewServices] for debug preview
   /// routes only. Authenticated Ready dashboards stay outside that tree.
@@ -220,6 +223,7 @@ class _EfrpsAppState extends State<EfrpsApp> {
       caretakerLinkService: widget.caretakerLinkService,
       patientRecordService: widget.patientRecordService,
       fallResponseService: widget.fallResponseService,
+      emergencyAlertService: widget.emergencyAlertService,
       registrationWorkflow: _registrationWorkflow,
       displayNameUpdateWorkflow: _displayNameUpdateWorkflow,
       emergencyContactWorkflow: _emergencyContactWorkflow,
