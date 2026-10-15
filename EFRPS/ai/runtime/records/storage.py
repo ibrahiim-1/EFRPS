@@ -43,6 +43,10 @@ class RecordStorage(Protocol):
         """Apply all ops atomically or raise without partial application."""
         ...
 
+    def list_documents(self, collection_path: str) -> list[tuple[str, StoredDocument]]:
+        """List documents directly under a collection path (id, document)."""
+        ...
+
 
 class PreconditionFailed(RuntimeError):
     """Create/update precondition rejected (conflict or lost race)."""
@@ -66,6 +70,26 @@ class InMemoryRecordStorage:
         if data is None:
             return None
         return StoredDocument(data=deepcopy(data), version=str(self._versions[path]))
+
+    def list_documents(self, collection_path: str) -> list[tuple[str, StoredDocument]]:
+        prefix = collection_path.strip('/') + '/'
+        out: list[tuple[str, StoredDocument]] = []
+        for path, data in self._docs.items():
+            if not path.startswith(prefix):
+                continue
+            rest = path[len(prefix) :]
+            if not rest or '/' in rest:
+                continue
+            out.append(
+                (
+                    rest,
+                    StoredDocument(
+                        data=deepcopy(data), version=str(self._versions[path])
+                    ),
+                )
+            )
+        out.sort(key=lambda item: item[0])
+        return out
 
     def snapshot(self) -> dict[str, dict]:
         return {path: deepcopy(data) for path, data in self._docs.items()}

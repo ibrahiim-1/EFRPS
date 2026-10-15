@@ -79,6 +79,23 @@ void main() {
         map('something-new', AuthOperation.signIn).code,
         AuthFailureCode.unexpected,
       );
+      expect(
+        map('something-new', AuthOperation.signIn).message,
+        contains('something-new'),
+      );
+    });
+
+    test('maps Auth backend configuration failures actionably', () {
+      for (final code in [
+        'invalid-api-key',
+        'app-not-authorized',
+        'api-key-not-valid.-please-pass-a-valid-api-key.',
+        'auth/configuration-not-found',
+      ]) {
+        final error = map(code, AuthOperation.signIn);
+        expect(error.code, AuthFailureCode.configuration);
+        expect(error.message, contains('configured Auth backend'));
+      }
     });
 
     test('sign-in credential failures use a generic message', () {
@@ -92,6 +109,18 @@ void main() {
         expect(error.code, AuthFailureCode.invalidCredentials);
         expect(error.message, 'Invalid email or password.');
       }
+    });
+
+    test('diagnostic sanitizer redacts secrets', () {
+      final sanitized = sanitizeAuthDiagnosticReason(
+        FirebaseAuthException(
+          code: 'invalid-credential',
+          message: 'password=super-secret token=abc123',
+        ),
+      );
+      expect(sanitized, isNot(contains('super-secret')));
+      expect(sanitized, isNot(contains('abc123')));
+      expect(sanitized, contains('invalid-credential'));
     });
   });
 
@@ -156,6 +185,70 @@ void main() {
       expect(auth.signOutCount, 1);
       expect(session.state, isA<AuthSessionSignedOut>());
       expect(session.currentIdentity, isNull);
+    });
+
+    test('failed sign-in leaves session signed out and allows retry', () async {
+      final auth = FakeAuthService();
+      addTearDown(auth.dispose);
+      final session = AuthSessionController(authService: auth);
+      addTearDown(session.dispose);
+      await pumpEventQueue();
+      expect(session.state, isA<AuthSessionSignedOut>());
+
+      auth.failNextSignIn = true;
+      await expectLater(
+        session.signIn(email: 'bad@example.com', password: 'wrong'),
+        throwsA(isA<AuthException>()),
+      );
+      await pumpEventQueue();
+      expect(session.state, isA<AuthSessionSignedOut>());
+      expect(auth.signInCount, 1);
+
+      await session.signIn(email: 'good@example.com', password: 'right');
+      await pumpEventQueue();
+      expect(session.state, isA<AuthSessionAuthenticated>());
+      expect(session.currentIdentity?.email, 'good@example.com');
+      expect(auth.signInCount, 2);
+    });
+
+    test('account switch replaces restored identity after explicit sign-out', () async {
+      const first = AuthenticatedIdentity(
+        uid: 'uid-a',
+        email: 'a@example.com',
+        emailVerified: true,
+        providerIds: ['password'],
+      );
+      final auth = FakeAuthService(initialIdentity: first);
+      addTearDown(auth.dispose);
+      final session = AuthSessionController(authService: auth);
+      addTearDown(session.dispose);
+      await pumpEventQueue();
+      expect(session.currentIdentity?.uid, 'uid-a');
+
+      await session.signOut();
+      await pumpEventQueue();
+      expect(session.state, isA<AuthSessionSignedOut>());
+
+      await session.signIn(email: 'b@example.com', password: 'pass-b');
+      await pumpEventQueue();
+      expect(session.currentIdentity?.uid, 'uid-signed-in');
+      expect(session.currentIdentity?.email, 'b@example.com');
+      expect(auth.signOutCount, 1);
+      expect(auth.signInCount, 1);
+    });
+
+    test('stays loading until the first auth-state event arrives', () async {
+      final auth = FakeAuthService(deferInitialEvent: true);
+      addTearDown(auth.dispose);
+      final session = AuthSessionController(authService: auth);
+      addTearDown(session.dispose);
+
+      expect(session.state, isA<AuthSessionLoading>());
+      expect(session.currentIdentity, isNull);
+
+      auth.emitInitial(null);
+      await pumpEventQueue();
+      expect(session.state, isA<AuthSessionSignedOut>());
     });
 
     test(

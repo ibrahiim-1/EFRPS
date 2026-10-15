@@ -19,6 +19,10 @@ Preferred ports, used only when free. Existing manual-test stacks
 | Flutter web preview | `http://127.0.0.1:5210` |
 | Demo project | `demo-efrps-accounts` |
 
+Fall-response Stage 1 (commands + trusted processor) uses a separate
+Firestore :8220 stack — see `ai/runtime/FALL_RESPONSE.md`. Do not reuse
+8210/9210 for that processor E2E.
+
 ## Persistent startup (three Windows CMD windows)
 
 Do **not** use `emulators:exec` for this demo; that stops the emulators.

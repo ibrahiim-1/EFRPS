@@ -1,14 +1,27 @@
 /// Local Auth + Firestore emulator entry point (Flutter web first).
 ///
+/// Canonical preview origin is **`http://localhost:<port>`** (not `127.0.0.1`).
+/// FlutterFire Auth web only auto-reconnects the Auth emulator from
+/// sessionStorage when `hostname == 'localhost'` in **debug** mode. Serve with
+/// `--web-hostname localhost`. Opening a loopback IP URL redirects to the
+/// equivalent localhost origin before Firebase initializes (this entry only).
+///
+/// Switching browser origins (e.g. first visit via `127.0.0.1` then redirect,
+/// or changing host) uses a different storage partition — expect **one initial
+/// sign-in**; subsequent refreshes on `localhost` restore the Auth session.
+///
 /// Run with:
 /// ```bash
-/// flutter run -d chrome -t lib/main_emulator.dart \
-///   --dart-define=EFRPS_FIRESTORE_EMULATOR=127.0.0.1:8080 \
-///   --dart-define=EFRPS_AUTH_EMULATOR=127.0.0.1:9099
+/// flutter run -d web-server -t lib/main_emulator.dart \
+///   --web-hostname localhost --web-port 5230 \
+///   --dart-define=EFRPS_FALL_RESPONSE_UI=true \
+///   --dart-define=EFRPS_FIRESTORE_EMULATOR=127.0.0.1:8230 \
+///   --dart-define=EFRPS_AUTH_EMULATOR=127.0.0.1:9230
 /// ```
 ///
 /// Does **not** use live [DefaultFirebaseOptions]. See
-/// `backend/POPULATED_RECORDS_EMULATOR.md`.
+/// `backend/POPULATED_RECORDS_EMULATOR.md` and
+/// `backend/FALL_RESPONSE_UI_DEMO.md`.
 library;
 
 import 'package:firebase_core/firebase_core.dart';
@@ -23,9 +36,12 @@ import 'core/auth/firebase_auth_service.dart';
 import 'core/emergency_contacts/firestore_emergency_contact_service.dart';
 import 'core/links/firestore_caretaker_directory_service.dart';
 import 'core/links/firestore_caretaker_link_service.dart';
+import 'core/fall_response/fall_response_feature.dart';
+import 'core/fall_response/firestore_fall_response_service.dart';
 import 'core/patient_records/firestore_patient_record_service.dart';
 import 'emulator/local_emulator_bootstrap.dart';
 import 'emulator/local_emulator_config.dart';
+import 'emulator/local_emulator_loopback_redirect.dart';
 
 const String _kFirestoreDefine = String.fromEnvironment(
   'EFRPS_FIRESTORE_EMULATOR',
@@ -38,6 +54,12 @@ const String _kAuthDefine = String.fromEnvironment(
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Emulator entry only — never in shared index.html / main.dart.
+  // Stop Firebase init on the non-canonical page; localhost navigation reboots.
+  if (redirectLoopbackEmulatorPreviewToLocalhost()) {
+    return;
+  }
 
   Object? startupError;
   LocalEmulatorBootstrap? bootstrap;
@@ -84,6 +106,9 @@ Future<void> main() async {
   final patientRecordService = FirestorePatientRecordService(
     firestore: firestore,
   );
+  final fallResponseService = kFallResponseUiEnabled
+      ? FirestoreFallResponseService(firestore: firestore, auth: auth)
+      : null;
   final authSession = AuthSessionController(authService: authService);
   final accountSession = AccountSessionController(
     authSession: authSession,
@@ -106,6 +131,7 @@ Future<void> main() async {
       caretakerDirectoryService: caretakerDirectoryService,
       caretakerLinkService: caretakerLinkService,
       patientRecordService: patientRecordService,
+      fallResponseService: fallResponseService,
       // Real authenticated adapters only — no development-preview mocks.
       enableDevelopmentPreviews: false,
       showLocalTestEnvironmentBanner: true,

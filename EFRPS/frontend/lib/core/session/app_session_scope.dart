@@ -7,6 +7,7 @@ import '../emergency_contacts/emergency_contact_service.dart';
 import '../links/caretaker_directory_service.dart';
 import '../links/caretaker_link_service.dart';
 import '../links/development_link_demo.dart';
+import '../fall_response/fall_response_service.dart';
 import '../patient_records/patient_record_service.dart';
 import '../patient_records/records_access_controller.dart';
 import 'display_name_update_workflow_controller.dart';
@@ -28,6 +29,7 @@ class AppSessionScope extends InheritedWidget {
     required this.caretakerDirectoryService,
     required this.caretakerLinkService,
     required this.patientRecordService,
+    this.fallResponseService,
     required this.registrationWorkflow,
     required this.displayNameUpdateWorkflow,
     required this.emergencyContactWorkflow,
@@ -45,6 +47,7 @@ class AppSessionScope extends InheritedWidget {
   final CaretakerDirectoryService caretakerDirectoryService;
   final CaretakerLinkService caretakerLinkService;
   final PatientRecordService patientRecordService;
+  final FallResponseService? fallResponseService;
   final RegistrationWorkflowController registrationWorkflow;
   final DisplayNameUpdateWorkflowController displayNameUpdateWorkflow;
   final EmergencyContactWorkflowController emergencyContactWorkflow;
@@ -108,6 +111,7 @@ class AppSessionScope extends InheritedWidget {
         caretakerDirectoryService != oldWidget.caretakerDirectoryService ||
         caretakerLinkService != oldWidget.caretakerLinkService ||
         patientRecordService != oldWidget.patientRecordService ||
+        fallResponseService != oldWidget.fallResponseService ||
         registrationWorkflow != oldWidget.registrationWorkflow ||
         displayNameUpdateWorkflow != oldWidget.displayNameUpdateWorkflow ||
         emergencyContactWorkflow != oldWidget.emergencyContactWorkflow ||

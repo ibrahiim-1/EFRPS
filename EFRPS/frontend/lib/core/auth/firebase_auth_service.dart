@@ -19,21 +19,39 @@ class FirebaseAuthService implements AuthService {
 
   final FirebaseAuth _auth;
 
-  void _logStage(AuthOperation operation, String stage, {String? code}) {
+  void _logStage(
+    AuthOperation operation,
+    String stage, {
+    String? code,
+    Object? error,
+    StackTrace? stackTrace,
+  }) {
     if (!kDebugMode) {
       return;
     }
     final projectId = Firebase.app().options.projectId;
     final appName = _auth.app.name;
     final codePart = code == null ? '' : ' code=$code';
+    final typePart = error == null ? '' : ' type=${error.runtimeType}';
+    final reasonPart = error == null
+        ? ''
+        : ' reason=${sanitizeAuthDiagnosticReason(error)}';
     debugPrint(
       'AuthService stage=$stage operation=$operation '
-      'projectId=$projectId app=$appName$codePart',
+      'projectId=$projectId app=$appName$codePart$typePart$reasonPart',
     );
+    if (stackTrace != null &&
+        (stage == 'firebase_error' ||
+            stage == 'unexpected_error' ||
+            stage == 'auth_error')) {
+      debugPrint('AuthService stack=$stackTrace');
+    }
   }
 
   @override
   Stream<AuthenticatedIdentity?> authStateChanges() {
+    // authStateChanges emits only after Auth initialization/restoration.
+    // Do not treat a pre-event currentUser == null as a confirmed sign-out.
     return _auth.authStateChanges().map((user) {
       if (user == null) {
         return null;
@@ -101,17 +119,34 @@ class FirebaseAuthService implements AuthService {
       final result = await action();
       _logStage(operation, 'success');
       return result;
-    } on FirebaseAuthException catch (error) {
-      _logStage(operation, 'firebase_error', code: error.code);
+    } on FirebaseAuthException catch (error, stackTrace) {
+      _logStage(
+        operation,
+        'firebase_error',
+        code: error.code,
+        error: error,
+        stackTrace: stackTrace,
+      );
       throw mapFirebaseAuthException(error, operation: operation);
-    } on AuthException catch (error) {
-      _logStage(operation, 'auth_error', code: error.code.name);
+    } on AuthException catch (error, stackTrace) {
+      _logStage(
+        operation,
+        'auth_error',
+        code: error.code.name,
+        error: error,
+        stackTrace: stackTrace,
+      );
       rethrow;
-    } catch (error) {
-      _logStage(operation, 'unexpected_error');
+    } catch (error, stackTrace) {
+      _logStage(
+        operation,
+        'unexpected_error',
+        error: error,
+        stackTrace: stackTrace,
+      );
       throw AuthException(
         AuthFailureCode.unexpected,
-        'Authentication failed unexpectedly.',
+        describeUnexpectedAuthFailure(error),
         cause: error,
       );
     }

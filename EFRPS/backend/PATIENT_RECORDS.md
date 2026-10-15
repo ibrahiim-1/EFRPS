@@ -21,12 +21,30 @@ inference, scoring correctness, or populated live clinical data.
 | `patients/{patientId}/activitySegments/{segmentId}` | One activity segment (belongs to a window) |
 | `patients/{patientId}/riskSnapshots/{snapshotId}` | One computed risk **display** snapshot |
 | `patients/{patientId}/fallEvents/{eventId}` | One fall / incident event |
+| `patients/{patientId}/fallResponseCommands/{commandId}` | Patient response **command** (not a clinical record) |
+| `patients/{patientId}/fallResponseDecisions/{fallDocumentId}` | Trusted processor **admission/decision gate** (client R/W denied) |
 
 `patientId` in the path is the Auth UID of the patient and is the
 **authorization subject**. Payload field `patientId` must equal the path id.
 Future adapters/writers must reject mismatches before write; rules currently
-deny all client writes and, on **get** of an existing document, require
-`resource.data.patientId == patientId`.
+deny all **clinical-record** client writes and, on **get** of an existing
+clinical document, require `resource.data.patientId == patientId`.
+
+### Fall response commands (Stage 1)
+
+Create-only channel for an **active Patient** to submit `IM_OK` or
+`CALL_FOR_HELP` against their own existing `POSSIBLE_FALL` document. Runtime
+`PFE_*` alone is insufficient — `fallDocumentId` must be the durable Firestore
+fall document id. `NO_RESPONSE` is processor-generated only and is not a client
+action.
+
+Exact create fields: `schemaVersion` (1), `commandId` (== path id),
+`patientId` (== Auth UID), `fallDocumentId`, `action` (`IM_OK`|`CALL_FOR_HELP`),
+`submittedAt` (== server `request.time`). Create is allowed only while admission
+is open (no `fallResponseDecisions/{fallDocumentId}` document). Update and
+delete are denied. Other patients, caretakers, and unauthenticated clients
+cannot create or read these commands. Processing outcomes are not forged by
+clients; see `ai/runtime/FALL_RESPONSE.md`.
 
 **List** authorization is path + access context + bounded `limit` only. That
 does **not** prevent downloading a misfiled payload under the correct path.

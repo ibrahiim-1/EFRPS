@@ -78,6 +78,7 @@ enum AuthFailureCode {
   networkFailure,
   throttled,
   providerDisabled,
+  configuration,
   unexpected,
 }
 

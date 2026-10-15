@@ -16,11 +16,15 @@ class PatientIncidentDetailsScreen extends StatelessWidget {
     required this.patientId,
     required this.event,
     this.isSyntheticPreview = false,
+    this.fallResponsePanel,
   });
 
   final String patientId;
   final PatientFallEventRecord event;
   final bool isSyntheticPreview;
+
+  /// Optional patient-owned fall-response UI (Stage 2).
+  final Widget? fallResponsePanel;
 
   static const String _notInRecord = 'Not available in this reference record';
 
@@ -76,6 +80,10 @@ class PatientIncidentDetailsScreen extends StatelessWidget {
                         ],
                         const SizedBox(height: 20),
                         _OutcomeCard(event: event, emergency: emergency),
+                        if (fallResponsePanel != null) ...[
+                          const SizedBox(height: 20),
+                          fallResponsePanel!,
+                        ],
                         const SizedBox(height: 12),
                         _InfoCard(label: 'Event ID', value: event.eventId),
                         const SizedBox(height: 12),

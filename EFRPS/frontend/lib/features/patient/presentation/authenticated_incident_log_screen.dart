@@ -2,6 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../core/fall_response/fall_response_controller.dart';
+import '../../../core/fall_response/fall_response_feature.dart';
+import '../../../core/fall_response/fall_response_service.dart';
 import '../../../core/patient_records/patient_record_errors.dart';
 import '../../../core/patient_records/patient_record_models.dart';
 import '../../../core/patient_records/patient_record_observation.dart';
@@ -12,6 +15,8 @@ import '../../../core/patient_records/records_access_models.dart';
 import '../../../core/patient_records/records_status_view.dart';
 import '../../../core/session/app_session_scope.dart';
 import '../../../core/theme/app_theme.dart';
+import '../emergency/fall_confirmation_statuses.dart';
+import 'fall_response_action_panel.dart';
 import 'patient_incident_details_screen.dart';
 
 /// Authenticated incident log. Navigation uses Firestore document IDs.
@@ -560,6 +565,8 @@ class _AuthenticatedIncidentDetailScreenState
     extends State<AuthenticatedIncidentDetailScreen> {
   RecordsAccessController? _access;
   PatientRecordService? _records;
+  FallResponseService? _fallResponseService;
+  FallResponseController? _fallResponse;
   StreamSubscription<PatientRecordDocumentObservation<AuthenticatedFallEvent>>?
   _sub;
 
@@ -574,6 +581,7 @@ class _AuthenticatedIncidentDetailScreenState
     super.didChangeDependencies();
     final scope = AppSessionScope.of(context);
     _records = scope.patientRecordService;
+    _fallResponseService = scope.fallResponseService;
     final access = scope.recordsAccess;
     if (!identical(_access, access)) {
       _access?.removeListener(_onAccessChanged);
@@ -586,6 +594,8 @@ class _AuthenticatedIncidentDetailScreenState
   @override
   void dispose() {
     _access?.removeListener(_onAccessChanged);
+    _fallResponse?.dispose();
+    _fallResponse = null;
     final sub = _sub;
     _sub = null;
     unawaited(sub?.cancel());
@@ -606,6 +616,8 @@ class _AuthenticatedIncidentDetailScreenState
       final sub = _sub;
       _sub = null;
       unawaited(sub?.cancel());
+      _fallResponse?.dispose();
+      _fallResponse = null;
       setState(() {
         _observation = null;
         _error = null;
@@ -619,9 +631,45 @@ class _AuthenticatedIncidentDetailScreenState
         _boundPatientId == grant.patientId &&
         _sub != null) {
       setState(() {});
+      _syncFallResponse(accessState: access.state);
       return;
     }
     _start(grant, access.generation, records);
+    _syncFallResponse(accessState: access.state);
+  }
+
+  void _syncFallResponse({RecordsAccessState? accessState}) {
+    if (!mounted) {
+      return;
+    }
+    final access = _access;
+    final service = _fallResponseService;
+    final obs = _observation;
+    final state =
+        accessState ??
+        (access != null ? access.state : const RecordsAccessLoading());
+    if (!kFallResponseUiEnabled ||
+        service == null ||
+        state is! RecordsAccessAuthorized ||
+        obs == null ||
+        !obs.isServerConfirmed ||
+        obs.isMalformed ||
+        obs.value == null) {
+      _fallResponse?.dispose();
+      _fallResponse = null;
+      return;
+    }
+    final grant = state.grant;
+    _fallResponse ??= FallResponseController(service: service);
+    _fallResponse!.bind(
+      accessGeneration: access?.generation ?? _boundGeneration,
+      identity: grant.identity,
+      patientId: grant.patientId,
+      fallDocumentId: widget.documentId,
+      patientSelf: grant.isPatientSelf,
+      fallStatus: obs.value!.record.status,
+      fallServerConfirmed: true,
+    );
   }
 
   void _start(
@@ -659,6 +707,7 @@ class _AuthenticatedIncidentDetailScreenState
               _error = null;
               _observation = observation;
             });
+            _syncFallResponse(accessState: null);
           },
           onError: (Object error, StackTrace _) {
             if (!mounted ||
@@ -737,9 +786,19 @@ class _AuthenticatedIncidentDetailScreenState
           );
         }
 
+        _syncFallResponse(accessState: accessState);
+        final fallPanel =
+            kFallResponseUiEnabled &&
+                _fallResponse != null &&
+                accessState.grant.isPatientSelf &&
+                obs.value!.record.status == FallConfirmationStatus.possibleFall
+            ? FallResponseActionPanel(controller: _fallResponse!)
+            : null;
+
         return PatientIncidentDetailsScreen(
           patientId: accessState.grant.patientId,
           event: obs.value!.record,
+          fallResponsePanel: fallPanel,
         );
       },
     );

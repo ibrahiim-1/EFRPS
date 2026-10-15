@@ -4,11 +4,19 @@ import 'package:efrps_mobile/core/auth/auth_models.dart';
 import 'package:efrps_mobile/core/auth/auth_service.dart';
 
 class FakeAuthService implements AuthService {
-  FakeAuthService({AuthenticatedIdentity? initialIdentity})
-    : _identity = initialIdentity {
+  FakeAuthService({
+    AuthenticatedIdentity? initialIdentity,
+    this.deferInitialEvent = false,
+  }) : _identity = initialIdentity {
     // Defer the first event so the session controller starts in loading.
-    scheduleMicrotask(() => _emit(_identity));
+    // When [deferInitialEvent] is true, tests must call [emitInitial].
+    if (!deferInitialEvent) {
+      scheduleMicrotask(() => _emit(_identity));
+    }
   }
+
+  /// When true, no startup auth-state event is emitted until [emitInitial].
+  final bool deferInitialEvent;
 
   final _controller = StreamController<AuthenticatedIdentity?>.broadcast();
   AuthenticatedIdentity? _identity;
@@ -113,6 +121,11 @@ class FakeAuthService implements AuthService {
   void emitStreamError(Object error) {
     streamError = error;
     _controller.addError(error);
+  }
+
+  /// Emits the deferred first auth-state event (for loading regressions).
+  void emitInitial(AuthenticatedIdentity? identity) {
+    _emit(identity);
   }
 
   void restoreIdentity(AuthenticatedIdentity identity) {

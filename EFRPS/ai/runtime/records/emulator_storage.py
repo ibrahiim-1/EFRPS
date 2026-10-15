@@ -280,6 +280,47 @@ class EmulatorFirestoreStorage:
             raise RuntimeError(f'Emulator GET missing updateTime for {path}')
         return StoredDocument(data=_decode_document(payload), version=str(update_time))
 
+    def list_documents(self, collection_path: str) -> list[tuple[str, StoredDocument]]:
+        """List one collection level via Firestore REST (paginated)."""
+        collection_path = collection_path.strip('/')
+        out: list[tuple[str, StoredDocument]] = []
+        page_token: str | None = None
+        while True:
+            url = (
+                f'{self._base}/{quote(collection_path, safe="/")}'
+                f'?pageSize=100'
+            )
+            if page_token:
+                url += f'&pageToken={quote(page_token, safe="")}'
+            status, payload = self._request('GET', url)
+            if status == 404:
+                return out
+            if status != 200 or payload is None:
+                raise RuntimeError(
+                    f'Emulator LIST failed ({status}): {payload}'
+                )
+            for doc in payload.get('documents') or []:
+                name = str(doc.get('name') or '')
+                doc_id = name.rsplit('/', 1)[-1]
+                update_time = doc.get('updateTime')
+                if not doc_id or not update_time:
+                    raise RuntimeError(
+                        f'Emulator LIST missing id/updateTime in {doc!r}'
+                    )
+                out.append(
+                    (
+                        doc_id,
+                        StoredDocument(
+                            data=_decode_document(doc), version=str(update_time)
+                        ),
+                    )
+                )
+            page_token = payload.get('nextPageToken')
+            if not page_token:
+                break
+        out.sort(key=lambda item: item[0])
+        return out
+
     def commit(self, ops: list[WriteOp]) -> None:
         """Commit writes with server-enforced ``currentDocument`` preconditions."""
         if not ops:

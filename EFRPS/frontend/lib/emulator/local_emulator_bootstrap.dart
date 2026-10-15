@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 
+import 'local_emulator_auth_web_prepare.dart';
 import 'local_emulator_config.dart';
 
 /// Demo-only [FirebaseOptions] for the local Auth + Firestore emulators.
@@ -39,6 +40,16 @@ class LocalEmulatorBootstrap {
 /// Initialize Firebase against the demo project and connect Auth + Firestore
 /// emulators. Disables Firestore persistent disk cache before any reads.
 ///
+/// Auth persistence is set explicitly to [Persistence.LOCAL] via the Auth SDK
+/// (separate from Firestore `persistenceEnabled: false`). Failures from
+/// [FirebaseAuth.setPersistence] abort bootstrap — they are not ignored.
+///
+/// **Auth emulator refresh restore (web):** FlutterFire Auth web 6.3.0 only
+/// auto-applies the sessionStorage emulator marker during plugin init when
+/// `hostname == 'localhost' && kDebugMode`. Serve the emulator preview at
+/// `http://localhost:<port>` (debug). Seeding that marker outside that path
+/// would make `useAuthEmulator` early-return without binding before Auth init.
+///
 /// Throws [LocalEmulatorConfigException] (or wraps Firebase errors) rather than
 /// falling back to the live development project.
 Future<LocalEmulatorBootstrap> bootstrapLocalEmulators({
@@ -51,6 +62,19 @@ Future<LocalEmulatorBootstrap> bootstrapLocalEmulators({
       'Refusing bootstrap for project "${resolved.projectId}".',
     );
   }
+
+  final authHost = resolved.authHost == '::1' ? '127.0.0.1' : resolved.authHost;
+  final firestoreHost = resolved.firestoreHost == '::1'
+      ? '127.0.0.1'
+      : resolved.firestoreHost;
+  final authEmulatorOrigin = 'http://$authHost:${resolved.authPort}';
+
+  // Prepare the FlutterFire Auth emulator marker only when auto-apply will
+  // actually run (localhost + debug). See AuthEmulatorWebPrepareResult docs.
+  final webPrepare = prepareWebAuthEmulatorBeforeFirebaseInit(
+    appName: defaultFirebaseAppName,
+    emulatorOrigin: authEmulatorOrigin,
+  );
 
   final FirebaseApp app;
   try {
@@ -98,12 +122,8 @@ Future<LocalEmulatorBootstrap> bootstrapLocalEmulators({
   final firestore = FirebaseFirestore.instanceFor(app: app);
 
   // Disable durable offline persistence before any reads begin.
+  // This does not disable Auth SDK persistence.
   firestore.settings = const Settings(persistenceEnabled: false);
-
-  final authHost = resolved.authHost == '::1' ? '127.0.0.1' : resolved.authHost;
-  final firestoreHost = resolved.firestoreHost == '::1'
-      ? '127.0.0.1'
-      : resolved.firestoreHost;
 
   try {
     await auth.useAuthEmulator(authHost, resolved.authPort);
@@ -115,11 +135,34 @@ Future<LocalEmulatorBootstrap> bootstrapLocalEmulators({
     );
   }
 
+  // Persist the debug-web refresh marker only after a successful bind, and only
+  // in debug (matching FlutterFire's write + auto-apply gating).
+  confirmWebAuthEmulatorSessionMarker(
+    appName: app.name,
+    emulatorOrigin: authEmulatorOrigin,
+  );
+
+  // Explicit LOCAL Auth persistence for same-origin refresh restore. Private
+  // windows remain isolated by the browser storage partition. Failures are
+  // fatal — do not claim LOCAL if setPersistence did not succeed.
+  try {
+    await auth.setPersistence(Persistence.LOCAL);
+  } catch (error) {
+    throw LocalEmulatorConfigException(
+      'Failed to set Auth SDK persistence to LOCAL '
+      '(Firestore disk cache remains disabled separately): $error',
+    );
+  }
+
   if (kDebugMode) {
     debugPrint(
       'Local emulator bootstrap: project=${resolved.projectId} '
       'auth=${resolved.authEndpoint} firestore=${resolved.firestoreEndpoint} '
-      'persistence=disabled',
+      'firestorePersistence=disabled authPersistence=LOCAL '
+      'webHostname=${webPrepare.hostname} debugMode=${webPrepare.debugMode} '
+      'seededAuthMarker=${webPrepare.seededSessionMarker} '
+      'clearedStaleAuthMarker=${webPrepare.clearedStaleSessionMarker} '
+      'canAutoApplyAuthEmulator=${webPrepare.canAutoApplyEmulatorBeforeInit}',
     );
   }
 

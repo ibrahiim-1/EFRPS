@@ -17,6 +17,9 @@ Examples (from ``EFRPS/``):
     --state-dir ai/evaluation/SensorReplay/replay_state \\
     --install-id install_sensor_replay_1 \\
     --seed-profile
+
+  Prefer npm run test:fall-response / test:fall-response-emulator for Stage 1
+  verification (isolated Firestore :8220).
 """
 
 from __future__ import annotations

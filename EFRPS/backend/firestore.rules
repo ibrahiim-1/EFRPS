@@ -14,6 +14,10 @@ rules_version = '2';
 // - patients/{patientId}/activitySegments/{segmentId}
 // - patients/{patientId}/riskSnapshots/{snapshotId}
 // - patients/{patientId}/fallEvents/{eventId}
+// - patients/{patientId}/fallResponseCommands/{commandId}
+// - patients/{patientId}/fallResponseDecisions/{fallDocumentId}
+// - patients/{patientId}/fallResponseWorkflows/{fallDocumentId} (processor projection)
+// - patients/{patientId}/fallResponseReceipts/{receiptId} (processor projection)
 //
 // All other paths remain denied.
 //
@@ -836,6 +840,62 @@ service cloud.firestore {
         && request.query.limit <= maxLimit;
     }
 
+    function fallEventPath(patientId, fallDocumentId) {
+      return /databases/$(database)/documents/patients/$(patientId)/fallEvents/$(fallDocumentId);
+    }
+
+    function fallResponseDecisionPath(patientId, fallDocumentId) {
+      return /databases/$(database)/documents/patients/$(patientId)/fallResponseDecisions/$(fallDocumentId);
+    }
+
+    // Admission is open until the trusted processor creates a decision doc.
+    // After close, client command creates are denied (server-enforced).
+    function fallResponseAdmissionOpen(patientId, fallDocumentId) {
+      return !exists(fallResponseDecisionPath(patientId, fallDocumentId));
+    }
+
+    function hasOnlyFallResponseCommandFields(data) {
+      return data.keys().hasOnly([
+        'schemaVersion',
+        'commandId',
+        'patientId',
+        'fallDocumentId',
+        'action',
+        'submittedAt',
+      ]);
+    }
+
+    function isPatientFallResponseAction(action) {
+      return action == 'IM_OK' || action == 'CALL_FOR_HELP';
+    }
+
+    function targetFallIsPossible(patientId, fallDocumentId) {
+      return exists(fallEventPath(patientId, fallDocumentId))
+        && get(fallEventPath(patientId, fallDocumentId)).data.patientId
+          == patientId
+        && get(fallEventPath(patientId, fallDocumentId)).data.status
+          == 'POSSIBLE_FALL';
+    }
+
+    // Active Patient owner may create a response command for their own
+    // existing POSSIBLE_FALL while admission is still open. Clients cannot
+    // forge outcomes, update, or delete.
+    function isValidFallResponseCommandCreate(patientId, commandId) {
+      return hasOnlyFallResponseCommandFields(request.resource.data)
+        && request.resource.data.schemaVersion == 1
+        && request.resource.data.commandId == commandId
+        && request.resource.data.patientId == patientId
+        && request.resource.data.patientId == request.auth.uid
+        && isNonEmptyString(request.resource.data.fallDocumentId)
+        && isPatientFallResponseAction(request.resource.data.action)
+        && request.resource.data.submittedAt == request.time
+        && canPatientReadOwnRecords(patientId)
+        && targetFallIsPossible(patientId, request.resource.data.fallDocumentId)
+        && fallResponseAdmissionOpen(
+            patientId, request.resource.data.fallDocumentId
+          );
+    }
+
     match /users/{userId} {
       allow get: if isOwner(userId);
       allow list: if false;
@@ -987,6 +1047,53 @@ service cloud.firestore {
       match /fallEvents/{eventId} {
         allow get: if canGetPatientRecord(patientId);
         allow list: if canListPatientRecords(patientId, 20);
+        allow create, update, delete: if false;
+      }
+
+      // Patient response commands (not clinical records). Create-only for
+      // the owning active Patient while admission is open; trusted
+      // submittedAt; no client updates.
+      match /fallResponseCommands/{commandId} {
+        allow get: if canPatientReadOwnRecords(patientId)
+          && (resource == null
+            || (resource.data.keys().hasAll(['patientId'])
+              && resource.data.patientId == patientId));
+        allow list: if canPatientReadOwnRecords(patientId)
+          && request.query.limit != null
+          && request.query.limit <= 20;
+        allow create: if isValidFallResponseCommandCreate(patientId, commandId);
+        allow update, delete: if false;
+      }
+
+      // Trusted processor admission/decision gate. Clients cannot forge
+      // close/decide; create only while POSSIBLE_FALL (privileged path).
+      match /fallResponseDecisions/{fallDocumentId} {
+        allow get, list, create, update, delete: if false;
+      }
+
+      // Client-readable processing state (armed / processing / completed).
+      // Owning active Patient only; caretakers use clinical fall/risk reads.
+      // Clients cannot write. Admission-gate rules are unchanged.
+      match /fallResponseWorkflows/{fallDocumentId} {
+        allow get: if canPatientReadOwnRecords(patientId)
+          && (resource == null
+            || (resource.data.keys().hasAll(['patientId'])
+              && resource.data.patientId == patientId));
+        allow list: if canPatientReadOwnRecords(patientId)
+          && request.query.limit != null
+          && request.query.limit <= 20;
+        allow create, update, delete: if false;
+      }
+
+      // Per-command (and timeout) processing receipts for the owner Patient.
+      match /fallResponseReceipts/{receiptId} {
+        allow get: if canPatientReadOwnRecords(patientId)
+          && (resource == null
+            || (resource.data.keys().hasAll(['patientId'])
+              && resource.data.patientId == patientId));
+        allow list: if canPatientReadOwnRecords(patientId)
+          && request.query.limit != null
+          && request.query.limit <= 20;
         allow create, update, delete: if false;
       }
     }

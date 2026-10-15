@@ -25,6 +25,7 @@ ai/evaluation/RecordPublication/populated_emulator_state/
 ai/evaluation/RecordPublication/populated_emulator_state_rev2_manual/
 ai/evaluation/RecordPublication/replay_state/
 ai/evaluation/SensorReplay/
+ai/evaluation/FallResponse/
 **/firestore-debug.log
 **/auth-debug.log
 **/firebase-debug.log

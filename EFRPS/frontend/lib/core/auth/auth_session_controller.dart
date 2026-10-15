@@ -8,11 +8,15 @@ import 'auth_service.dart';
 /// Observes [AuthService.authStateChanges] and exposes an explicit session
 /// state for later UI wiring.
 ///
-/// Starts in [AuthSessionLoading] until the first auth-state event. Does not
-/// grant role dashboard access. Uses SDK (or double) persistence only.
+/// Starts in [AuthSessionLoading] until the first auth-state event from the
+/// Auth SDK stream (after initialization/restoration). A transient
+/// `currentUser == null` before that event is not treated as signed out.
+/// Does not grant role dashboard access. Uses SDK (or double) persistence only.
 class AuthSessionController extends ChangeNotifier {
   AuthSessionController({required AuthService authService})
     : _authService = authService {
+    // Subscribe only to authStateChanges — never snapshot currentIdentity
+    // synchronously here, which can still be uninitialized on web.
     _subscription = _authService.authStateChanges().listen(
       _onAuthEvent,
       onError: _onAuthError,

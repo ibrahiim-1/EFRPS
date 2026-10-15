@@ -10,7 +10,8 @@ AuthException mapFirebaseAuthException(
   FirebaseAuthException error, {
   required AuthOperation operation,
 }) {
-  switch (error.code) {
+  final normalized = _normalizeAuthErrorCode(error.code);
+  switch (normalized) {
     case 'invalid-email':
       return AuthException(
         AuthFailureCode.invalidEmail,
@@ -53,10 +54,22 @@ AuthException mapFirebaseAuthException(
         'Email and password sign-in is not enabled for this project.',
         cause: error,
       );
+    case 'invalid-api-key':
+    case 'app-not-authorized':
+    case 'api-key-not-valid':
+    case 'configuration-not-found':
+    case 'project-not-found':
+      return AuthException(
+        AuthFailureCode.configuration,
+        'Sign-in could not reach the configured Auth backend. '
+        'If you are using the local emulator preview, reload the app after '
+        'Auth emulator connect and try again.',
+        cause: error,
+      );
     case 'user-not-found':
     case 'wrong-password':
     case 'invalid-credential':
-    case 'INVALID_LOGIN_CREDENTIALS':
+    case 'invalid-login-credentials':
       if (operation == AuthOperation.signIn) {
         return AuthException(
           AuthFailureCode.invalidCredentials,
@@ -72,7 +85,8 @@ AuthException mapFirebaseAuthException(
     default:
       return AuthException(
         AuthFailureCode.unexpected,
-        'Authentication failed unexpectedly.',
+        'Authentication failed unexpectedly'
+        '${normalized.isEmpty ? '' : ' ($normalized)'}.',
         cause: error,
       );
   }
@@ -112,4 +126,64 @@ AuthenticatedIdentity authenticatedIdentityFromUser(User user) {
     phoneNumber: user.phoneNumber,
     providerIds: [for (final info in user.providerData) info.providerId],
   );
+}
+
+/// Sanitizes an error for debug logs — never includes passwords or tokens.
+String sanitizeAuthDiagnosticReason(Object error) {
+  if (error is FirebaseAuthException) {
+    final message = error.message?.trim();
+    final safeMessage = message == null || message.isEmpty
+        ? ''
+        : ' message=${_redactSecrets(message)}';
+    return 'FirebaseAuthException(${error.code})$safeMessage';
+  }
+  if (error is AuthException) {
+    return 'AuthException(${error.code.name}): ${_redactSecrets(error.message)}';
+  }
+  return _redactSecrets(error.toString());
+}
+
+/// User-facing message for non-[FirebaseAuthException] failures.
+String describeUnexpectedAuthFailure(Object error) {
+  final text = error.toString().toLowerCase();
+  if (text.contains('api-key') ||
+      text.contains('app-not-authorized') ||
+      text.contains('configuration')) {
+    return 'Sign-in could not reach the configured Auth backend. '
+        'If you are using the local emulator preview, reload the app after '
+        'Auth emulator connect and try again.';
+  }
+  return 'Authentication failed unexpectedly. Please try again.';
+}
+
+String _normalizeAuthErrorCode(String code) {
+  var normalized = code.trim().toLowerCase().replaceAll('_', '-');
+  if (normalized.startsWith('auth/')) {
+    normalized = normalized.substring('auth/'.length);
+  }
+  // Some SDK builds emit dotted / punctuated api-key codes.
+  if (normalized.startsWith('api-key-not-valid')) {
+    return 'api-key-not-valid';
+  }
+  return normalized;
+}
+
+String _redactSecrets(String input) {
+  var redacted = input;
+  redacted = redacted.replaceAll(
+    RegExp(r'(password|passwd|pwd)\s*[:=]\s*\S+', caseSensitive: false),
+    r'$1=[redacted]',
+  );
+  redacted = redacted.replaceAll(
+    RegExp(
+      r'(token|idToken|refreshToken|accessToken|session)\s*[:=]\s*\S+',
+      caseSensitive: false,
+    ),
+    r'$1=[redacted]',
+  );
+  redacted = redacted.replaceAll(
+    RegExp(r'Bearer\s+\S+', caseSensitive: false),
+    'Bearer [redacted]',
+  );
+  return redacted;
 }
