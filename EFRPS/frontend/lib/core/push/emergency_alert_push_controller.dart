@@ -20,8 +20,10 @@ import 'push_registration_backend.dart';
 /// stale callbacks cannot register for a new account or deactivate a newer
 /// binding.
 ///
-/// Residual limits (documented): offline best-effort deactivation may fail;
-/// notifications already accepted by FCM cannot be recalled after sign-out.
+/// Residual limits (documented): deactivation is best-effort. A missing or
+/// expired cleanup credential is not replaced with the next account's token,
+/// and the server registration can stay active. Notifications already accepted
+/// by FCM cannot be recalled after sign-out. Sign-out does not wait forever.
 class EmergencyAlertPushController extends ChangeNotifier {
   EmergencyAlertPushController({
     required AccountSessionController accountSession,

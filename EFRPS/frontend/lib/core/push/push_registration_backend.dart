@@ -25,8 +25,9 @@ class PushRegistrationRecord {
 /// Trusted registration / ownership-transfer boundary (Slice A contracts).
 ///
 /// Flutter must **not** write `deviceRegistrations`, `pushTokenOwnership`, or
-/// `pushDispatches` directly. A later slice supplies the real callable/Admin
-/// bridge. Until configured, [UnavailablePushRegistrationBackend] fails closed.
+/// `pushDispatches` directly. The HTTP bridge adapter talks only to the
+/// dedicated loopback bridge. App entrypoints keep
+/// [UnavailablePushRegistrationBackend], which fails closed.
 abstract class PushRegistrationBackend {
   /// Whether this backend may be used to enable FCM auto-init / tokens.
   bool get isConfigured;
@@ -82,10 +83,7 @@ class UnavailablePushRegistrationBackend implements PushRegistrationBackend {
 
 @immutable
 class FakeRegistrationEntry {
-  const FakeRegistrationEntry({
-    required this.record,
-    required this.token,
-  });
+  const FakeRegistrationEntry({required this.record, required this.token});
 
   final PushRegistrationRecord record;
   final String token;

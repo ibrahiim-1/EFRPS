@@ -338,7 +338,8 @@ class AndroidDeviceRegistration:
     """Validated Android registration record (trusted-writer model for Slice A).
 
     Does **not** prove token possession or authenticated client registration
-    security. Production client endpoints and Security Rules are future work.
+    security. The emulator registration bridge is a separate local service and
+    does not prove production token verification.
     """
 
     registration_doc_id: str
@@ -482,24 +483,29 @@ def _write_registration(
         )
 
 
-def _deactivate_registration_if_generation(
+def _deactivate_registration_outcome(
     storage: RecordStorage,
     *,
     owner_uid: str,
     registration_doc_id: str,
     binding_generation: int,
     now: datetime,
-) -> bool:
-    """Deactivate only when the live bindingGeneration still matches."""
+) -> str:
+    """Deactivate only when the live bindingGeneration still matches.
+
+    Returns ``deactivated``, ``already_inactive``, ``not_found``,
+    ``generation_mismatch``, or ``conflict``. A mismatch does not modify the
+    newer generation.
+    """
     path = device_registration_path(owner_uid, registration_doc_id)
     stored = storage.get(path)
     if stored is None:
-        return False
+        return 'not_found'
     reg = validate_android_registration_dict(stored.data)
     if reg.binding_generation != binding_generation:
-        return False
+        return 'generation_mismatch'
     if not reg.active:
-        return True
+        return 'already_inactive'
     updated = AndroidDeviceRegistration(
         registration_doc_id=reg.registration_doc_id,
         owner_uid=reg.owner_uid,
@@ -516,8 +522,44 @@ def _deactivate_registration_if_generation(
     try:
         _write_registration(storage, updated, expected_version=stored.version)
     except PreconditionFailed:
-        return False
-    return True
+        return 'conflict'
+    return 'deactivated'
+
+
+def _deactivate_registration_if_generation(
+    storage: RecordStorage,
+    *,
+    owner_uid: str,
+    registration_doc_id: str,
+    binding_generation: int,
+    now: datetime,
+) -> bool:
+    """Deactivate only when the live bindingGeneration still matches."""
+    outcome = _deactivate_registration_outcome(
+        storage,
+        owner_uid=owner_uid,
+        registration_doc_id=registration_doc_id,
+        binding_generation=binding_generation,
+        now=now,
+    )
+    return outcome in ('deactivated', 'already_inactive')
+
+
+class OwnershipTransferRejected(PublicationValidationError):
+    """Authenticated callers cannot take a token from another owner or install.
+
+    Slice A's in-process trusted writer may still transfer when
+    ``allow_ownership_transfer`` is left at its default. The emulator bridge
+    always disables that path. Auth identity is not proof of token possession.
+    """
+
+    code = 'ownership_conflict'
+
+
+class RegistrationConflict(PublicationValidationError):
+    """Version precondition failed; no registration write was applied."""
+
+    code = 'conflict'
 
 
 def upsert_android_device_registration(
@@ -529,16 +571,21 @@ def upsert_android_device_registration(
     registration_token: str,
     android_app_id: str = ANDROID_APPLICATION_ID,
     now: datetime,
+    allow_ownership_transfer: bool = True,
 ) -> AndroidDeviceRegistration:
-    """Trusted-writer upsert with authoritative token ownership transfer.
+    """Trusted-writer upsert with authoritative token ownership.
 
     Prior-owner deactivation, new registration, and ownership pointer commit
-    **atomically**. Conflicts must not partially mutate either owner. Does not
-    re-read ownership after staging ops (avoids overwriting newer generations).
+    **atomically** when transfer is explicitly allowed. Conflicts must not
+    partially mutate either owner. Does not re-read ownership after staging
+    ops (avoids overwriting newer generations). The ownership document's
+    observed version is a commit precondition, so a concurrent owner change
+    cannot be overwritten.
 
-    Models the future trusted registration / ownership-transfer boundary.
-    Slice A does **not** implement a production registration endpoint or
-    Firestore rules. Fake/in-memory records do not prove token possession.
+    ``allow_ownership_transfer`` defaults to True for the in-process trusted
+    writer used by Slice A tests. Authenticated HTTP callers must pass False.
+    That rejection happens before any write; a same-owner upsert still commits
+    only if the ownership version is unchanged.
     """
     project_id = require_project_id(project_id)
     owner_uid = require_safe_patient_id(owner_uid)
@@ -634,6 +681,12 @@ def upsert_android_device_registration(
             or owned_reg != reg_id
             or owned_install != installation_id
         )
+        if transferring and not allow_ownership_transfer:
+            raise OwnershipTransferRejected(
+                'Refusing token ownership transfer across owners or '
+                'installations. Auth identity does not prove possession of '
+                'this registration token.'
+            )
         if (
             transferring
             and isinstance(owned_gen, int)
@@ -702,7 +755,7 @@ def upsert_android_device_registration(
     try:
         storage.commit(ops)
     except PreconditionFailed:
-        raise PublicationValidationError(
+        raise RegistrationConflict(
             'Registration ownership upsert lost a version race; retry.'
         )
     return registration
@@ -725,6 +778,39 @@ def deactivate_android_device_registration(
         installation_id=installation_id,
     )
     return _deactivate_registration_if_generation(
+        storage,
+        owner_uid=owner_uid,
+        registration_doc_id=reg_id,
+        binding_generation=binding_generation,
+        now=now,
+    )
+
+
+def deactivate_android_device_registration_outcome(
+    storage: RecordStorage,
+    *,
+    project_id: str,
+    owner_uid: str,
+    installation_id: str,
+    binding_generation: int,
+    now: datetime,
+) -> str:
+    """Exact-generation deactivate with a sanitized outcome code.
+
+    The caller must already have chosen ``owner_uid``. This does not accept an
+    owner override and does not clear a newer binding generation.
+    """
+    project_id = require_project_id(project_id)
+    if not isinstance(binding_generation, int) or isinstance(binding_generation, bool):
+        raise PublicationValidationError('bindingGeneration must be an int.')
+    if binding_generation < 1:
+        raise PublicationValidationError('bindingGeneration must be >= 1.')
+    reg_id = registration_document_id(
+        project_id=project_id,
+        owner_uid=owner_uid,
+        installation_id=installation_id,
+    )
+    return _deactivate_registration_outcome(
         storage,
         owner_uid=owner_uid,
         registration_doc_id=reg_id,

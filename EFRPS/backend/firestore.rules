@@ -19,8 +19,14 @@ rules_version = '2';
 // - patients/{patientId}/fallResponseDecisions/{fallDocumentId}
 // - patients/{patientId}/fallResponseWorkflows/{fallDocumentId} (processor projection)
 // - patients/{patientId}/fallResponseReceipts/{receiptId} (processor projection)
+// - users/{uid}/deviceRegistrations/{registrationId} (bridge-only; clients denied)
+// - pushTokenOwnership/{ownershipId} (bridge-only; clients denied)
+// - pushDispatches/{dispatchId} and descendants (bridge-only; clients denied)
 //
 // All other paths remain denied.
+// Device registrations, token ownership, and dispatch state are written only by
+// the trusted emulator registration bridge / dispatch writer. Clients, including
+// the authenticated owner, cannot read or write those documents.
 //
 // LOCAL vs deployed: this file includes patient-record read rules that are
 // NOT implied live on efrps-development-35b58 until a deliberate rules deploy.
@@ -1194,6 +1200,33 @@ service cloud.firestore {
           && request.query.limit != null
           && request.query.limit <= 20;
         allow create, update, delete: if false;
+      }
+    }
+
+    // Trusted registration bridge / dispatch writer only. The bridge returns a
+    // sanitized result; raw tokens, ownership, and dispatch state stay unreadable
+    // and unwritable for every client role, including the authenticated owner.
+    match /users/{userId}/deviceRegistrations/{registrationId} {
+      allow read, write: if false;
+
+      match /{document=**} {
+        allow read, write: if false;
+      }
+    }
+
+    match /pushTokenOwnership/{ownershipId} {
+      allow read, write: if false;
+
+      match /{document=**} {
+        allow read, write: if false;
+      }
+    }
+
+    match /pushDispatches/{dispatchId} {
+      allow read, write: if false;
+
+      match /{document=**} {
+        allow read, write: if false;
       }
     }
 

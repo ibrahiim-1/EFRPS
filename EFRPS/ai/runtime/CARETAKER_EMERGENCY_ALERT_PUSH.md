@@ -179,17 +179,23 @@ Rotation bumps generation/fingerprint → target becomes `registration_invalid`
 without deactivating the new generation; no retarget to a different registration
 doc.
 
-### What Slice A does **not** claim
+**Emulator registration bridge (this slice):** authenticated callers cannot
+take a token from another owner or installation. Slice A's in-process trusted
+writer can still transfer when `allow_ownership_transfer` stays at its default.
+The bridge always sets that flag false and commits only if the observed
+ownership version still matches. Auth identity is not proof of FCM token or
+`installationId` possession. Deactivation does not release the token for
+another account.
 
-- No production registration endpoint
-- No Firestore Security Rules for registrations/dispatches
-- Fake/in-memory records do **not** prove token possession or authenticated
-  client registration security
+### What this slice does **not** claim
 
-**Future trusted boundary:** only a trusted writer (Admin / verified callable)
-may upsert ownership transfers; clients may write own registration docs under
-rules that still defer token-authority conflicts to the ownership document;
-clients never write `pushDispatches/**`.
+- No production registration endpoint and no production ID-token verification
+- Auth emulator `accounts:lookup` success is not production signature verification
+- A verified caretaker still does not prove possession of an arbitrary FCM token
+- Clients cannot read or write `deviceRegistrations`, `pushTokenOwnership`, or
+  `pushDispatches` (explicit Security Rules denial; the bridge returns a
+  sanitized result)
+- Flutter entry points stay unwired and push stays default-off
 
 ---
 
@@ -226,7 +232,7 @@ No unrelated FlutterFire upgrades. Application id remains
 | Piece | Role |
 |---|---|
 | `PushMessagingAdapter` (+ `Fake` / `Firebase`) | Permission, auto-init, token, message streams |
-| `PushRegistrationBackend` (+ `Unavailable` / `Fake`) | Slice A–compatible upsert + exact-generation deactivate |
+| `PushRegistrationBackend` (+ `Unavailable` / `Fake` / HTTP) | Slice A–compatible upsert + exact-generation deactivate. HTTP adapter is not the app default |
 | `EmergencyAlertPushController` | Session-aware enable, registration, refresh, sign-out |
 | `PushNotificationNavigator` | Strict payload parse + authorized incident open |
 | `EmergencyAlertPushHost` | Foreground banner + tap/cold-start wiring |
@@ -238,8 +244,9 @@ requesting a token, or claiming registration success. Fake-backed tests exercise
 the full lifecycle.
 
 `main` / emulator entry points do **not** construct a live Firebase messaging
-adapter or push controller; optional inject via `App` / `AppSessionScope`.
-Until a trusted bridge is wired, production paths stay unavailable.
+adapter, the HTTP registration backend, or a push controller. Optional inject
+via `App` / `AppSessionScope`. Production paths stay on
+`UnavailablePushRegistrationBackend`.
 
 ### Permission and account lifecycle (implemented)
 
@@ -386,24 +393,210 @@ Clocks are injected (`FixedClock`); no real sleeps.
 
 ---
 
-## Next slice — stop here
+## Remaining after the Flutter bridge client
 
-The foundation checkpoint ends before the trusted registration bridge.
-Do not start that slice from this handoff.
+The HTTP registration client below can talk to the emulator bridge. It is not
+wired into `main` or `main_emulator`. Do not treat it as real FCM or production
+Auth verification.
 
-1. **Trusted registration bridge** — callable/Admin endpoint implementing Slice A
-   upsert / ownership / exact-generation deactivate; wire a configured
-   `PushRegistrationBackend` (replace `Unavailable`).
-2. **Security Rules** — registrations + ownership; deny client
-   `pushDispatches/**` writes.
-3. **Real-device FCM** — enable auto-init only after explicit caretaker enable +
-   configured backend; physical Android on an authorized project; confirm
-   accept/display. Not proven by the reused debug APK. Cmdline-tools remain
-   absent and license acceptance is unverified.
-4. Optional: construct `FirebasePushMessagingAdapter` + controller in Android
-   entry when flag/env/backend are all ready (still default-off).
+1. **Entrypoint wiring** — construct `HttpPushRegistrationBackend` only when
+   the flag, Android platform, `demo-efrps-accounts`, and the loopback bridge
+   are all explicit. Keep the default backend unavailable.
+2. **Real-device FCM** — physical Android on an authorized project; confirm
+   accept/display. Not proven by the debug APK or by synthetic registration
+   tokens.
+3. Production ID-token signature verification is a different boundary from the
+   Auth emulator lookup used by the bridge. `FirebaseAuthPushSession` was not
+   executed against the FirebaseAuth SDK in this slice.
 
 Still out of scope: iOS/web push, SMS/email, acknowledgment UX, Cloud Functions,
 billing upgrades, hardware assembly, exactly-once device delivery claims,
 permissive registration rules, live credentials, device launch, notification
 sends, Firebase deployment, and live writes.
+
+---
+
+## Emulator registration bridge (implemented)
+
+Standalone loopback Python HTTP service. It uses Slice A storage contracts
+against an isolated Auth + Firestore emulator. It does not use Cloud Functions,
+paid hosting, or cloud credentials.
+
+| Item | Value |
+|---|---|
+| Upsert | `POST /v1/device-registrations:upsert` |
+| Deactivate | `POST /v1/device-registrations:deactivate` |
+| Default bind | `127.0.0.1:18260` (tests use an ephemeral loopback port) |
+| Auth emulator | `127.0.0.1:9260` only |
+| Firestore emulator | `127.0.0.1:8260` only |
+| Project | `demo-efrps-accounts` only |
+| App id | `com.example.efrps_mobile` |
+| Service | `npm run serve:push-registration-bridge` from `backend/` |
+
+Config: `backend/firebase.push-registration-bridge.json`. No saved emulator
+import. The service launcher validates the project, Auth `9260`, Firestore
+`8260`, and a loopback bind before it constructs an Auth or Firestore client
+or opens the listener. Auth `9250`, other demo ports, and live destinations
+are rejected at that boundary. In-memory tests keep a separate lookup double
+and do not use this launcher.
+
+Start the dedicated emulators separately, then the bridge. The serve command
+does not start emulators and does not attach to another demo stack:
+
+```text
+cd backend
+npx firebase emulators:start --config firebase.push-registration-bridge.json --only auth,firestore --project demo-efrps-accounts
+npm run serve:push-registration-bridge
+```
+
+The listener defaults to `127.0.0.1:18260`. Override with
+`EFRPS_PUSH_REGISTRATION_BRIDGE_HOST` and
+`EFRPS_PUSH_REGISTRATION_BRIDGE_PORT` only for another loopback port.
+
+### Authentication contract
+
+`Authorization: Bearer <Auth emulator ID token>`.
+
+The bridge calls Auth emulator `accounts:lookup` and uses the returned
+`localId` as the caller. Lookup success is emulator account-resolution
+evidence. The installed Auth emulator decodes unsigned tokens and can resolve
+`user_id` without checking audience, issuer, expiry, or a signature. A
+well-formed locally fabricated unsigned token for an existing account can
+therefore still be accepted. That is an emulator limitation. This bridge does
+not add custom signature checks and does not claim production authentication.
+
+After lookup, the bridge also requires the token's `aud` to be
+`demo-efrps-accounts`, `iss` to be
+`https://securetoken.google.com/demo-efrps-accounts`, `exp` to be in the
+future, no `firebase.tenant`, and `sub` to equal both `user_id` and the
+lookup `localId`. Decoded claims alone never authorize a request. A lookup
+failure is unauthenticated even when the claims would otherwise match.
+
+Body `ownerUid`, `projectId`, and `androidAppId` must match that identity and
+the server configuration. The server assigns `registrationDocId`,
+`bindingGeneration`, `active`, and timestamps.
+
+Upsert requires an active `users/{uid}` profile with `role=caretaker` and
+`status=active`. Patient, inactive, and missing profiles are denied for
+upsert. Deactivate does not repeat that profile check: the authenticated
+owner can exact-generation deactivate after the profile becomes inactive,
+changes role, or is removed. Authentication, uid/path binding, project/app
+checks, and the generation precondition stay in force. An unauthenticated
+caller cannot deactivate. Deactivate does not release `pushTokenOwnership`.
+
+**Evidence label:** a passing lookup plus these consistency checks shows that
+the Auth emulator resolved an account and that the unsigned token claims
+agreed with this demo project and that account. It does not prove the
+emulator issued the token, that any signature is valid, or that the caller
+possesses the FCM registration token or `installationId`.
+
+### Transfer limitation
+
+Firebase Auth proves account identity only. This bridge rejects token ownership
+transfers across owners and across installations, including after exact-generation
+deactivation. The check is tied to the ownership document version on the atomic
+commit, so a concurrent change fails closed instead of being overwritten. There
+is no public test bypass. Slice A's privileged in-process transfer remains
+available only to that trusted writer (`allow_ownership_transfer=True`).
+
+Identical active retries keep the same binding generation. A newer generation is
+not cleared by a stale deactivate. Another account's deactivate hits only that
+account's registration path.
+
+Responses omit `registrationToken` and request headers. Errors are codes such as
+`unauthenticated`, `uid_mismatch`, `profile_ineligible`, `ownership_conflict`,
+and `conflict`.
+
+### Commands and results
+
+From `backend/`:
+
+| Command | Evidence | Result |
+|---|---|---|
+| `npm run test:push-registration-bridge` | In-memory request, profile, retry, generation, rejected transfer, atomic conflict, HTTP token non-echo. Also: deactivate after inactive, role change, and removed profile; foreign and stale denial; lookup-stub rejection of wrong audience, wrong issuer, expiry, tenant, and identity disagreement; claims-only denial; launcher rejects :9250 and other destinations before clients | **23 passed** |
+| `npm run test:push-registration-bridge-emulator` | Real HTTP through the dedicated launcher on Auth :9260 and Firestore :8260. Includes the same registration contract plus lookup-200/bridge-401 for an existing account with wrong audience, wrong issuer, expired `exp`, and disagreeing `sub`/`user_id`, and exact-generation cleanup after inactive, role change, and profile removal | **1 passed** (one ordered contract test) |
+| `npm run test:push-registration-rules` | Rules denial on isolated Firestore :8260, including owner profile read still allowed. Not rerun; rules were not changed | **2 passed** (reused) |
+| `npm run test:caretaker-emergency-alert-push` | Slice A suite. Not rerun; shared registration code was not changed | **37 passed** (reused) |
+
+Rules explicitly deny client read/write of `users/{uid}/deviceRegistrations/**`,
+`pushTokenOwnership/**`, and `pushDispatches/**` for the authenticated owner,
+a patient, and an unauthenticated client. Owner profile reads stay allowed.
+That rules run was **2 passed** and was not repeated.
+
+The incomplete forged token in the emulator contract is only a nonexistent
+account. Its 401 does not prove general forgery rejection. The Auth emulator
+logs `Cannot read properties of undefined (reading 'tenant')` for that token
+because it has no `firebase` claim. The existing-account adversarial tokens
+include `firebase`, and the test requires `accounts:lookup` to return that
+account before the bridge returns 401.
+
+Flutter push suites were later rerun for the HTTP client and its timeout
+corrections. See that section. Full Flutter **502 passed** and the debug APK
+are prior runs, not verification of the timeout-corrected tree. Rules and
+Slice A were not rerun for the Flutter client slice.
+
+---
+
+## Flutter bridge client (implemented, not wired)
+
+`HttpPushRegistrationBackend` calls the dedicated loopback bridge. It does not
+write `deviceRegistrations`, `pushTokenOwnership`, or `pushDispatches`.
+`main.dart` and `main_emulator.dart` still do not construct it, Firebase
+Messaging, or a push controller.
+
+The adapter accepts only project `demo-efrps-accounts`, app
+`com.example.efrps_mobile`, and an `http` loopback base with an explicit port.
+Auth, Firestore, and the other demo ports are rejected before a credential
+read or an HTTP call. Redirects are refused as soon as the status is known
+and their bodies are not drained. Request and response bodies are bounded.
+
+One deadline covers queue wait, credential acquisition, and HTTP. Queued work
+whose deadline has already passed does not run. A credential future that
+completes after that deadline is released and cannot start HTTP or become
+registration state. The HTTP client uses the same total deadline: it aborts
+the request and closes the client, including when response bytes keep
+arriving. Closing the client does not undo a mutation the bridge has already
+accepted, and a timed-out mutation is not retried.
+
+Upsert captures the initiating account's ID token and rechecks that uid before
+sending. A successful response is kept with that credential so a later
+exact-generation deactivate, including one that finishes after sign-out or
+account switch, uses the original token. If that credential is missing or
+expired, cleanup fails closed and does not substitute the next account's
+token. The server registration can remain active. Sign-out still uses the
+controller's bounded wait.
+
+Mismatched or malformed success responses throw
+`PushRegistrationFailure` and do not become a registered controller state.
+`ownershipConflict` and `versionConflict` are surfaced as those codes. The
+client does not delete or replace a token to get around the bridge's transfer
+rejection.
+
+### Evidence classes
+
+| Class | What it proves | What it does not prove |
+|---|---|---|
+| Injected credential provider + scripted transport | UID checks, A-token cleanup after A→B, expired cleanup with no B-token fallback, sanitized 401/403/409, timeout, redirect refusal, malformed bindings. Pending credential and cleanup-bearer futures time out, release the queue, ignore a late token, and do not use another account's credential. Provider failures stay sanitized | FirebaseAuth SDK, network, or the Python bridge |
+| Loopback `IoPushBridgeTransport` | A redirect with a stalled body returns without waiting. A body that trickles faster than an inactivity timeout still hits the total deadline. Deadline expiry closes the socket, and a request that has not been sent does not start later | That an already-accepted server write was undone |
+| `SessionPushCredentialProvider` with a fake session | A retained token stays A's after the session changes; a uid change during `idToken` returns null | `FirebaseAuth.getIdToken` |
+| `npm run test:push-registration-bridge-flutter` | The real Dart HTTP client, Auth-emulator REST `accounts:signUp` ID tokens, synthetic FCM tokens, and the Python bridge on Auth `:9260` / Firestore `:8260` / bridge `:18260` | FirebaseAuth SDK verification or a real FCM token |
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `flutter analyze` on the push adapter, credential, transport, and the focused push/adapter/transport tests | **No issues found** (12 files) |
+| Focused Flutter push/adapter/transport tests (`http_push_registration_backend_test`, `io_push_bridge_transport_test`, controller, payload, navigation, plus the integration file without defines) | **35 passed, 1 skipped** |
+| `npm run test:push-registration-bridge-flutter` from `backend/` | **1 passed**. The skip above runs for real here |
+
+The skipped test is the integration file when `EFRPS_PUSH_BRIDGE_INTEGRATION`
+is unset, so a normal `flutter test` does not require the emulators. Python
+bridge unit **23 passed**, Python emulator contract **1 passed**, rules
+**2 passed**, and Slice A **37 passed** were not rerun; those inputs were not
+changed by the timeout corrections.
+
+Full Flutter **502 passed** and the debug APK are prior runs from an earlier
+tree. They are not verification of this timeout-corrected tree. No entrypoint,
+manifest, or messaging construction changed. A client timeout still cannot
+recall a registration the bridge has already committed, and the adapter does
+not retry that mutation.
