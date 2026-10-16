@@ -7,6 +7,8 @@ import 'core/accounts/account_session_state.dart';
 import 'core/auth/auth_session_controller.dart';
 import 'core/emergency_alerts/emergency_alert_service.dart';
 import 'core/emergency_contacts/emergency_contact_service.dart';
+import 'core/push/emergency_alert_push_controller.dart';
+import 'features/caretaker/presentation/emergency_alert_push_host.dart';
 import 'core/links/caretaker_directory_service.dart';
 import 'core/links/caretaker_link_service.dart';
 import 'core/links/development_link_demo.dart';
@@ -38,6 +40,7 @@ class EfrpsApp extends StatefulWidget {
     required this.patientRecordService,
     this.fallResponseService,
     this.emergencyAlertService,
+    this.emergencyAlertPushController,
     this.enableDevelopmentPreviews = false,
     this.showLocalTestEnvironmentBanner = false,
   });
@@ -51,6 +54,7 @@ class EfrpsApp extends StatefulWidget {
   final PatientRecordService patientRecordService;
   final FallResponseService? fallResponseService;
   final EmergencyAlertService? emergencyAlertService;
+  final EmergencyAlertPushController? emergencyAlertPushController;
 
   /// When true, owns one shared [DevelopmentPreviewServices] for debug preview
   /// routes only. Authenticated Ready dashboards stay outside that tree.
@@ -186,6 +190,7 @@ class _EfrpsAppState extends State<EfrpsApp> {
       _emergencyContactWorkflow.clearAfterSignOutOrSwitch();
       _linkWorkflow.clearAfterSignOutOrSwitch();
       _recordsAccess.clearAfterSignOutOrSwitch();
+      widget.emergencyAlertPushController?.clearPendingNavigation();
       if (nextProtectedUid == null) {
         _registrationWorkflow.clearAfterSignOut();
       }
@@ -224,6 +229,7 @@ class _EfrpsAppState extends State<EfrpsApp> {
       patientRecordService: widget.patientRecordService,
       fallResponseService: widget.fallResponseService,
       emergencyAlertService: widget.emergencyAlertService,
+      emergencyAlertPushController: widget.emergencyAlertPushController,
       registrationWorkflow: _registrationWorkflow,
       displayNameUpdateWorkflow: _displayNameUpdateWorkflow,
       emergencyContactWorkflow: _emergencyContactWorkflow,
@@ -270,7 +276,9 @@ class _EfrpsAppState extends State<EfrpsApp> {
                 );
               }
             : null,
-        home: const AccountSessionGate(),
+        home: widget.emergencyAlertPushController == null
+            ? const AccountSessionGate()
+            : const EmergencyAlertPushHost(child: AccountSessionGate()),
       ),
     );
   }

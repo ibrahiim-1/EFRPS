@@ -7,6 +7,8 @@ import '../../../core/links/authenticated_link_models.dart';
 import '../../../core/links/demo_link_accounts.dart';
 import '../../../core/links/development_link_demo.dart';
 import '../../../core/links/link_models.dart';
+import '../../../core/push/emergency_alert_push_feature.dart';
+import '../../../core/push/emergency_alert_push_state.dart';
 import '../../../core/session/app_session_scope.dart';
 import '../../../core/theme/app_theme.dart';
 import '../data/sample_linked_patient.dart';
@@ -159,6 +161,7 @@ class _CaretakerDashboardBody extends StatelessWidget {
                             onSignOut: onSignOut,
                           ),
                           const SizedBox(height: 16),
+                          const _EmergencyAlertPushEnablePanel(),
                           if (directoryEnsureError != null) ...[
                             _DirectoryUnavailableBanner(
                               loading: directoryEnsureLoading,
@@ -703,6 +706,60 @@ class _PreviewBanner extends StatelessWidget {
           height: 1.35,
         ),
       ),
+    );
+  }
+}
+
+/// Explicit caretaker action to enable emergency alert push (no startup prompt).
+class _EmergencyAlertPushEnablePanel extends StatelessWidget {
+  const _EmergencyAlertPushEnablePanel();
+
+  @override
+  Widget build(BuildContext context) {
+    if (!isEmergencyAlertPushRuntimeEligible) {
+      return const SizedBox.shrink();
+    }
+    final push = AppSessionScope.of(context).emergencyAlertPushController;
+    if (push == null) {
+      return const SizedBox.shrink();
+    }
+    return ListenableBuilder(
+      listenable: push,
+      builder: (context, _) {
+        final state = push.state;
+        final label = switch (state.phase) {
+          EmergencyAlertPushPhase.registered => 'Emergency alerts enabled',
+          EmergencyAlertPushPhase.enabling => 'Enabling notifications…',
+          EmergencyAlertPushPhase.permissionDenied =>
+            'Notification permission denied',
+          EmergencyAlertPushPhase.backendUnavailable =>
+            'Push registration unavailable',
+          EmergencyAlertPushPhase.failed =>
+            state.lastError ?? 'Could not enable notifications',
+          EmergencyAlertPushPhase.idle ||
+          EmergencyAlertPushPhase.inactive => 'Enable emergency alert notifications',
+        };
+        final canEnable =
+            state.phase == EmergencyAlertPushPhase.idle ||
+            state.phase == EmergencyAlertPushPhase.permissionDenied ||
+            state.phase == EmergencyAlertPushPhase.failed ||
+            state.phase == EmergencyAlertPushPhase.backendUnavailable;
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed: canEnable ? () => push.enableNotifications() : null,
+              style: TextButton.styleFrom(
+                padding: EdgeInsets.zero,
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: Text(label),
+            ),
+          ),
+        );
+      },
     );
   }
 }

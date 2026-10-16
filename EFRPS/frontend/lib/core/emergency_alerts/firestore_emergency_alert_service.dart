@@ -109,4 +109,45 @@ class FirestoreEmergencyAlertService implements EmergencyAlertService {
           throw mapFirestoreEmergencyAlertError(error);
         });
   }
+
+  @override
+  Future<EmergencyAlertDocumentObservation?> fetchAlertForCaretaker({
+    required AuthenticatedIdentity identity,
+    required String linkId,
+    required String fallDocumentId,
+  }) async {
+    _requireUid(identity);
+    if (linkId.trim().isEmpty || fallDocumentId.trim().isEmpty) {
+      throw const EmergencyAlertException(
+        EmergencyAlertFailureCode.malformedAlert,
+        'linkId and fallDocumentId are required.',
+      );
+    }
+    try {
+      final snap = await _access.getDocument(
+        _collection(linkId).doc(fallDocumentId),
+      );
+      if (!snap.exists || snap.data() == null) {
+        return null;
+      }
+      final data = stringKeyedMap(snap.data()!);
+      final patientId = (data[EmergencyAlertFields.patientId] ?? '').toString();
+      final alert = parseEmergencyAlertDocument(
+        documentId: snap.id,
+        expectedPatientId: patientId,
+        expectedCaretakerId: identity.uid,
+        expectedLinkId: linkId,
+        data: data,
+      );
+      return EmergencyAlertDocumentObservation(
+        alert: alert,
+        isFromCache: snap.metadata.isFromCache,
+        hasPendingWrites: snap.metadata.hasPendingWrites,
+      );
+    } on EmergencyAlertException {
+      rethrow;
+    } catch (error) {
+      throw mapFirestoreEmergencyAlertError(error);
+    }
+  }
 }

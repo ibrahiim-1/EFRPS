@@ -39,6 +39,9 @@ dependencies:
     sdk: flutter
   firebase_auth: ^6.7.0
   cloud_firestore: ^6.10.0
+  # Pinned for Slice B1: accepts firebase_core ^4.14.0 (compatible with 4.15.0).
+  # Do not float to 17.x (requires firebase_core 5.x).
+  firebase_messaging: 16.7.0
   web: ^1.1.1
 
 dev_dependencies:

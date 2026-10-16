@@ -15,4 +15,15 @@ abstract class EmergencyAlertService {
     required String linkId,
     int limit = 20,
   });
+
+  /// Direct get for one alert under [linkId] / [fallDocumentId].
+  ///
+  /// Used by push navigation — must not require latest-20 list membership.
+  /// Returns null when the document is missing. Validates caretaker + link
+  /// bindings; patient id is derived from the authorized document.
+  Future<EmergencyAlertDocumentObservation?> fetchAlertForCaretaker({
+    required AuthenticatedIdentity identity,
+    required String linkId,
+    required String fallDocumentId,
+  });
 }

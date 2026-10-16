@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="efrps_emergency_alert_channel_id">efrps_emergency_alerts</string>
+    <string name="efrps_emergency_alert_channel_name">Emergency alerts</string>
+    <string name="efrps_emergency_alert_channel_description">Caretaker emergency alert notifications</string>
+</resources>

@@ -17,6 +17,7 @@
     "test:caretaker-emergency-alerts": "node scripts/run_caretaker_emergency_alerts_verify.mjs",
     "test:caretaker-emergency-alerts-emulator": "firebase emulators:exec --config firebase.caretaker-emergency-alerts.json --only firestore --project demo-efrps-accounts \"node scripts/run_caretaker_emergency_alerts_emulator.mjs\"",
     "test:caretaker-emergency-alerts-rules": "firebase emulators:exec --only firestore --project demo-efrps-accounts \"node --test --test-concurrency=1 test/caretaker_emergency_alerts_rules.test.js\"",
+    "test:caretaker-emergency-alert-push": "node scripts/run_caretaker_emergency_alert_push_verify.mjs",
     "emulators:caretaker-alert-inbox": "node scripts/start_caretaker_alert_inbox_emulators.mjs",
     "setup:caretaker-alert-inbox": "node scripts/run_caretaker_alert_inbox_setup.mjs",
     "export:caretaker-alert-inbox": "node scripts/export_caretaker_alert_inbox_emulators.mjs",

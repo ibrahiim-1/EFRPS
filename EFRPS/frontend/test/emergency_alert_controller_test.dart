@@ -40,6 +40,15 @@ class _FakeAlertService implements EmergencyAlertService {
     return _controller.stream;
   }
 
+  @override
+  Future<EmergencyAlertDocumentObservation?> fetchAlertForCaretaker({
+    required AuthenticatedIdentity identity,
+    required String linkId,
+    required String fallDocumentId,
+  }) async {
+    return null;
+  }
+
   Future<void> dispose() async {
     if (!_controller.isClosed) {
       await _controller.close();

@@ -30,3 +30,21 @@ class EmergencyAlertListObservation {
 
   bool get isMalformed => parseError != null;
 }
+
+/// Single-alert fetch observation (push navigation / direct get).
+///
+/// Cache/pending never authorize opening incident details as confirmed.
+@immutable
+class EmergencyAlertDocumentObservation {
+  const EmergencyAlertDocumentObservation({
+    required this.alert,
+    required this.isFromCache,
+    required this.hasPendingWrites,
+  });
+
+  final EmergencyAlert alert;
+  final bool isFromCache;
+  final bool hasPendingWrites;
+
+  bool get isServerConfirmed => !isFromCache && !hasPendingWrites;
+}
