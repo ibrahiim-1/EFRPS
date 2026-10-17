@@ -600,3 +600,21 @@ tree. They are not verification of this timeout-corrected tree. No entrypoint,
 manifest, or messaging construction changed. A client timeout still cannot
 recall a registration the bridge has already committed, and the adapter does
 not retry that mutation.
+
+---
+
+## Physical Android registration demo (manual)
+
+See **`backend/PUSH_REGISTRATION_ANDROID_DEMO.md`**. Debug entrypoint
+`lib/main_push_registration_android_demo.dart` uses a named demo Firebase app,
+`automaticHostMapping: false` for USB `adb reverse`, synthetic messaging (no
+FCM), and `HttpPushRegistrationBackend` against Auth `:9260` / Firestore
+`:8260` / bridge `:18260`. Auth diagnostics log that named app's project id.
+Demo accounts use short local credentials; setup updates saved UIDs in place.
+
+**USER-REPORTED** (physical phone, not an automated test): all seven checklist
+steps passed — Caretaker A Ready, synthetic registration, exact-generation
+deactivation, same-installation re-registration, patient denial, Caretaker B
+`ownershipConflict`, and a bounded failure while the bridge is down with a
+successful retry after recovery. This is synthetic-token registration evidence
+only. Real FCM delivery remains unproven.

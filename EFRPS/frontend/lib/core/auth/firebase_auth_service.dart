@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 
 import 'auth_exception_mapping.dart';
@@ -29,22 +28,32 @@ class FirebaseAuthService implements AuthService {
     if (!kDebugMode) {
       return;
     }
-    final projectId = Firebase.app().options.projectId;
-    final appName = _auth.app.name;
-    final codePart = code == null ? '' : ' code=$code';
-    final typePart = error == null ? '' : ' type=${error.runtimeType}';
-    final reasonPart = error == null
-        ? ''
-        : ' reason=${sanitizeAuthDiagnosticReason(error)}';
-    debugPrint(
-      'AuthService stage=$stage operation=$operation '
-      'projectId=$projectId app=$appName$codePart$typePart$reasonPart',
-    );
-    if (stackTrace != null &&
-        (stage == 'firebase_error' ||
-            stage == 'unexpected_error' ||
-            stage == 'auth_error')) {
-      debugPrint('AuthService stack=$stackTrace');
+    // Diagnostics must not replace the original Auth failure. The bound Auth
+    // app may be a named emulator app, not [Firebase.app] (often the live
+    // Google Services default on Android).
+    try {
+      final projectId = _auth.app.options.projectId;
+      final appName = _auth.app.name;
+      final codePart = code == null ? '' : ' code=$code';
+      final typePart = error == null ? '' : ' type=${error.runtimeType}';
+      final reasonPart = error == null
+          ? ''
+          : ' reason=${sanitizeAuthDiagnosticReason(error)}';
+      debugPrint(
+        'AuthService stage=$stage operation=$operation '
+        'projectId=$projectId app=$appName$codePart$typePart$reasonPart',
+      );
+      if (stackTrace != null &&
+          (stage == 'firebase_error' ||
+              stage == 'unexpected_error' ||
+              stage == 'auth_error')) {
+        debugPrint('AuthService stack=$stackTrace');
+      }
+    } catch (logError) {
+      debugPrint(
+        'AuthService stage=$stage operation=$operation '
+        'log_failed type=${logError.runtimeType}',
+      );
     }
   }
 

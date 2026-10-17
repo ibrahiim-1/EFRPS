@@ -43,14 +43,24 @@ class LocalEmulatorBootstrap {
 /// emulators. Disables Firestore persistent disk cache before any reads.
 ///
 /// Auth persistence is set explicitly to [Persistence.LOCAL] via the Auth SDK
-/// (separate from Firestore `persistenceEnabled: false`). Failures from
-/// [FirebaseAuth.setPersistence] abort bootstrap — they are not ignored.
+/// **on web only** (separate from Firestore `persistenceEnabled: false`).
+/// Failures from [FirebaseAuth.setPersistence] abort bootstrap — they are not
+/// ignored. Native Android/iOS do not use the web-only persistence API.
 ///
 /// **Auth emulator refresh restore (web):** FlutterFire Auth web 6.3.0 only
 /// auto-applies the sessionStorage emulator marker during plugin init when
 /// `hostname == 'localhost' && kDebugMode`. Serve the emulator preview at
 /// `http://localhost:<port>` (debug). Seeding that marker outside that path
 /// would make `useAuthEmulator` early-return without binding before Auth init.
+/// Web sessionStorage preparation is a no-op on non-web platforms.
+///
+/// **Physical Android + `adb reverse`:** pass [automaticHostMapping] `false` so
+/// FlutterFire does not remap `127.0.0.1`/`localhost` to the AVD alias
+/// `10.0.2.2`. Default remains `true` for Android emulator / web callers.
+///
+/// **Named app:** pass [firebaseAppName] when the platform default app may
+/// already be the live Google Services project (typical Android). Never falls
+/// back to live [DefaultFirebaseOptions].
 ///
 /// Throws [LocalEmulatorConfigException] (or wraps Firebase errors) rather than
 /// falling back to the live development project.
@@ -60,11 +70,28 @@ class LocalEmulatorBootstrap {
 /// browser cannot reach Auth/Firestore or an SDK call never completed.
 const Duration kLocalEmulatorBootstrapStageTimeout = Duration(seconds: 20);
 
+/// Whether Auth [Persistence.LOCAL] should be applied during bootstrap.
+///
+/// Web-only: native platforms keep the SDK default and must not call
+/// [FirebaseAuth.setPersistence].
+@visibleForTesting
+bool shouldConfigureAuthPersistence({
+  required bool configureAuthPersistence,
+  required bool isWeb,
+}) => configureAuthPersistence && isWeb;
+
 Future<LocalEmulatorBootstrap> bootstrapLocalEmulators({
   LocalEmulatorConfig? config,
   FirebaseApp Function()? existingApp,
   void Function(String stage)? onStage,
   Duration stageTimeout = kLocalEmulatorBootstrapStageTimeout,
+  /// When false, Auth/Firestore emulator hosts stay as given (USB reverse).
+  bool automaticHostMapping = true,
+  /// When set, initializes/uses this named Firebase app (not the live default).
+  String? firebaseAppName,
+  /// Web-only LOCAL Auth persistence. Ignored on non-web.
+  bool configureAuthPersistence = true,
+  FirebaseOptions Function(LocalEmulatorConfig config)? optionsBuilder,
 }) async {
   final resolved = config ?? LocalEmulatorConfig.defaults();
   if (resolved.projectId != kLocalEmulatorDemoProjectId) {
@@ -78,6 +105,9 @@ Future<LocalEmulatorBootstrap> bootstrapLocalEmulators({
       ? '127.0.0.1'
       : resolved.firestoreHost;
   final authEmulatorOrigin = 'http://$authHost:${resolved.authPort}';
+  final namedApp = firebaseAppName?.trim();
+  final optionsFor =
+      optionsBuilder ?? localEmulatorFirebaseOptions;
 
   Future<T> runStage<T>(String stage, Future<T> Function() work) async {
     onStage?.call(stage);
@@ -97,10 +127,13 @@ Future<LocalEmulatorBootstrap> bootstrapLocalEmulators({
   }
 
   // Prepare the FlutterFire Auth emulator marker only when auto-apply will
-  // actually run (localhost + debug). See AuthEmulatorWebPrepareResult docs.
+  // actually run (localhost + debug). No-op on non-web. See
+  // AuthEmulatorWebPrepareResult docs.
   onStage?.call('Preparing Auth emulator session marker');
   final webPrepare = prepareWebAuthEmulatorBeforeFirebaseInit(
-    appName: defaultFirebaseAppName,
+    appName: (namedApp != null && namedApp.isNotEmpty)
+        ? namedApp
+        : defaultFirebaseAppName,
     emulatorOrigin: authEmulatorOrigin,
   );
 
@@ -114,7 +147,35 @@ Future<LocalEmulatorBootstrap> bootstrapLocalEmulators({
           'does not match local emulator project "${resolved.projectId}".',
         );
       }
+      if (namedApp != null &&
+          namedApp.isNotEmpty &&
+          existing.name != namedApp) {
+        throw LocalEmulatorConfigException(
+          'Existing Firebase app "${existing.name}" does not match required '
+          'name "$namedApp".',
+        );
+      }
       app = existing;
+    } else if (namedApp != null && namedApp.isNotEmpty) {
+      final match = Firebase.apps.where((a) => a.name == namedApp).toList();
+      if (match.isNotEmpty) {
+        if (match.first.options.projectId != resolved.projectId) {
+          throw LocalEmulatorConfigException(
+            'Firebase app "$namedApp" is project '
+            '"${match.first.options.projectId}", not '
+            '"$kLocalEmulatorDemoProjectId". Refusing live fallback.',
+          );
+        }
+        app = match.first;
+      } else {
+        app = await runStage(
+          'Initializing named Firebase app $namedApp for ${resolved.projectId}',
+          () => Firebase.initializeApp(
+            name: namedApp,
+            options: optionsFor(resolved),
+          ),
+        );
+      }
     } else if (Firebase.apps.isNotEmpty) {
       final current = Firebase.app();
       if (current.options.projectId != resolved.projectId) {
@@ -130,7 +191,7 @@ Future<LocalEmulatorBootstrap> bootstrapLocalEmulators({
       app = await runStage(
         'Initializing Firebase for ${resolved.projectId}',
         () => Firebase.initializeApp(
-          options: localEmulatorFirebaseOptions(resolved),
+          options: optionsFor(resolved),
         ),
       );
     }
@@ -159,13 +220,23 @@ Future<LocalEmulatorBootstrap> bootstrapLocalEmulators({
 
   try {
     await runStage(
-      'Binding Auth emulator at ${resolved.authEndpoint}',
-      () => auth.useAuthEmulator(authHost, resolved.authPort),
+      'Binding Auth emulator at ${resolved.authEndpoint} '
+      '(automaticHostMapping=$automaticHostMapping)',
+      () => auth.useAuthEmulator(
+        authHost,
+        resolved.authPort,
+        automaticHostMapping: automaticHostMapping,
+      ),
     );
     onStage?.call(
-      'Binding Firestore emulator at ${resolved.firestoreEndpoint}',
+      'Binding Firestore emulator at ${resolved.firestoreEndpoint} '
+      '(automaticHostMapping=$automaticHostMapping)',
     );
-    firestore.useFirestoreEmulator(firestoreHost, resolved.firestorePort);
+    firestore.useFirestoreEmulator(
+      firestoreHost,
+      resolved.firestorePort,
+      automaticHostMapping: automaticHostMapping,
+    );
   } catch (error) {
     if (error is LocalEmulatorConfigException) {
       rethrow;
@@ -177,28 +248,39 @@ Future<LocalEmulatorBootstrap> bootstrapLocalEmulators({
   }
 
   // Persist the debug-web refresh marker only after a successful bind, and only
-  // in debug (matching FlutterFire's write + auto-apply gating).
+  // in debug (matching FlutterFire's write + auto-apply gating). No-op off-web.
   onStage?.call('Confirming Auth emulator session marker');
   confirmWebAuthEmulatorSessionMarker(
     appName: app.name,
     emulatorOrigin: authEmulatorOrigin,
   );
 
-  // Explicit LOCAL Auth persistence for same-origin refresh restore. Private
-  // windows remain isolated by the browser storage partition. Failures are
-  // fatal — do not claim LOCAL if setPersistence did not succeed.
-  try {
-    await runStage(
-      'Setting Auth persistence to LOCAL',
-      () => auth.setPersistence(Persistence.LOCAL),
-    );
-  } catch (error) {
-    if (error is LocalEmulatorConfigException) {
-      rethrow;
+  final applyAuthPersistence = shouldConfigureAuthPersistence(
+    configureAuthPersistence: configureAuthPersistence,
+    isWeb: kIsWeb,
+  );
+  if (applyAuthPersistence) {
+    // Explicit LOCAL Auth persistence for same-origin refresh restore. Private
+    // windows remain isolated by the browser storage partition. Failures are
+    // fatal — do not claim LOCAL if setPersistence did not succeed.
+    try {
+      await runStage(
+        'Setting Auth persistence to LOCAL',
+        () => auth.setPersistence(Persistence.LOCAL),
+      );
+    } catch (error) {
+      if (error is LocalEmulatorConfigException) {
+        rethrow;
+      }
+      throw LocalEmulatorConfigException(
+        'Failed to set Auth SDK persistence to LOCAL '
+        '(Firestore disk cache remains disabled separately): $error',
+      );
     }
-    throw LocalEmulatorConfigException(
-      'Failed to set Auth SDK persistence to LOCAL '
-      '(Firestore disk cache remains disabled separately): $error',
+  } else {
+    onStage?.call(
+      'Skipping web-only Auth setPersistence '
+      '(configureAuthPersistence=$configureAuthPersistence, isWeb=$kIsWeb)',
     );
   }
 
@@ -206,8 +288,11 @@ Future<LocalEmulatorBootstrap> bootstrapLocalEmulators({
   if (kDebugMode) {
     debugPrint(
       'Local emulator bootstrap: project=${resolved.projectId} '
+      'app=${app.name} '
       'auth=${resolved.authEndpoint} firestore=${resolved.firestoreEndpoint} '
-      'firestorePersistence=disabled authPersistence=LOCAL '
+      'automaticHostMapping=$automaticHostMapping '
+      'firestorePersistence=disabled '
+      'authPersistence=${applyAuthPersistence ? 'LOCAL' : 'platform-default'} '
       'webHostname=${webPrepare.hostname} debugMode=${webPrepare.debugMode} '
       'seededAuthMarker=${webPrepare.seededSessionMarker} '
       'clearedStaleAuthMarker=${webPrepare.clearedStaleSessionMarker} '
