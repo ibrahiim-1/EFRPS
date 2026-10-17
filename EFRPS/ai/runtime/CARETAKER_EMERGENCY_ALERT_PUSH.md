@@ -731,12 +731,127 @@ as part of wiring this later.
 
 ### Next registration boundary
 
-Do not point the emulator bridge at this verifier. A production registration
-endpoint, still not built, would take a bearer ID token, call this verifier,
-then keep the current upsert profile rule and the current owner-cleanup
-rule. It still must not treat the uid as proof of an FCM token or
-installation id. No Flutter entrypoint, Security Rules deploy, or live Auth
-call is part of this boundary.
+Do not point the emulator bridge at this verifier. The confirmation handlers
+below call it in-process. There is still no listening production endpoint.
+
+## Registration confirmation foundation (handlers only)
+
+`RegistrationConfirmationService` in
+`ai/runtime/records/production_registration_confirmation.py` is the
+real-project confirmation handler for `efrps-development-35b58`. It is
+composed with `ProductionFirebaseIdTokenVerifier` through
+`compose_production_registration_confirmation`. Tests inject a fake verifier.
+`ownerUid` in the body is only a match check. It never selects the account.
+
+This slice does not listen on a port, construct a production Firestore
+client, read a real key, send FCM, or change the emulator bridge. The bridge
+still accepts only `demo-efrps-accounts` at Auth `127.0.0.1:9260`, Firestore
+`127.0.0.1:8260`, and bridge port `18260`.
+
+A verified account is not proof of possession of an arbitrary FCM token or
+installation id. An FCM-accepted send is not confirmation. The challenge
+proves that this enrollment received this secret. It is not hardware
+attestation.
+
+### Future Flutter rule
+
+When a client is added later, it may acknowledge only a challenge that
+matches that app's locally pending enrollment, the current authenticated
+uid, the installation id, and the client-generated enrollment request id.
+It must not acknowledge an arbitrary incoming challenge. No Flutter code is
+wired in this slice.
+
+### Begin, confirm, deactivate
+
+Begin requires a verified uid and an active caretaker profile. The pending
+record is bound to that uid, `efrps-development-35b58`,
+`com.example.efrps_mobile`, the installation id, the token fingerprint, and
+the client enrollment request id. The secret is `secrets.token_urlsafe`
+output. Only its SHA-256 digest is stored. Begin and status responses do
+not contain the secret, and this module does not log it. The secret is
+passed only to the injected `ChallengeDelivery`, aimed at the submitted
+token. `FakeChallengeDelivery` is the stand-in. It does not call FCM.
+
+Delivery has three outcomes. `DeliveryRejected` means the transport
+definitely did not accept the challenge, the record becomes
+`delivery_rejected`, and the pending slot is released. Any other delivery
+exception, including one raised after the fake has already seen the secret,
+is `delivery_uncertain`. That state is not labeled undelivered. A matching
+proof can still activate the registration, including when confirmation
+arrives before `deliver` returns. Transport acceptance alone never activates
+a registration. A delayed delivery note or expiry uses the version from the
+observation that justified it and cannot overwrite `confirmed`, `exhausted`,
+`expired`, or `delivery_rejected`.
+
+The per-owner cap is a `pushEnrollmentAdmission` document updated in the
+same commit as challenge creation. Expiry and other terminal transitions
+remove that request id in the same commit. Removing an id that is already
+absent does not free a second slot. Confirmation re-checks the uid and the
+active caretaker profile, then checks the bindings, expiry, and proof. The
+profile version, the challenge version, the admission version, and the
+registration ownership versions are one `storage.commit`.
+`allow_ownership_transfer` stays false. A foreign owner or another
+installation is `ownership_conflict`. Identifiers are not rotated and
+ownership is not released to get past that.
+
+Each challenge stores its own `maxAttempts`. Later confirmation uses that
+persisted limit. A malformed counter or limit is rejected and is not reset
+to zero. Rebuilding the service with a looser policy does not raise the
+limit of a challenge that already exists.
+
+A second confirmation of the same consumed challenge, while that generation
+is still the active binding, returns the same generation and does not write
+again. After deactivation or replacement, the same proof returns
+`challenge_consumed` and does not restore the old binding. Exact-generation
+deactivation still works for the authenticated owner after the profile is
+removed or the role changes, and a newer generation is left alone.
+
+### Policy and storage
+
+The handler takes an explicit `EnrollmentChallengePolicy`. There is no
+implicit default.
+
+| Policy | Lifetime | Failed proofs | Pending requests per owner |
+|---|---|---|---|
+| `test` | 30 seconds | 2 | 2 |
+| `proposed_default` | 300 seconds | 5 | 3 |
+
+`proposed_default` is a proposed enrollment default. It is not an approved
+or deployed production policy, and the handler does not select it unless
+the caller passes it in. The test policy is a harness bound. A definite
+rejection or an expired challenge does not activate a registration.
+Uncertain delivery does not activate by itself; a matching proof still can.
+
+Challenge documents live at `pushEnrollmentChallenges/{id}` and the slot
+ledger at `pushEnrollmentAdmission/{id}`, separate from clinical journals
+and dispatch plans. `backend/firestore.rules` denies client read and write
+of those paths and their descendants. Those rules were not deployed.
+Registration and ownership writes still use the existing versioned storage
+operations.
+
+### Checks
+
+| Command | Evidence | Result |
+|---|---|---|
+| `python -m ai.verification.verify_production_registration_confirmation` | `mocked_identity_and_delivery`. Fake verifier and fake delivery. In-memory versioned storage. Covers concurrent admission, one-time expiry release, stale expiry, confirmation during delivery, uncertain transport, and persisted attempt limits | **15 passed** |
+| `npm run test:push-enrollment-confirmation-emulator` | `emulator_durability`. Identity and delivery still mocked. Isolated Firestore emulator at `127.0.0.1:8270`, project `demo-efrps-accounts`. One confirm commit; stale challenge and admission versions rejected. Not the manual `8260` stack | **emulator_durability_ok** |
+| `npm run test:push-enrollment-confirmation-rules` | Rules denial on `127.0.0.1:8270` for challenge and admission documents and a descendant of each. Owner profile read still allowed. Rules were not deployed | **2 passed** |
+| `python -m ai.verification.verify_push_registration_bridge` | Reused. Ran when registration staging was split; those inputs are unchanged | **23 passed** |
+| `python -m ai.verification.verify_caretaker_emergency_alert_push` | Reused. Ran for the same staging split; those inputs are unchanged | **37 passed** |
+
+The first run of the new confirmation regressions stopped with an import
+error: `PROPOSED_ENROLLMENT_CHALLENGE_POLICY` was not defined yet, and the
+tests also named the admission-ledger path and `apply_observed_transition`
+before those APIs existed. That run did not execute the race or delivery
+assertions, so it is not evidence of a reproduced behavioral failure. The
+15 passing tests above are the behavioral result after those symbols existed.
+
+There is still no listening endpoint, production Firestore client, Flutter
+enrollment client, real challenge delivery, or live production verification.
+`FakeChallengeDelivery` does not call FCM. `proposed_default` is passed in
+explicitly and is not an approved or deployed policy. The emulator bridge
+project and ports were not changed. The bridge and push suites above were
+not rerun for this checkpoint.
 
 ### Checks
 

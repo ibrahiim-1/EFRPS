@@ -562,6 +562,36 @@ class RegistrationConflict(PublicationValidationError):
     code = 'conflict'
 
 
+def stage_android_device_registration_writes(
+    storage: RecordStorage,
+    *,
+    project_id: str,
+    owner_uid: str,
+    installation_id: str,
+    registration_token: str,
+    android_app_id: str = ANDROID_APPLICATION_ID,
+    now: datetime,
+    allow_ownership_transfer: bool = True,
+) -> tuple[AndroidDeviceRegistration, list[WriteOp]]:
+    """Build registration and ownership writes without committing them.
+
+    Callers that need one atomic commit with other documents, including
+    enrollment-challenge consumption, commit the returned ops themselves.
+    ``upsert_android_device_registration`` remains the single-commit wrapper.
+    """
+    registration, ops = _stage_android_device_registration_writes(
+        storage,
+        project_id=project_id,
+        owner_uid=owner_uid,
+        installation_id=installation_id,
+        registration_token=registration_token,
+        android_app_id=android_app_id,
+        now=now,
+        allow_ownership_transfer=allow_ownership_transfer,
+    )
+    return registration, ops
+
+
 def upsert_android_device_registration(
     storage: RecordStorage,
     *,
@@ -587,6 +617,36 @@ def upsert_android_device_registration(
     That rejection happens before any write; a same-owner upsert still commits
     only if the ownership version is unchanged.
     """
+    registration, ops = _stage_android_device_registration_writes(
+        storage,
+        project_id=project_id,
+        owner_uid=owner_uid,
+        installation_id=installation_id,
+        registration_token=registration_token,
+        android_app_id=android_app_id,
+        now=now,
+        allow_ownership_transfer=allow_ownership_transfer,
+    )
+    try:
+        storage.commit(ops)
+    except PreconditionFailed:
+        raise RegistrationConflict(
+            'Registration ownership upsert lost a version race; retry.'
+        )
+    return registration
+
+
+def _stage_android_device_registration_writes(
+    storage: RecordStorage,
+    *,
+    project_id: str,
+    owner_uid: str,
+    installation_id: str,
+    registration_token: str,
+    android_app_id: str,
+    now: datetime,
+    allow_ownership_transfer: bool,
+) -> tuple[AndroidDeviceRegistration, list[WriteOp]]:
     project_id = require_project_id(project_id)
     owner_uid = require_safe_patient_id(owner_uid)
     installation_id = require_installation_id(installation_id)
@@ -752,13 +812,7 @@ def upsert_android_device_registration(
                 expected_version=ownership_doc.version,
             )
         )
-    try:
-        storage.commit(ops)
-    except PreconditionFailed:
-        raise RegistrationConflict(
-            'Registration ownership upsert lost a version race; retry.'
-        )
-    return registration
+    return registration, ops
 
 
 def deactivate_android_device_registration(

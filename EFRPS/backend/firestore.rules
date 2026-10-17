@@ -22,11 +22,14 @@ rules_version = '2';
 // - users/{uid}/deviceRegistrations/{registrationId} (bridge-only; clients denied)
 // - pushTokenOwnership/{ownershipId} (bridge-only; clients denied)
 // - pushDispatches/{dispatchId} and descendants (bridge-only; clients denied)
+// - pushEnrollmentChallenges/{challengeId} and descendants (confirmation-only; clients denied)
+// - pushEnrollmentAdmission/{admissionId} and descendants (confirmation-only; clients denied)
 //
 // All other paths remain denied.
 // Device registrations, token ownership, and dispatch state are written only by
-// the trusted emulator registration bridge / dispatch writer. Clients, including
-// the authenticated owner, cannot read or write those documents.
+// the trusted emulator registration bridge / dispatch writer. Enrollment
+// challenges are written only by the trusted confirmation handler. Clients,
+// including the authenticated owner, cannot read or write those documents.
 //
 // LOCAL vs deployed: this file includes patient-record read rules that are
 // NOT implied live on efrps-development-35b58 until a deliberate rules deploy.
@@ -1223,6 +1226,25 @@ service cloud.firestore {
     }
 
     match /pushDispatches/{dispatchId} {
+      allow read, write: if false;
+
+      match /{document=**} {
+        allow read, write: if false;
+      }
+    }
+
+    // Pending enrollment challenges are not clinical journals or dispatch plans.
+    // Clients cannot read or write the challenge document or any descendant.
+    match /pushEnrollmentChallenges/{challengeId} {
+      allow read, write: if false;
+
+      match /{document=**} {
+        allow read, write: if false;
+      }
+    }
+
+    // Per-owner pending-slot ledger. Clients cannot read or write it.
+    match /pushEnrollmentAdmission/{admissionId} {
       allow read, write: if false;
 
       match /{document=**} {
