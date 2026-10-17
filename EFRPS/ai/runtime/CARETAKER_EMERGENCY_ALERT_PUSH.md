@@ -618,3 +618,18 @@ deactivation, same-installation re-registration, patient denial, Caretaker B
 `ownershipConflict`, and a bounded failure while the bridge is down with a
 successful retry after recovery. This is synthetic-token registration evidence
 only. Real FCM delivery remains unproven.
+
+A separate debug entrypoint, `lib/main_fcm_token_probe.dart`, asks
+`firebase_messaging` 16.7.0 for one token from `efrps-development-35b58`
+after an explicit button press. See `backend/FCM_TOKEN_PROBE.md`. It calls
+`getToken` without enabling auto-init, then attempts a bounded
+`setAutoInitEnabled(false)`.
+
+**USER-REPORTED** (physical phone, 2026-10-18, not an automated test): with
+permission granted, Firebase Messaging returned a token and the UI showed
+only a fingerprint; auto-init was reported disabled before the attempt and
+the disable attempt succeeded; with notifications disabled the result was
+denied and no fingerprint; with notifications enabled again a token was
+available. The token may be cached. This does not prove a fresh network
+registration, caretaker or backend registration, notification delivery, or
+emergency dispatch.
