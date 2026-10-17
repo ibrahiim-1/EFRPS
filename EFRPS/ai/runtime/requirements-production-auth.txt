@@ -1,0 +1,11 @@
+# Production Auth ID-token verification only.
+# Does not grant IAM, and is not the FCM sender credential.
+# firebase-admin 7.x requires protobuf>=6, which conflicts with
+# tensorflow-intel 2.15.1 (protobuf<5) in this environment.
+#
+# Verified together with Python 3.11.9 on 2026-10-18:
+# tensorflow-intel 2.15.1, protobuf 4.25.8, grpcio 1.74.0,
+# google-auth 2.43.0, cryptography 50.0.2. pip check reported
+# no broken requirements.
+firebase-admin==6.6.0
+protobuf>=3.20.3,<5

@@ -661,3 +661,94 @@ accepted; a new generic test notification appeared on the phone; tapping it
 opened the delivery-test app and recorded the message. Caretaker
 registration, worker integration, automatic emergency dispatch, cold-start
 delivery, and force-stop delivery were not part of this check.
+
+---
+
+## Production Auth identity boundary (implemented, not wired)
+
+`ProductionFirebaseIdTokenVerifier` in
+`ai/runtime/records/production_auth_verifier.py` verifies an ID token for
+`efrps-development-35b58` only. It is a separate object from the emulator
+registration bridge. The bridge still accepts only `demo-efrps-accounts` at
+Auth `127.0.0.1:9260` and Firestore `127.0.0.1:8260`. This verifier does not
+register a device, write Firestore, or send a notification.
+
+### Verification
+
+Identity is returned only after
+`firebase_admin.auth.verify_id_token(..., check_revoked=True)` on a named app
+bound to `efrps-development-35b58`. The result is the account uid. Decoded
+claims, an `accounts:lookup` body by itself, a token prefix, or a dot count
+do not authenticate. Wrong audience, wrong issuer, an unsigned or invalid
+token, and an expired token are `unauthenticated` or `expired`. After the
+SDK returns, a non-empty `firebase.tenant` is `tenant_rejected`. The SDK's
+revocation check then distinguishes `revoked`, `user_disabled`, and
+`user_not_found`. Failure messages are those codes only.
+
+If `FIREBASE_AUTH_EMULATOR_HOST` is set, construction and `verify` raise
+`emulator_rejected` before `initialize_app` or `verify_id_token`. The
+variable is not cleared, and the emulator bridge is not used as a fallback.
+A credential whose project is not `efrps-development-35b58`, a file path, or
+a credential whose scopes are only
+`https://www.googleapis.com/auth/firebase.messaging` is rejected before the
+SDK is initialized. `GOOGLE_APPLICATION_CREDENTIALS` is not read. The
+existing FCM sender account is not given Auth permissions by this change.
+
+### What a uid does not authorize
+
+Authentication stays separate from the active-caretaker profile check. This
+verifier does not read `users/{uid}` and does not decide registration or
+cleanup. When a future production registration path uses it, upsert still
+needs an active caretaker profile. Exact-generation cleanup after profile
+removal, inactivity, or a role change can remain available to that
+authenticated owner, as it does on the emulator bridge. A verified account
+is not proof of possession of an arbitrary FCM registration token or
+installation id.
+
+### Network and credentials
+
+`firebase-admin==6.6.0` is required (`ai/runtime/requirements-production-auth.txt`),
+with `protobuf>=3.20.3,<5` so it can share an environment with
+tensorflow-intel 2.15.1. Version 7.x was not used because it pulls protobuf 6
+or newer. On Python 3.11.9
+(`C:\Users\muham\AppData\Local\Programs\Python\Python311\python.exe`),
+`pip check` reported no broken requirements with protobuf 4.25.8, grpcio
+1.74.0, google-auth 2.43.0, and cryptography 50.0.2. The same interpreter
+ran the three suites below.
+
+Each SDK HTTP attempt uses a 10 second `httpTimeout`. Signature verification
+fetches Google's securetoken x509 certificates. This module does not add
+another retry around that fetch. `check_revoked=True` then asks Identity
+Toolkit for the user, and the Admin SDK still applies its own connect/read
+retry and up to four retries on HTTP 500 and 503. A revoked or disabled
+user cannot be detected without that lookup. The lookup is not itself
+authentication: the signature check has already succeeded.
+
+The credential passed to the verifier must be able to read Auth users. The
+FCM sender credential, which is limited to creating messages, is the wrong
+credential and must not be granted `identitytoolkit` or Firebase Auth Admin
+as part of wiring this later.
+
+### Next registration boundary
+
+Do not point the emulator bridge at this verifier. A production registration
+endpoint, still not built, would take a bearer ID token, call this verifier,
+then keep the current upsert profile rule and the current owner-cleanup
+rule. It still must not treat the uid as proof of an FCM token or
+installation id. No Flutter entrypoint, Security Rules deploy, or live Auth
+call is part of this boundary.
+
+### Checks
+
+| Command | Evidence | Result |
+|---|---|---|
+| `python -m pip check` | Same Python 3.11.9 interpreter | **No broken requirements** |
+| `python -m ai.verification.verify_sensor_replay` | 21 tests use a fake interpreter (`mocked_interpreter_wiring`). One test runs the on-disk SisFall TFLite model on the preserved walking recording and produces 7 SisFall inferences (`real_model_recorded_sensor_replay`) | **22 passed** |
+| `python -m ai.verification.verify_production_auth_verifier` | Emulator environment and wrong project/FCM-only scope rejected before SDK init. Mocked SDK results for uid propagation and sanitized errors. Real `verify_id_token` signature checks use a locally generated key and a controlled certificate response. Revocation checks use an injected user record | **15 passed** |
+| `python -m ai.verification.verify_fcm_http_v1` | Existing sender suite, rerun in this interpreter after the Auth dependency pin | **21 passed** |
+
+The Auth cryptographic tests do not call Google and do not load a real
+private key. The injected user record is not a live Identity Toolkit
+response. These checks are not production registration, FCM token
+possession, or emergency dispatch. The emulator bridge suite was not rerun;
+that bridge was not changed.
