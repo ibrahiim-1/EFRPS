@@ -646,3 +646,18 @@ receipt with message details, and no notification-bar display was expected.
 Cold-start delivery, force-stop delivery, caretaker registration, a Python
 sender, and emergency dispatch were not verified. Console acceptance alone
 is not phone delivery.
+
+A separate Python HTTP v1 transport can send one development-project test
+message. See `backend/FCM_HTTP_V1_SEND.md`. It is not connected to the push
+worker or clinical pipeline. That command allows one OAuth POST to the pinned
+Google token endpoint and one FCM POST, inside a 10s + 15s monotonic budget,
+and does not start FCM after the deadline. Closing the local socket does not
+cancel a request Google or FCM may already have accepted. FCM acceptance
+alone is not phone delivery.
+
+**USER-REPORTED** (physical phone, 2026-10-18, not an automated test and not
+the credential-only diagnostic): the manual `--send-one` command returned
+accepted; a new generic test notification appeared on the phone; tapping it
+opened the delivery-test app and recorded the message. Caretaker
+registration, worker integration, automatic emergency dispatch, cold-start
+delivery, and force-stop delivery were not part of this check.

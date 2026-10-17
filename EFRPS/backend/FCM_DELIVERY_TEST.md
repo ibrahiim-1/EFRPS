@@ -95,3 +95,5 @@ Delivery is the shade notification or the receipt recorded on the phone.
 - With the app open normally, a test sent from the PC Console produced a new foreground receipt with message details. No notification-bar display was expected for that check.
 
 Cold-start delivery, force-stop delivery, caretaker registration, a Python sender, and emergency dispatch were not part of this check and are not claimed.
+
+A later manual Python HTTP v1 send is recorded separately in `backend/FCM_HTTP_V1_SEND.md`. It is not part of the Console checks above.
