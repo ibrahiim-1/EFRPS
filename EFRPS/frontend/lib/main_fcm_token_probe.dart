@@ -1,8 +1,8 @@
-/// Debug-only Android probe: one real FCM registration token.
+/// Debug-only Android test: one FCM token, then observe delivery.
 ///
 /// Uses the existing development Firebase app (`efrps-development-35b58`,
 /// `com.example.efrps_mobile`). Does not start Auth, Firestore, the
-/// registration bridge, or notification delivery.
+/// registration bridge, or emergency dispatch. Does not send notifications.
 ///
 /// ```
 /// flutter build apk --debug -t lib/main_fcm_token_probe.dart
@@ -114,7 +114,7 @@ class _FcmTokenProbeAppState extends State<_FcmTokenProbeApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'EFRPS FCM token probe',
+      title: kFcmDeliveryTestTitle,
       home: FcmTokenProbeScreen(
         projectId: widget.projectId,
         controller: widget.controller,

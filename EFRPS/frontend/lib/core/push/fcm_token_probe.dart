@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
 import 'push_messaging_adapter.dart';
 
@@ -18,6 +19,19 @@ const String kFcmTokenProbeAndroidAppId =
 
 const String kFcmTokenProbeBanner =
     'Real FCM token test — no emergency dispatch';
+
+const String kFcmDeliveryTestTitle = 'FCM notification delivery test';
+
+const String kFcmCopyTokenLabel = 'Copy token for Firebase Console';
+
+const String kFcmOpenedFromTestNotification = 'Opened from test notification';
+
+const String kFcmDeliveryCheckExplanation =
+    'A foreground receipt and an Android notification are different checks. '
+    'This screen records a message that arrives while the app is open. '
+    'It does not create a local notification. '
+    'Android displays the notification itself when the app is in the background. '
+    'An on-screen banner is not required for the foreground check.';
 
 /// How long permission + token acquisition may run before failing closed.
 const Duration kFcmTokenProbeTimeout = Duration(seconds: 20);
@@ -56,6 +70,65 @@ abstract class FcmTokenSource {
   Future<void> setAutoInitEnabled(bool enabled);
 
   Future<String?> getToken();
+
+  /// Messages received while this process is in the foreground.
+  Stream<FcmObservedMessage> get onForegroundMessage;
+
+  /// Notification taps that resume a background process.
+  Stream<FcmObservedMessage> get onMessageOpenedApp;
+
+  /// Notification tap that launched a terminated process. Null when none.
+  Future<FcmObservedMessage?> getInitialMessage();
+}
+
+/// Notification fields only. Data payload keys are not copied.
+class FcmObservedMessage {
+  const FcmObservedMessage({this.messageId, this.title, this.body});
+
+  final String? messageId;
+  final String? title;
+  final String? body;
+}
+
+enum FcmDeliveryKind { foreground, openedFromBackground, openedFromColdStart }
+
+class FcmDeliveryReceipt {
+  const FcmDeliveryReceipt({
+    required this.kind,
+    required this.receivedAt,
+    this.messageId,
+    this.title,
+    this.body,
+  });
+
+  final FcmDeliveryKind kind;
+  final DateTime receivedAt;
+  final String? messageId;
+  final String? title;
+  final String? body;
+
+  String get messageIdLabel => _label(messageId);
+  String get titleLabel => _label(title);
+  String get bodyLabel => _label(body);
+
+  static String _label(String? value) {
+    if (value == null || value.isEmpty) {
+      return '(none)';
+    }
+    return value;
+  }
+}
+
+/// Copies the in-memory token. Implementations must not log [value].
+abstract class FcmTokenClipboard {
+  Future<void> copy(String value);
+}
+
+class SystemFcmTokenClipboard implements FcmTokenClipboard {
+  @override
+  Future<void> copy(String value) {
+    return Clipboard.setData(ClipboardData(text: value));
+  }
 }
 
 /// Real `firebase_messaging` 16.7.0 calls. No message listeners.
@@ -106,6 +179,31 @@ class FirebaseFcmTokenSource implements FcmTokenSource {
 
   @override
   Future<String?> getToken() => _messaging.getToken();
+
+  @override
+  Stream<FcmObservedMessage> get onForegroundMessage =>
+      FirebaseMessaging.onMessage.map(_observe);
+
+  @override
+  Stream<FcmObservedMessage> get onMessageOpenedApp =>
+      FirebaseMessaging.onMessageOpenedApp.map(_observe);
+
+  @override
+  Future<FcmObservedMessage?> getInitialMessage() async {
+    final message = await _messaging.getInitialMessage();
+    if (message == null) {
+      return null;
+    }
+    return _observe(message);
+  }
+
+  FcmObservedMessage _observe(RemoteMessage message) {
+    return FcmObservedMessage(
+      messageId: message.messageId,
+      title: message.notification?.title,
+      body: message.notification?.body,
+    );
+  }
 
   PushPermissionStatus _map(AuthorizationStatus status) {
     switch (status) {
@@ -281,15 +379,24 @@ Uint8List _sha256(List<int> message) {
   return out;
 }
 
-/// Explicit token probe. Does not register a device or send a notification.
+/// Explicit token probe and delivery observer.
+///
+/// Does not register a device, send a notification, or open clinical records.
+/// The raw token is kept in memory for an explicit copy and is never logged.
 class FcmTokenProbeController extends ChangeNotifier {
   FcmTokenProbeController({
     required FcmTokenSource source,
+    FcmTokenClipboard? clipboard,
+    DateTime Function()? clock,
     Duration timeout = kFcmTokenProbeTimeout,
   }) : _source = source,
+       _clipboard = clipboard ?? SystemFcmTokenClipboard(),
+       _clock = clock ?? DateTime.now,
        _timeout = timeout;
 
   final FcmTokenSource _source;
+  final FcmTokenClipboard _clipboard;
+  final DateTime Function() _clock;
   final Duration _timeout;
 
   FcmTokenProbePhase _phase = FcmTokenProbePhase.idle;
@@ -298,7 +405,15 @@ class FcmTokenProbeController extends ChangeNotifier {
   String? _failure;
   bool? _persistedAutoInit;
   FcmAutoInitCleanup _autoInitCleanup = FcmAutoInitCleanup.notAttempted;
+  String? _token;
+  bool _tokenCopied = false;
+  final List<FcmDeliveryReceipt> _foregroundReceipts = <FcmDeliveryReceipt>[];
+  FcmDeliveryReceipt? _openedReceipt;
+  String? _coldStartNote;
+  StreamSubscription<FcmObservedMessage>? _foregroundSub;
+  StreamSubscription<FcmObservedMessage>? _openedSub;
   int _generation = 0;
+  int _observationGeneration = 0;
   bool _disposed = false;
 
   FcmTokenProbePhase get phase => _phase;
@@ -310,6 +425,13 @@ class FcmTokenProbeController extends ChangeNotifier {
   bool? get persistedAutoInit => _persistedAutoInit;
   FcmAutoInitCleanup get autoInitCleanup => _autoInitCleanup;
   bool get tokenObtained => _phase == FcmTokenProbePhase.obtained;
+  bool get canCopyToken => _token != null && _token!.isNotEmpty;
+  bool get tokenCopied => _tokenCopied;
+  List<FcmDeliveryReceipt> get foregroundReceipts =>
+      List<FcmDeliveryReceipt>.unmodifiable(_foregroundReceipts);
+  FcmDeliveryReceipt? get openedReceipt => _openedReceipt;
+  bool get openedFromTestNotification => _openedReceipt != null;
+  String? get coldStartNote => _coldStartNote;
 
   /// Reads permission and the saved auto-init flag. Does not prompt or get a token.
   Future<void> loadPermission() async {
@@ -346,6 +468,8 @@ class FcmTokenProbeController extends ChangeNotifier {
       return;
     }
     final gen = ++_generation;
+    _token = null;
+    _tokenCopied = false;
     _fingerprint = null;
     _failure = null;
     _autoInitCleanup = FcmAutoInitCleanup.notAttempted;
@@ -383,6 +507,7 @@ class FcmTokenProbeController extends ChangeNotifier {
           failure: 'Firebase Messaging did not return a token.',
         );
       } else {
+        _token = token;
         _fingerprint = fcmTokenFingerprint(token);
         _enterTerminal(gen, phase: FcmTokenProbePhase.obtained);
         if (kDebugMode && _current(gen)) {
@@ -468,10 +593,124 @@ class FcmTokenProbeController extends ChangeNotifier {
     _notify();
   }
 
+  /// Copies the current in-memory token. Does nothing when this attempt has none.
+  ///
+  /// The token is not written to logs, files, or the registration bridge.
+  Future<bool> copyToken() async {
+    final gen = _generation;
+    final token = _token;
+    if (!_current(gen) || token == null || token.isEmpty) {
+      return false;
+    }
+    try {
+      await _clipboard.copy(token).timeout(_timeout);
+    } catch (_) {
+      return false;
+    }
+    if (!_current(gen) || _token != token) {
+      return false;
+    }
+    _tokenCopied = true;
+    _notify();
+    return true;
+  }
+
+  /// Subscribes to foreground receipt and notification-open events.
+  ///
+  /// A null cold-start result does not count as an open. The previous
+  /// subscriptions are cancelled before new ones are attached. Later events
+  /// for an older subscription are ignored.
+  Future<void> startDeliveryObservation() async {
+    if (_disposed) {
+      return;
+    }
+    final gen = ++_observationGeneration;
+    final previousForeground = _foregroundSub;
+    final previousOpened = _openedSub;
+    _foregroundSub = null;
+    _openedSub = null;
+    await previousForeground?.cancel();
+    await previousOpened?.cancel();
+    if (!_observing(gen)) {
+      return;
+    }
+    _foregroundSub = _source.onForegroundMessage.listen((message) {
+      _recordDelivery(gen, message, FcmDeliveryKind.foreground);
+    });
+    _openedSub = _source.onMessageOpenedApp.listen((message) {
+      _recordDelivery(gen, message, FcmDeliveryKind.openedFromBackground);
+    });
+    if (!_observing(gen)) {
+      await _foregroundSub?.cancel();
+      await _openedSub?.cancel();
+      _foregroundSub = null;
+      _openedSub = null;
+      return;
+    }
+    try {
+      final initial = await _source.getInitialMessage().timeout(_timeout);
+      if (!_observing(gen)) {
+        return;
+      }
+      if (initial != null) {
+        _recordDelivery(gen, initial, FcmDeliveryKind.openedFromColdStart);
+      }
+    } on TimeoutException {
+      if (!_observing(gen)) {
+        return;
+      }
+      _coldStartNote =
+          'Timed out before a cold-start notification could be read.';
+      _notify();
+    } catch (_) {
+      if (!_observing(gen)) {
+        return;
+      }
+      _coldStartNote = 'Could not read a cold-start notification.';
+      _notify();
+    }
+  }
+
+  void _recordDelivery(
+    int gen,
+    FcmObservedMessage message,
+    FcmDeliveryKind kind,
+  ) {
+    if (!_observing(gen)) {
+      return;
+    }
+    final receipt = FcmDeliveryReceipt(
+      kind: kind,
+      receivedAt: _clock(),
+      messageId: message.messageId,
+      title: message.title,
+      body: message.body,
+    );
+    if (kind == FcmDeliveryKind.foreground) {
+      _foregroundReceipts.insert(0, receipt);
+      if (_foregroundReceipts.length > 5) {
+        _foregroundReceipts.removeLast();
+      }
+    } else {
+      _openedReceipt = receipt;
+    }
+    _notify();
+  }
+
+  bool _observing(int gen) => !_disposed && gen == _observationGeneration;
+
   @override
   void dispose() {
     _generation++;
+    _observationGeneration++;
+    _token = null;
     _disposed = true;
+    final foreground = _foregroundSub;
+    final opened = _openedSub;
+    _foregroundSub = null;
+    _openedSub = null;
+    unawaited(foreground?.cancel());
+    unawaited(opened?.cancel());
     super.dispose();
   }
 }

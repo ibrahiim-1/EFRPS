@@ -138,6 +138,7 @@ void main() {
     expect(probe.tokenObtained, isFalse);
     expect(probe.failure, 'Token request failed.');
     expect(probe.failure, isNot(contains('secret-token')));
+    expect(probe.canCopyToken, isFalse);
     expect(source.autoInitHistory, [false]);
     probe.dispose();
   });
@@ -157,9 +158,157 @@ void main() {
     expect(source.autoInitHistory, isEmpty);
   });
 
-  testWidgets('the screen waits for the button', (tester) async {
+  test('copy sends the token only while this attempt holds one', () async {
+    final source = _FakeFcmTokenSource()..token = 'console-token-value';
+    final clipboard = _FakeClipboard();
+    final probe = FcmTokenProbeController(source: source, clipboard: clipboard);
+    expect(probe.canCopyToken, isFalse);
+    expect(await probe.copyToken(), isFalse);
+    expect(clipboard.values, isEmpty);
+
+    await probe.acquireToken();
+    expect(probe.canCopyToken, isTrue);
+    expect(await probe.copyToken(), isTrue);
+    expect(clipboard.values, ['console-token-value']);
+    expect(probe.fingerprint, isNot(contains('console-token')));
+    expect(probe.failure, isNot(contains('console-token')));
+
+    probe.dispose();
+    expect(await probe.copyToken(), isFalse);
+    expect(clipboard.values, ['console-token-value']);
+  });
+
+  test('a late copy cannot mark a newer attempt as copied', () async {
+    final source = _FakeFcmTokenSource()..token = 'first-token-value';
+    final clipboard = _FakeClipboard()..hang = Completer<void>();
+    final probe = FcmTokenProbeController(source: source, clipboard: clipboard);
+    await probe.acquireToken();
+    final started = clipboard.untilStarted();
+    final firstCopy = probe.copyToken();
+    await started;
+    source.token = 'second-token-value';
+    source.disableHang = null;
+    await probe.acquireToken();
+    clipboard.completeHang();
+    expect(await firstCopy, isFalse);
+    expect(probe.tokenCopied, isFalse);
+    expect(probe.fingerprint, fcmTokenFingerprint('second-token-value'));
+    probe.dispose();
+  });
+
+  test('a null cold start is not an open', () async {
     final source = _FakeFcmTokenSource();
     final probe = FcmTokenProbeController(source: source);
+    await probe.startDeliveryObservation();
+    expect(probe.openedFromTestNotification, isFalse);
+    expect(probe.openedReceipt, isNull);
+    expect(source.initialMessageCalls, 1);
+    probe.dispose();
+  });
+
+  test('a supplied cold-start message is an open', () async {
+    final when = DateTime.utc(2026, 10, 18, 1, 2, 3);
+    final source = _FakeFcmTokenSource()
+      ..initialMessage = const FcmObservedMessage(
+        messageId: 'cold-1',
+        title: 'EFRPS test',
+        body: 'Notification delivery test only.',
+      );
+    final probe = FcmTokenProbeController(source: source, clock: () => when);
+    await probe.startDeliveryObservation();
+    expect(probe.openedFromTestNotification, isTrue);
+    expect(probe.openedReceipt!.kind, FcmDeliveryKind.openedFromColdStart);
+    expect(probe.openedReceipt!.messageId, 'cold-1');
+    expect(probe.openedReceipt!.title, 'EFRPS test');
+    expect(probe.openedReceipt!.body, 'Notification delivery test only.');
+    expect(probe.openedReceipt!.receivedAt, when);
+    expect(probe.foregroundReceipts, isEmpty);
+    probe.dispose();
+  });
+
+  test('a foreground message is receipt evidence and not an open', () async {
+    final when = DateTime.utc(2026, 10, 18, 1, 2, 4);
+    final source = _FakeFcmTokenSource();
+    final probe = FcmTokenProbeController(source: source, clock: () => when);
+    await probe.startDeliveryObservation();
+    source.foreground.add(
+      const FcmObservedMessage(
+        messageId: 'fg-1',
+        title: 'EFRPS test',
+        body: 'Notification delivery test only.',
+      ),
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(probe.foregroundReceipts, hasLength(1));
+    expect(probe.foregroundReceipts.single.messageId, 'fg-1');
+    expect(probe.foregroundReceipts.single.receivedAt, when);
+    expect(probe.foregroundReceipts.single.kind, FcmDeliveryKind.foreground);
+    expect(probe.openedFromTestNotification, isFalse);
+    probe.dispose();
+  });
+
+  test('a background tap is an open only after a message arrives', () async {
+    final source = _FakeFcmTokenSource();
+    final probe = FcmTokenProbeController(source: source);
+    await probe.startDeliveryObservation();
+    expect(probe.openedFromTestNotification, isFalse);
+    source.opened.add(
+      const FcmObservedMessage(
+        messageId: 'open-1',
+        title: 'EFRPS test',
+        body: 'Notification delivery test only.',
+      ),
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(probe.openedFromTestNotification, isTrue);
+    expect(probe.openedReceipt!.kind, FcmDeliveryKind.openedFromBackground);
+    expect(probe.openedReceipt!.messageId, 'open-1');
+    probe.dispose();
+  });
+
+  test('stale delivery callbacks do not record a message', () async {
+    final source = _FakeFcmTokenSource();
+    final gate = Completer<FcmObservedMessage?>();
+    source.initialGate = gate.future;
+    final probe = FcmTokenProbeController(source: source);
+    final pending = probe.startDeliveryObservation();
+    await Future<void>.delayed(Duration.zero);
+    probe.dispose();
+    source.foreground.add(
+      const FcmObservedMessage(messageId: 'stale-fg', title: 'secret-title'),
+    );
+    source.opened.add(
+      const FcmObservedMessage(messageId: 'stale-open', title: 'secret-title'),
+    );
+    gate.complete(
+      const FcmObservedMessage(messageId: 'stale-cold', title: 'secret-title'),
+    );
+    await pending;
+    expect(probe.openedFromTestNotification, isFalse);
+    expect(probe.foregroundReceipts, isEmpty);
+    expect(source.foreground.hasListener, isFalse);
+    expect(source.opened.hasListener, isFalse);
+  });
+
+  test('a second observation cancels the previous subscriptions', () async {
+    final source = _FakeFcmTokenSource();
+    final probe = FcmTokenProbeController(source: source);
+    await probe.startDeliveryObservation();
+    await probe.startDeliveryObservation();
+    expect(source.foregroundCancelCount, 1);
+    expect(source.openedCancelCount, 1);
+    expect(source.foreground.hasListener, isTrue);
+    expect(source.opened.hasListener, isTrue);
+    probe.dispose();
+    await Future<void>.delayed(Duration.zero);
+    expect(source.foreground.hasListener, isFalse);
+    expect(source.opened.hasListener, isFalse);
+  });
+
+  testWidgets('the screen waits for the button', (tester) async {
+    final source = _FakeFcmTokenSource();
+    final clipboard = _FakeClipboard();
+    final probe = FcmTokenProbeController(source: source, clipboard: clipboard);
     await tester.pumpWidget(
       MaterialApp(
         home: FcmTokenProbeScreen(
@@ -169,7 +318,14 @@ void main() {
       ),
     );
     await tester.pump();
+    expect(find.text(kFcmDeliveryTestTitle), findsOneWidget);
     expect(find.text(kFcmTokenProbeBanner), findsOneWidget);
+    expect(find.text(kFcmOpenedFromTestNotification), findsNothing);
+    expect(find.textContaining('different checks'), findsOneWidget);
+    final copyButton = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, kFcmCopyTokenLabel),
+    );
+    expect(copyButton.onPressed, isNull);
     expect(
       find.text('Firebase project: $kFcmTokenProbeProjectId'),
       findsOneWidget,
@@ -184,6 +340,38 @@ void main() {
     expect(find.textContaining('Token available'), findsOneWidget);
     expect(find.textContaining('may be cached'), findsWidgets);
     expect(find.textContaining('real-token'), findsNothing);
+
+    await tester.scrollUntilVisible(find.text(kFcmCopyTokenLabel), 200);
+    final enabledCopy = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, kFcmCopyTokenLabel),
+    );
+    expect(enabledCopy.onPressed, isNotNull);
+    await tester.tap(find.text(kFcmCopyTokenLabel));
+    await tester.pump();
+    expect(clipboard.values, ['real-token-value']);
+    expect(find.textContaining('real-token'), findsNothing);
+    expect(find.text('Token copied to the clipboard.'), findsOneWidget);
+
+    source.foreground.add(
+      const FcmObservedMessage(
+        messageId: 'fg-screen',
+        title: 'EFRPS test',
+        body: 'Notification delivery test only.',
+      ),
+    );
+    await tester.pump();
+    await tester.scrollUntilVisible(
+      find.textContaining('Message id: fg-screen'),
+      200,
+    );
+    expect(find.textContaining('Message id: fg-screen'), findsOneWidget);
+    expect(find.textContaining('Title: EFRPS test'), findsOneWidget);
+    expect(
+      find.textContaining('Body: Notification delivery test only.'),
+      findsOneWidget,
+    );
+    expect(find.text(kFcmOpenedFromTestNotification), findsNothing);
+    await tester.pumpAndSettle();
     probe.dispose();
   });
 }
@@ -197,6 +385,19 @@ class _FakeFcmTokenSource implements FcmTokenSource {
   bool? persistedAutoInit = false;
   Completer<void>? disableHang;
   Object? disableError;
+  FcmObservedMessage? initialMessage;
+  Future<FcmObservedMessage?>? initialGate;
+  int initialMessageCalls = 0;
+  int foregroundCancelCount = 0;
+  int openedCancelCount = 0;
+  late final StreamController<FcmObservedMessage> foreground =
+      StreamController<FcmObservedMessage>.broadcast(
+        onCancel: () => foregroundCancelCount += 1,
+      );
+  late final StreamController<FcmObservedMessage> opened =
+      StreamController<FcmObservedMessage>.broadcast(
+        onCancel: () => openedCancelCount += 1,
+      );
 
   int requestPermissionCalls = 0;
   int getTokenCalls = 0;
@@ -261,5 +462,50 @@ class _FakeFcmTokenSource implements FcmTokenSource {
       return Future<String?>.error(error);
     }
     return Future<String?>.value(token);
+  }
+
+  @override
+  Stream<FcmObservedMessage> get onForegroundMessage => foreground.stream;
+
+  @override
+  Stream<FcmObservedMessage> get onMessageOpenedApp => opened.stream;
+
+  @override
+  Future<FcmObservedMessage?> getInitialMessage() {
+    initialMessageCalls += 1;
+    return initialGate ?? Future<FcmObservedMessage?>.value(initialMessage);
+  }
+}
+
+class _FakeClipboard implements FcmTokenClipboard {
+  final List<String> values = <String>[];
+  Completer<void>? hang;
+  Completer<void>? _started;
+  Completer<void>? _activeHang;
+
+  Future<void> untilStarted() {
+    _started ??= Completer<void>();
+    return _started!.future;
+  }
+
+  void completeHang() {
+    final pending = _activeHang ?? hang;
+    _activeHang = null;
+    hang = null;
+    pending?.complete();
+  }
+
+  @override
+  Future<void> copy(String value) {
+    values.add(value);
+    _started?.complete();
+    _started = null;
+    final pending = hang;
+    if (pending != null) {
+      _activeHang = pending;
+      hang = null;
+      return pending.future;
+    }
+    return Future<void>.value();
   }
 }

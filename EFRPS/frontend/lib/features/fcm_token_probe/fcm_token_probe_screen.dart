@@ -23,6 +23,7 @@ class _FcmTokenProbeScreenState extends State<FcmTokenProbeScreen> {
     super.initState();
     widget.controller.addListener(_onChanged);
     widget.controller.loadPermission();
+    widget.controller.startDeliveryObservation();
   }
 
   @override
@@ -31,6 +32,8 @@ class _FcmTokenProbeScreenState extends State<FcmTokenProbeScreen> {
     if (!identical(oldWidget.controller, widget.controller)) {
       oldWidget.controller.removeListener(_onChanged);
       widget.controller.addListener(_onChanged);
+      widget.controller.loadPermission();
+      widget.controller.startDeliveryObservation();
     }
   }
 
@@ -53,7 +56,7 @@ class _FcmTokenProbeScreenState extends State<FcmTokenProbeScreen> {
         probe.phase == FcmTokenProbePhase.requestingPermission ||
         probe.phase == FcmTokenProbePhase.acquiring;
     return Scaffold(
-      appBar: AppBar(title: const Text('FCM token probe')),
+      appBar: AppBar(title: const Text(kFcmDeliveryTestTitle)),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
@@ -104,6 +107,29 @@ class _FcmTokenProbeScreenState extends State<FcmTokenProbeScreen> {
             onPressed: busy ? null : probe.acquireToken,
             child: Text(busy ? 'Contacting Firebase…' : 'Obtain FCM token'),
           ),
+          const SizedBox(height: 8),
+          FilledButton(
+            onPressed: probe.canCopyToken ? () => _copyToken(probe) : null,
+            child: const Text(kFcmCopyTokenLabel),
+          ),
+          const SizedBox(height: 16),
+          const Text(kFcmDeliveryCheckExplanation),
+          const SizedBox(height: 12),
+          Text(
+            probe.openedFromTestNotification
+                ? kFcmOpenedFromTestNotification
+                : 'No test notification has opened this app.',
+          ),
+          if (probe.openedReceipt != null)
+            Text(_receiptLine(probe.openedReceipt!)),
+          if (probe.coldStartNote != null) Text(probe.coldStartNote!),
+          const SizedBox(height: 8),
+          const Text('Foreground receipts'),
+          if (probe.foregroundReceipts.isEmpty)
+            const Text('No foreground message recorded.')
+          else
+            for (final receipt in probe.foregroundReceipts)
+              Text(_receiptLine(receipt)),
           const SizedBox(height: 12),
           const Text(
             'Uses the development Firebase project when a new token must be '
@@ -114,6 +140,28 @@ class _FcmTokenProbeScreenState extends State<FcmTokenProbeScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _copyToken(FcmTokenProbeController probe) async {
+    final copied = await probe.copyToken();
+    if (!mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          copied ? 'Token copied to the clipboard.' : 'Token was not copied.',
+        ),
+      ),
+    );
+  }
+
+  String _receiptLine(FcmDeliveryReceipt receipt) {
+    final when = receipt.receivedAt.toIso8601String();
+    return 'Message id: ${receipt.messageIdLabel}. '
+        'Received locally: $when. '
+        'Title: ${receipt.titleLabel}. '
+        'Body: ${receipt.bodyLabel}.';
   }
 
   String _autoInitLabel(bool? enabled) {

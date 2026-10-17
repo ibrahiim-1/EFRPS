@@ -633,3 +633,16 @@ denied and no fingerprint; with notifications enabled again a token was
 available. The token may be cached. This does not prove a fresh network
 registration, caretaker or backend registration, notification delivery, or
 emergency dispatch.
+
+The same debug entrypoint observes one Console single-device test message.
+See `backend/FCM_DELIVERY_TEST.md`. It does not send from this app, register a
+caretaker, or open a clinical record.
+
+**USER-REPORTED** (physical phone, 2026-10-18, not an automated test): a
+Console single-device test appeared in the Android shade while the app was
+backgrounded; tapping it opened the app and recorded “Opened from test
+notification”; with the app open, a PC Console test produced a new foreground
+receipt with message details, and no notification-bar display was expected.
+Cold-start delivery, force-stop delivery, caretaker registration, a Python
+sender, and emergency dispatch were not verified. Console acceptance alone
+is not phone delivery.
