@@ -753,13 +753,74 @@ installation id. An FCM-accepted send is not confirmation. The challenge
 proves that this enrollment received this secret. It is not hardware
 attestation.
 
-### Future Flutter rule
+### Flutter enrollment client
 
-When a client is added later, it may acknowledge only a challenge that
-matches that app's locally pending enrollment, the current authenticated
-uid, the installation id, and the client-generated enrollment request id.
-It must not acknowledge an arbitrary incoming challenge. No Flutter code is
-wired in this slice.
+`ProofOfReceiptEnrollmentController` and `ProofOfReceiptEnrollmentBackend`
+in `frontend/lib/core/push/` are an in-process client. `enroll` is explicit.
+It arms a pending enrollment only for a verified active caretaker while
+emergency-alert push is runtime-eligible, and it stores that pending record
+before `begin`. The record is bound to the authenticated uid, project,
+Android app id, installation id, token fingerprint, and a new enrollment
+request id. It lives in memory for this process only. App-process death
+drops it. Raw device tokens, challenge proofs, and ID tokens are not written
+to the public state or logs.
+
+The client accepts a challenge only when the parsed message matches that
+pending enrollment and the current authenticated context. Unsolicited,
+malformed, wrong-account, wrong-installation, wrong-request, and
+stale-session messages are ignored. A challenge does not create a pending
+enrollment and does not open a clinical screen. A challenge may arrive
+before `begin` returns or after `begin` times out. A local begin timeout and
+`challenge_uncertain` keep the pending enrollment so a later matching proof
+can confirm. `challenge_undelivered` does not. `deliveryAccepted` and a begin
+response, including a begin view whose status is `confirmed`, do not
+establish client registration. Only a successful `confirm` response does.
+Notification permission, a token, or an arbitrary FCM message is not
+registration.
+
+Preparation is tracked before the installation-id or credential lookup.
+Sign-out, a later sign-in of the same uid, replacement, and dispose
+invalidate that preparation even while it is still waiting. Installation
+lookup and credential lookup share one deadline. A credential that arrives
+after the deadline or after invalidation is released and does not start
+`begin`. A throwing lookup is reported as an unavailable credential or
+installation and is not propagated with the exception text.
+
+Duplicate challenge callbacks share one confirmation. Expiry is not applied
+to a confirmation that has already started, so a duplicate message after
+expiry does not release the credential that confirmation still needs.
+Sign-out, account switch, replacement, and dispose invalidate pending work.
+A late confirm cannot attach a binding to a newer session. If that
+confirmation's binding matches the attempt, cleanup uses the initiating
+account's credential and that response's generation. A mismatched
+confirmation is not used to deactivate another binding. A failed or
+timed-out cleanup is an obligation for that binding only. A later success,
+including a new enrollment, does not clear an earlier unresolved obligation.
+Local cancellation is not a rollback of a server mutation. A missing
+cleanup credential is not replaced with the next account's token. A
+confirmed binding keeps that initiating credential in memory so a later
+sign-out, switch, replacement, or dispose can request the same
+exact-generation deactivation. The credential is not written to disk.
+
+A timeout or transport error from `confirm` is not a definite rejection.
+The public status view has no `bindingGeneration`. One status read can show
+that the challenge is still `pending`, `expired`, `delivery_rejected`, or
+`exhausted`, and then the client treats it as not activated. A `confirmed`
+or `delivery_uncertain` status, or a status call that does not match or
+fails, stays unresolved: the request id and initiating credential are kept,
+and the client does not deactivate, because it still has no generation.
+Replaying `confirm` with the same proof is the existing backend way to
+learn that generation. This client does not retry confirm, start another
+enrollment, or claim a rollback. A definite `EnrollmentBackendException`,
+including `invalid_proof`, is a received answer and does not leave that
+obligation.
+
+There is no production network adapter and no new HTTP route. The emulator
+registration demo still uses `PushRegistrationBackend`. Push stays
+default-off. This client is not wired into an entrypoint.
+`proposed_default` is still not selected automatically; the controller
+requires an explicit pending lifetime. `kProposedEnrollmentPendingLifetime`
+is only a named constant.
 
 ### Begin, confirm, deactivate
 
@@ -838,6 +899,8 @@ operations.
 | `npm run test:push-enrollment-confirmation-rules` | Rules denial on `127.0.0.1:8270` for challenge and admission documents and a descendant of each. Owner profile read still allowed. Rules were not deployed | **2 passed** |
 | `python -m ai.verification.verify_push_registration_bridge` | Reused. Ran when registration staging was split; those inputs are unchanged | **23 passed** |
 | `python -m ai.verification.verify_caretaker_emergency_alert_push` | Reused. Ran for the same staging split; those inputs are unchanged | **37 passed** |
+| `flutter analyze` on the enrollment client, fingerprint helper, and enrollment test | Static analysis of the new client files | **No issues** |
+| `flutter test test/proof_of_receipt_enrollment_test.dart test/emergency_alert_push_controller_test.dart` | Client fakes only. Enrollment controller plus the existing push controller. Not an emulator, Auth, or FCM run. Includes the preparation, expiry-during-confirm, scoped-cleanup, and lost-confirm regressions | **46 passed** (35 enrollment, 11 existing push) |
 
 The first run of the new confirmation regressions stopped with an import
 error: `PROPOSED_ENROLLMENT_CHALLENGE_POLICY` was not defined yet, and the
@@ -846,12 +909,29 @@ before those APIs existed. That run did not execute the race or delivery
 assertions, so it is not evidence of a reproduced behavioral failure. The
 15 passing tests above are the behavioral result after those symbols existed.
 
-There is still no listening endpoint, production Firestore client, Flutter
-enrollment client, real challenge delivery, or live production verification.
-`FakeChallengeDelivery` does not call FCM. `proposed_default` is passed in
-explicitly and is not an approved or deployed policy. The emulator bridge
-project and ports were not changed. The bridge and push suites above were
-not rerun for this checkpoint.
+The Flutter client above is an in-process foundation with a fake backend.
+Affected-file analyze of the enrollment client, fingerprint helper, and
+enrollment test was clean. The focused Flutter tests passed 46 (35
+enrollment, 11 existing push). The 13 new regressions compiled against the
+controller before these lifecycle corrections: 11 failed as behavior and 2
+already passed. The two passes were a later cleanup failure that stayed
+visible, and a definite proof rejection that did not leave an unresolved
+binding. All 13 pass now. That evidence uses client fakes, not live Auth,
+emulator durability, or FCM.
+
+A lost confirmation stays unresolved when no binding generation is known.
+Status cannot supply that generation. An explicit confirm retry with the
+same proof is supported by the backend and is not implemented by this
+client. Pending state, credentials, and unresolved obligations stay in
+memory and are lost on process death. There is no production adapter and
+no entrypoint wiring. Push stays default-off.
+
+There is still no listening endpoint, production Firestore client,
+production enrollment network adapter, real challenge delivery, or live
+production verification. `FakeChallengeDelivery` does not call FCM.
+`proposed_default` is passed in explicitly and is not an approved or
+deployed policy. The emulator bridge project and ports were not changed.
+The bridge and push suites above were not rerun for this checkpoint.
 
 ### Checks
 
