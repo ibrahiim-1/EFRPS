@@ -144,8 +144,10 @@ class EnrollmentDeactivateResult {
 /// In-process begin / status / confirm / exact-generation deactivate.
 ///
 /// Identity is the authenticated [PushAccountCredential]. A request-body
-/// owner uid is not a separate argument. This slice does not define an HTTP
-/// route or a production network adapter.
+/// owner uid is not a separate argument; an HTTP adapter may copy [uid]
+/// into the body so the handler can reject a mismatch. This interface does
+/// not open a socket. [HttpProofOfReceiptEnrollmentBackend] is not a
+/// production listener and is not wired into an entrypoint.
 ///
 /// [begin] and [status] return a challenge view. [deliveryAccepted] on that
 /// view is not a registration. Only [confirm] returns [EnrollmentConfirmation].

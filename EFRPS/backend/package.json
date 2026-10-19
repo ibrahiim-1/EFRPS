@@ -24,6 +24,7 @@
     "test:push-registration-bridge-flutter": "firebase emulators:exec --config firebase.push-registration-bridge.json --only auth,firestore --project demo-efrps-accounts \"node scripts/run_push_registration_bridge_flutter.mjs\"",
     "test:push-registration-rules": "firebase emulators:exec --config firebase.push-registration-bridge.json --only firestore --project demo-efrps-accounts \"node --test --test-concurrency=1 test/push_registration_rules.test.js\"",
     "test:push-enrollment-confirmation-emulator": "firebase emulators:exec --config firebase.push-enrollment-confirmation.json --only firestore --project demo-efrps-accounts \"node scripts/run_push_enrollment_confirmation_emulator.mjs\"",
+    "test:enrollment-http-contract": "firebase emulators:exec --config firebase.push-enrollment-confirmation.json --only firestore --project demo-efrps-accounts \"node scripts/run_enrollment_http_contract.mjs\"",
     "test:push-enrollment-confirmation-rules": "firebase emulators:exec --config firebase.push-enrollment-confirmation.json --only firestore --project demo-efrps-accounts \"node --test --test-concurrency=1 test/push_enrollment_confirmation_rules.test.js\"",
     "emulators:push-registration-android-demo": "node scripts/start_push_registration_android_demo_emulators.mjs",
     "setup:push-registration-android-demo": "node scripts/run_push_registration_android_demo_setup.mjs",

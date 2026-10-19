@@ -952,15 +952,71 @@ generation and does not clear the obligation. Credential expiry, a rejected
 recovery that does not include a generation, and an operation that never
 settles can still leave an unresolved obligation. Pending state,
 credentials, and unresolved obligations stay in memory and are lost on
-process death. There is no production adapter and no entrypoint wiring.
+process death. The HTTP adapter below is not wired into an entrypoint.
 Push stays default-off.
 
-There is still no listening endpoint, production Firestore client,
-production enrollment network adapter, real challenge delivery, or live
-production verification. `FakeChallengeDelivery` does not call FCM.
-`proposed_default` is passed in explicitly and is not an approved or
-deployed policy. The emulator bridge project and ports were not changed.
-The bridge and push suites above were not rerun for this checkpoint.
+There is still no listening endpoint, production Firestore client, real
+challenge delivery, or live production verification. `FakeChallengeDelivery`
+does not call FCM. `proposed_default` is passed in explicitly and is not an
+approved or deployed policy. The emulator bridge project and ports were not
+changed. The bridge and push suites above were not rerun for this checkpoint.
+
+### HTTP enrollment contract
+
+`HttpProofOfReceiptEnrollmentBackend` maps the four handler actions over
+loopback HTTP. It is not registered on the emulator registration bridge and
+it is not called from an app entrypoint.
+
+| Action | Path | Body |
+|---|---|---|
+| begin | `POST /v1/proof-of-receipt-enrollments:begin` | `ownerUid`, `projectId`, `androidAppId`, `installationId`, `registrationToken`, `enrollmentRequestId` |
+| status | `POST /v1/proof-of-receipt-enrollments:status` | `ownerUid`, `projectId`, `androidAppId`, `enrollmentRequestId` |
+| confirm | `POST /v1/proof-of-receipt-enrollments:confirm` | begin fields plus `proof` |
+| deactivate | `POST /v1/proof-of-receipt-enrollments:deactivate` | `ownerUid`, `projectId`, `androidAppId`, `installationId`, `bindingGeneration` |
+
+`ownerUid` is a copy of the initiating credential uid. The handler still
+takes identity only from the bearer token and rejects a mismatch. Status
+omits `installationId`; the adapter checks that field on the response.
+Project id is `efrps-development-35b58` and the Android app id is
+`com.example.efrps_mobile`. One monotonic deadline starts before
+`bearerToken()` and is shared with HTTP. A late credential does not start a
+request, and the transport receives only the remaining budget. Credential
+and synchronous transport failures stay sanitized codes. The adapter does
+not release the borrowed credential. A recognized handler pair, such as
+403 `invalid_proof` or 409 `ownership_conflict`, becomes
+`EnrollmentBackendException`. An unknown, malformed, or inconsistent error
+body, including a lowercase 4xx code the handler does not return and
+500 `invalid_argument`, stays `EnrollmentTransportException`. Response error
+text is not copied into the exception. A timeout does not claim the server
+mutation was cancelled. The destination is loopback HTTP with an explicit
+port. Timeout and response-size configuration must be positive, and the
+response bound cannot exceed 8192 bytes.
+Manual-stack ports, Firestore `8270`, the registration bridge `18260`, and
+the confirmation emulator hub and logging ports are refused.
+
+The test process is `python -m ai.verification.serve_enrollment_http_harness`
+on `127.0.0.1:18270`. It binds loopback only and exits if that port is
+occupied. Identity is `HarnessIdentityVerifier` (`mock:<uid>`). It does not
+use `ProductionFirebaseIdTokenVerifier`. Delivery is `FakeChallengeDelivery`.
+Storage is `EmulatorFirestoreStorage` for `demo-efrps-accounts` at
+`127.0.0.1:8270`. The captured challenge is returned only from
+`GET /harness/delivered-challenges`. `POST /harness/faults` and
+`GET /harness/calls` are also harness-only. Begin and status stay the public
+challenge view.
+
+### HTTP contract checks
+
+| Command | Evidence | Result |
+|---|---|---|
+| `flutter analyze` on the HTTP adapter, enrollment backend, adapter test, contract test, enrollment client test, and existing push controller test | Static analysis of the files touched for this contract | **No issues** |
+| `flutter test` of the adapter test, `proof_of_receipt_enrollment_test.dart`, `emergency_alert_push_controller_test.dart`, and the contract file without its define | Adapter mapping uses a scripted transport, including one shared deadline and explicit handler pairs. Enrollment and push tests stay client fakes. The contract file skips unless `EFRPS_ENROLLMENT_HTTP_CONTRACT` is set; that skip is not a pass | **78 passed, 1 skipped** |
+| `npm run test:enrollment-http-contract` | Mocked identity, fake challenge delivery, real Dart/Python HTTP, Firestore emulator persistence at `127.0.0.1:8270`. Covers begin, status, confirm, duplicate generation, malformed and mismatched responses, sanitized handler errors, wrong proof, ownership conflict, exact-generation cleanup, stale-generation protection, and a dropped confirm response recovered by the same proof | **1 passed** |
+
+Affected-file analyze was clean. The focused Flutter tests passed 78, and the contract file skipped once without `EFRPS_ENROLLMENT_HTTP_CONTRACT`. The explicit enrollment HTTP contract run passed 1. Before the deadline and mapping corrections, seven new adapter regressions failed: a hung credential never timed out, a credential that arrived after the deadline could still be followed by HTTP, a delayed credential handed the full budget to the transport, raw credential and synchronous transport exceptions escaped, an unknown lowercase 4xx code became a definite rejection, and a known code on the wrong status did too.
+
+Those checks are separate evidence. The adapter unit tests use a scripted transport and do not open a socket. The contract run uses mocked identity (`HarnessIdentityVerifier`), fake challenge delivery, real Dart/Python HTTP on `127.0.0.1:18270`, and Firestore emulator persistence at `127.0.0.1:8270`. It does not verify production Auth, real challenge delivery, a production Firestore client, or an app entrypoint.
+
+Python confirmation suites were not rerun. `production_registration_confirmation.py` and `ProductionFirebaseIdTokenVerifier` were not changed. The registration bridge and its ports were not changed. Recovery material remains memory-only. Status still cannot supply a binding generation.
 
 ### Checks
 
