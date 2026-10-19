@@ -803,17 +803,32 @@ sign-out, switch, replacement, or dispose can request the same
 exact-generation deactivation. The credential is not written to disk.
 
 A timeout or transport error from `confirm` is not a definite rejection.
-The public status view has no `bindingGeneration`. One status read can show
-that the challenge is still `pending`, `expired`, `delivery_rejected`, or
-`exhausted`, and then the client treats it as not activated. A `confirmed`
-or `delivery_uncertain` status, or a status call that does not match or
-fails, stays unresolved: the request id and initiating credential are kept,
-and the client does not deactivate, because it still has no generation.
-Replaying `confirm` with the same proof is the existing backend way to
-learn that generation. This client does not retry confirm, start another
-enrollment, or claim a rollback. A definite `EnrollmentBackendException`,
-including `invalid_proof`, is a received answer and does not leave that
-obligation.
+The public status view has no `bindingGeneration`. `pending` can still
+become `confirmed`, so a pending read after a lost confirm does not prove
+the registration is absent and does not drop the retained proof or
+initiating credential. `delivery_uncertain` can also still become
+`confirmed`. `expired`, `exhausted`, and `delivery_rejected` are terminal
+and cannot later become `confirmed`. A `confirmed` status, an open status,
+or a status call that does not match or fails, stays unresolved: the
+request id, proof, bindings, and initiating credential are kept in memory.
+They are not written to public state or logs. The client losing the
+response does not mean the server stopped processing that confirm.
+`retryUnresolvedConfirmation` replays that same proof and request id.
+It does not call `begin`, mint a request id, or run an automatic loop. Only
+one confirm for that operation runs at a time.
+
+A confirmed challenge stays replayable after `expiresAt` while that binding
+is still the active registration. Replay then returns the original
+generation. If the stored challenge is `expired`, `delivery_rejected`, or
+otherwise not confirmed, or the binding was deactivated or replaced, the
+handler does not return a generation. An expired or rejected retry is not
+treated as proof that the earlier call never activated a registration, and
+the obligation stays unresolved. A matching replay restores the local
+registration only when the original caretaker session is still current. A
+sign-out, account switch, or later sign-in of the same uid cleans up with
+the initiating credential instead. A definite `EnrollmentBackendException`
+on the first confirm, including `invalid_proof`, is a received answer and
+does not leave that obligation.
 
 There is no production network adapter and no new HTTP route. The emulator
 registration demo still uses `PushRegistrationBackend`. Push stays
@@ -900,7 +915,7 @@ operations.
 | `python -m ai.verification.verify_push_registration_bridge` | Reused. Ran when registration staging was split; those inputs are unchanged | **23 passed** |
 | `python -m ai.verification.verify_caretaker_emergency_alert_push` | Reused. Ran for the same staging split; those inputs are unchanged | **37 passed** |
 | `flutter analyze` on the enrollment client, fingerprint helper, and enrollment test | Static analysis of the new client files | **No issues** |
-| `flutter test test/proof_of_receipt_enrollment_test.dart test/emergency_alert_push_controller_test.dart` | Client fakes only. Enrollment controller plus the existing push controller. Not an emulator, Auth, or FCM run. Includes the preparation, expiry-during-confirm, scoped-cleanup, and lost-confirm regressions | **46 passed** (35 enrollment, 11 existing push) |
+| `flutter test test/proof_of_receipt_enrollment_test.dart test/emergency_alert_push_controller_test.dart` | Client fakes only. Enrollment controller plus the existing push controller. Not an emulator, Auth, or FCM run. Includes preparation, expiry-during-confirm, scoped-cleanup, lost-confirm, explicit same-proof recovery, and a pending status that does not prove non-activation | **62 passed** (51 enrollment, 11 existing push) |
 
 The first run of the new confirmation regressions stopped with an import
 error: `PROPOSED_ENROLLMENT_CHALLENGE_POLICY` was not defined yet, and the
@@ -911,20 +926,34 @@ assertions, so it is not evidence of a reproduced behavioral failure. The
 
 The Flutter client above is an in-process foundation with a fake backend.
 Affected-file analyze of the enrollment client, fingerprint helper, and
-enrollment test was clean. The focused Flutter tests passed 46 (35
-enrollment, 11 existing push). The 13 new regressions compiled against the
-controller before these lifecycle corrections: 11 failed as behavior and 2
-already passed. The two passes were a later cleanup failure that stayed
+enrollment test was clean. The focused Flutter tests passed 62 (51
+enrollment, 11 existing push). The 13 lifecycle regressions compiled against
+the controller before those corrections: 11 failed as behavior and 2
+already passed. Those two passes were a later cleanup failure that stayed
 visible, and a definite proof rejection that did not leave an unresolved
-binding. All 13 pass now. That evidence uses client fakes, not live Auth,
-emulator durability, or FCM.
+binding. The two pending-status regressions also failed behaviorally
+before this fix: a pending read after transport loss set `lastError` to
+`confirmation_not_activated`, and a later ambiguous retry found no retained
+recovery material. Both pass now. Pending after an ambiguous confirmation
+preserves the original proof, request, bindings, and initiating credential.
+Explicit retry reuses that proof and request id and recovers the same
+generation without another `begin`. Confirmed duplicate replay follows the
+existing Python handler: after `expiresAt` it returns the original
+generation only while that binding is still active. That evidence uses
+client fakes, not live Auth, emulator durability, or FCM.
 
 A lost confirmation stays unresolved when no binding generation is known.
 Status cannot supply that generation. An explicit confirm retry with the
-same proof is supported by the backend and is not implemented by this
-client. Pending state, credentials, and unresolved obligations stay in
-memory and are lost on process death. There is no production adapter and
-no entrypoint wiring. Push stays default-off.
+same proof is supported by the backend while the challenge remains
+`confirmed` and that binding is still active, including after `expiresAt`.
+This client exposes that retry and does not run it automatically. An
+expired, rejected, deactivated, or replaced retry does not return a
+generation and does not clear the obligation. Credential expiry, a rejected
+recovery that does not include a generation, and an operation that never
+settles can still leave an unresolved obligation. Pending state,
+credentials, and unresolved obligations stay in memory and are lost on
+process death. There is no production adapter and no entrypoint wiring.
+Push stays default-off.
 
 There is still no listening endpoint, production Firestore client,
 production enrollment network adapter, real challenge delivery, or live

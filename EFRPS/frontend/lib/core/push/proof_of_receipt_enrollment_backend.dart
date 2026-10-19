@@ -290,11 +290,48 @@ class FakeDeactivateStep {
   final EnrollmentDeactivateResult? result;
 }
 
+/// One confirmed registration the fake can replay.
+///
+/// The proof is kept only so a later confirm can require the same proof.
+/// [toString] does not include it.
+class _RememberedConfirmation {
+  _RememberedConfirmation({
+    required this.ownerUid,
+    required this.projectId,
+    required this.androidAppId,
+    required this.installationId,
+    required this.fingerprint,
+    required this.enrollmentRequestId,
+    required this.proof,
+    required this.bindingGeneration,
+    required this.registrationDocId,
+  });
+
+  final String ownerUid;
+  final String projectId;
+  final String androidAppId;
+  final String installationId;
+  final String fingerprint;
+  final String enrollmentRequestId;
+  final String proof;
+  final int bindingGeneration;
+  final String registrationDocId;
+  bool active = true;
+
+  @override
+  String toString() =>
+      'RememberedConfirmation(request: $enrollmentRequestId, '
+      'generation: $bindingGeneration, active: $active)';
+}
+
 /// In-memory stand-in for the confirmation handler.
 ///
-/// Records account uids, request ids, fingerprints, and generations. It does
-/// not retain raw device tokens, proofs, or ID tokens, and [toString] cannot
-/// print them. Transport acceptance is a challenge view, never a confirmation.
+/// Records account uids, request ids, fingerprints, and generations.
+/// [toString] does not print device tokens, proofs, or ID tokens. A confirmed
+/// challenge can be replayed with the same proof after its expiry time, while
+/// that binding is still active. An unconfirmed challenge past expiry is
+/// `challenge_expired` and does not return a generation. Transport acceptance
+/// is a challenge view, never a confirmation.
 @visibleForTesting
 class FakeProofOfReceiptEnrollmentBackend
     implements ProofOfReceiptEnrollmentBackend {
@@ -321,6 +358,31 @@ class FakeProofOfReceiptEnrollmentBackend
   int confirmationBindingGeneration = 1;
   bool confirmationDuplicate = false;
   EnrollmentDeactivateResult? deactivateResult;
+
+  /// When set, an unconfirmed confirm past [begin]'s expiry is rejected.
+  /// A remembered confirmed binding still replays after that time.
+  bool enforceConfirmExpiry = false;
+
+  /// When false, [confirmTransportError] drops the response without recording
+  /// a confirmed binding. The default records one, because a lost response
+  /// may already have activated the registration.
+  bool commitLostConfirmation = true;
+
+  /// The confirm call reached the simulated server and then the client
+  /// transport failed before that server operation finished. [completeDeferredConfirmation]
+  /// performs the later activation. Status stays [beginStatus] until then.
+  bool deferLostConfirmation = false;
+
+  /// Set once confirm has passed local validation and reached server handling.
+  bool serverConfirmEntered = false;
+
+  _RememberedConfirmation? _deferred;
+
+  /// Replay of a remembered confirmation returns `challenge_consumed`.
+  bool bindingReplaced = false;
+
+  DateTime? _challengeExpiresAt;
+  _RememberedConfirmation? _remembered;
 
   int beginCalls = 0;
   int statusCalls = 0;
@@ -376,6 +438,8 @@ class FakeProofOfReceiptEnrollmentBackend
     if (error != null) {
       throw error;
     }
+    final expiresAt = _clock().toUtc().add(beginLifetime);
+    _challengeExpiresAt = expiresAt;
     return EnrollmentChallengeView(
       enrollmentRequestId: enrollmentRequestId,
       status: beginStatus,
@@ -385,7 +449,7 @@ class FakeProofOfReceiptEnrollmentBackend
       installationId: installationId,
       tokenFingerprint: fingerprint,
       challengeDigest: 'ab' * 32,
-      expiresAt: _clock().toUtc().add(beginLifetime),
+      expiresAt: expiresAt,
       attemptCount: 0,
       deliveryAccepted: beginDeliveryAccepted,
       policyName: 'test',
@@ -408,9 +472,15 @@ class FakeProofOfReceiptEnrollmentBackend
         statusCode: 401,
       );
     }
+    final remembered = _remembered;
+    final status =
+        remembered != null &&
+            remembered.enrollmentRequestId == enrollmentRequestId
+        ? kEnrollmentStatusConfirmed
+        : beginStatus;
     return EnrollmentChallengeView(
       enrollmentRequestId: enrollmentRequestId,
-      status: beginStatus,
+      status: status,
       projectId: projectId,
       androidAppId: androidAppId,
       ownerUid: credential.uid,
@@ -454,9 +524,49 @@ class FakeProofOfReceiptEnrollmentBackend
     if (gate != null) {
       await gate.future;
     }
+    final remembered = _remembered;
+    if (remembered != null &&
+        remembered.enrollmentRequestId == enrollmentRequestId) {
+      return _replay(
+        remembered,
+        credential: credential,
+        installationId: installationId,
+        registrationToken: registrationToken,
+        proof: proof,
+      );
+    }
+    if (_unconfirmedExpired()) {
+      throw const EnrollmentBackendException(
+        'challenge_expired',
+        statusCode: 403,
+      );
+    }
+    serverConfirmEntered = true;
     final transportError = confirmTransportError;
     if (transportError != null) {
-      confirmCommitted = true;
+      if (commitLostConfirmation) {
+        _remember(
+          credential: credential,
+          projectId: projectId,
+          androidAppId: androidAppId,
+          installationId: installationId,
+          registrationToken: registrationToken,
+          enrollmentRequestId: enrollmentRequestId,
+          proof: proof,
+        );
+      } else if (deferLostConfirmation) {
+        _deferred = _RememberedConfirmation(
+          ownerUid: credential.uid,
+          projectId: projectId,
+          androidAppId: androidAppId,
+          installationId: installationId,
+          fingerprint: tokenFingerprint(registrationToken),
+          enrollmentRequestId: enrollmentRequestId,
+          proof: proof,
+          bindingGeneration: confirmationBindingGeneration,
+          registrationDocId: 'reg_$confirmationBindingGeneration',
+        );
+      }
       throw transportError;
     }
     final error = confirmError;
@@ -468,7 +578,15 @@ class FakeProofOfReceiptEnrollmentBackend
       confirmCommitted = true;
       return override;
     }
-    confirmCommitted = true;
+    _remember(
+      credential: credential,
+      projectId: projectId,
+      androidAppId: androidAppId,
+      installationId: installationId,
+      registrationToken: registrationToken,
+      enrollmentRequestId: enrollmentRequestId,
+      proof: proof,
+    );
     return EnrollmentConfirmation(
       registrationDocId: 'reg_$confirmationBindingGeneration',
       ownerUid: credential.uid,
@@ -479,6 +597,95 @@ class FakeProofOfReceiptEnrollmentBackend
       active: true,
       enrollmentRequestId: enrollmentRequestId,
       duplicate: confirmationDuplicate,
+    );
+  }
+
+  /// Finishes a confirm that already reached the server after the client lost
+  /// the response. Until this runs, status still reports the pre-commit view.
+  void completeDeferredConfirmation() {
+    final deferred = _deferred;
+    if (deferred == null) {
+      return;
+    }
+    _remembered = deferred;
+    _deferred = null;
+    confirmCommitted = true;
+  }
+
+  bool _unconfirmedExpired() {
+    if (!enforceConfirmExpiry || _remembered != null) {
+      return false;
+    }
+    final expiresAt = _challengeExpiresAt;
+    if (expiresAt == null) {
+      return false;
+    }
+    return !_clock().toUtc().isBefore(expiresAt);
+  }
+
+  void _remember({
+    required PushAccountCredential credential,
+    required String projectId,
+    required String androidAppId,
+    required String installationId,
+    required String registrationToken,
+    required String enrollmentRequestId,
+    required String proof,
+  }) {
+    confirmCommitted = true;
+    _remembered = _RememberedConfirmation(
+      ownerUid: credential.uid,
+      projectId: projectId,
+      androidAppId: androidAppId,
+      installationId: installationId,
+      fingerprint: tokenFingerprint(registrationToken),
+      enrollmentRequestId: enrollmentRequestId,
+      proof: proof,
+      bindingGeneration: confirmationBindingGeneration,
+      registrationDocId: 'reg_$confirmationBindingGeneration',
+    );
+  }
+
+  EnrollmentConfirmation _replay(
+    _RememberedConfirmation remembered, {
+    required PushAccountCredential credential,
+    required String installationId,
+    required String registrationToken,
+    required String proof,
+  }) {
+    if (proof != remembered.proof) {
+      throw const EnrollmentBackendException('invalid_proof', statusCode: 403);
+    }
+    final fingerprint = tokenFingerprint(registrationToken);
+    if (!remembered.active ||
+        bindingReplaced ||
+        remembered.ownerUid != credential.uid ||
+        remembered.installationId != installationId ||
+        remembered.fingerprint != fingerprint) {
+      throw const EnrollmentBackendException(
+        'challenge_consumed',
+        statusCode: 409,
+      );
+    }
+    final transportError = confirmTransportError;
+    if (transportError != null) {
+      throw transportError;
+    }
+    final override = confirmOverride;
+    if (override != null) {
+      return override;
+    }
+    confirmCommitted = true;
+    return EnrollmentConfirmation(
+      registrationDocId: remembered.registrationDocId,
+      ownerUid: remembered.ownerUid,
+      projectId: remembered.projectId,
+      androidAppId: remembered.androidAppId,
+      installationId: remembered.installationId,
+      bindingGeneration: remembered.bindingGeneration,
+      active: true,
+      enrollmentRequestId: remembered.enrollmentRequestId,
+      duplicate: true,
     );
   }
 
@@ -509,13 +716,21 @@ class FakeProofOfReceiptEnrollmentBackend
     if (error != null) {
       throw error;
     }
-    return step?.result ??
+    final result =
+        step?.result ??
         deactivateResult ??
         EnrollmentDeactivateResult(
           deactivated: true,
           outcome: 'deactivated',
           bindingGeneration: bindingGeneration,
         );
+    if ((result.deactivated || result.outcome == 'already_inactive') &&
+        _remembered != null &&
+        _remembered!.bindingGeneration == bindingGeneration &&
+        _remembered!.installationId == installationId) {
+      _remembered!.active = false;
+    }
+    return result;
   }
 
   @override

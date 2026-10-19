@@ -1511,6 +1511,500 @@ void main() {
     expect(world.backend.beginCalls, 1);
     expect(await credential.bearerToken(), isNull);
   });
+
+  test(
+    'explicit same-proof retry recovers the original generation',
+    () async {
+      final world = await _start();
+      worlds.add(world);
+      final requestId = await _loseConfirmation(world, generation: 4);
+      final credential = world.credentials.issued['care_1']!;
+      _expectNoSecrets(world.controller.state);
+      _expectNoSecrets(world.controller);
+      expect(world.controller.debugRetainedRecoveryCount, 1);
+      world.backend.confirmTransportError = null;
+      await world.controller.retryUnresolvedConfirmation(
+        enrollmentRequestId: requestId,
+      );
+      await pumpEventQueue();
+      expect(world.backend.beginCalls, 1);
+      expect(world.backend.confirmCalls, 2);
+      expect(world.backend.confirmRequestIds, <String>[requestId, requestId]);
+      expect(world.controller.state.isRegistered, isTrue);
+      expect(world.controller.state.registration!.bindingGeneration, 4);
+      expect(world.controller.state.registration!.duplicate, isTrue);
+      expect(world.controller.state.enrollmentRequestId, requestId);
+      expect(world.controller.debugRetainedRecoveryCount, 0);
+      expect(world.controller.state.cleanupUncertain, isFalse);
+      _expectNoSecrets(world.controller.state);
+      expect(await credential.bearerToken(), isNotNull);
+      await world.auth.signOut();
+      await _settle();
+      await _until(() => world.backend.deactivateCalls == 1);
+      expect(world.backend.deactivateCredentialUids, <String>['care_1']);
+      expect(world.backend.deactivateGenerations, <int>[4]);
+      expect(world.credentials.requestedUids, <String>['care_1']);
+      expect(await credential.bearerToken(), isNull);
+    },
+  );
+
+  test('retry does nothing while the original confirmation is running', () async {
+    final world = await _start();
+    worlds.add(world);
+    await world.controller.enroll(registrationToken: _deviceToken);
+    final requestId = world.controller.state.enrollmentRequestId!;
+    final gate = Completer<void>();
+    world.backend.confirmGate = gate;
+    world.controller.receiveChallenge(
+      _challenge(
+        requestId: requestId,
+        fingerprint: world.controller.state.tokenFingerprint!,
+      ),
+    );
+    await _until(
+      () =>
+          world.controller.state.phase ==
+          ProofOfReceiptEnrollmentPhase.confirming,
+    );
+    await world.controller.retryUnresolvedConfirmation(
+      enrollmentRequestId: requestId,
+    );
+    expect(world.backend.confirmCalls, 1);
+    expect(world.backend.beginCalls, 1);
+    world.backend.confirmTransportError = StateError('lost response');
+    world.backend.beginStatus = kEnrollmentStatusConfirmed;
+    gate.complete();
+    await _until(() => world.controller.debugRetainedRecoveryCount == 1);
+    expect(world.backend.confirmCalls, 1);
+  });
+
+  test('repeated retry clicks share one confirmation', () async {
+    final world = await _start();
+    worlds.add(world);
+    final requestId = await _loseConfirmation(world, generation: 3);
+    final gate = Completer<void>();
+    world.backend.confirmGate = gate;
+    world.backend.confirmTransportError = null;
+    final first = world.controller.retryUnresolvedConfirmation(
+      enrollmentRequestId: requestId,
+    );
+    final second = world.controller.retryUnresolvedConfirmation(
+      enrollmentRequestId: requestId,
+    );
+    await pumpEventQueue();
+    expect(world.backend.confirmCalls, 2);
+    expect(world.backend.beginCalls, 1);
+    gate.complete();
+    await first;
+    await second;
+    await pumpEventQueue();
+    expect(world.backend.confirmCalls, 2);
+    expect(world.controller.state.registration!.bindingGeneration, 3);
+    expect(world.controller.state.registration!.duplicate, isTrue);
+  });
+
+  test('retry timeout keeps the unresolved confirmation', () async {
+    final world = await _start(
+      operationTimeout: const Duration(milliseconds: 200),
+    );
+    worlds.add(world);
+    final requestId = await _loseConfirmation(world, generation: 5);
+    final gate = Completer<void>();
+    world.backend.confirmGate = gate;
+    world.backend.confirmTransportError = null;
+    final retry = world.controller.retryUnresolvedConfirmation(
+      enrollmentRequestId: requestId,
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    await retry;
+    expect(world.controller.state.isRegistered, isFalse);
+    expect(world.controller.state.cleanupUncertain, isTrue);
+    expect(world.controller.debugRetainedRecoveryCount, 1);
+    expect(world.backend.beginCalls, 1);
+    expect(world.backend.deactivateCalls, 0);
+    expect(
+      world.controller.state.unresolvedOperations.single.bindingGeneration,
+      isNull,
+    );
+    _expectNoSecrets(world.controller.state);
+  });
+
+  test('retry transport failure keeps the unresolved confirmation', () async {
+    final world = await _start();
+    worlds.add(world);
+    final requestId = await _loseConfirmation(world, generation: 5);
+    await world.controller.retryUnresolvedConfirmation(
+      enrollmentRequestId: requestId,
+    );
+    await pumpEventQueue();
+    expect(world.backend.confirmCalls, 2);
+    expect(world.backend.beginCalls, 1);
+    expect(world.controller.state.isRegistered, isFalse);
+    expect(world.controller.state.cleanupUncertain, isTrue);
+    expect(world.controller.debugRetainedRecoveryCount, 1);
+    expect(world.backend.deactivateCalls, 0);
+    expect(world.controller.state.enrollmentRequestId, requestId);
+  });
+
+  test(
+    'same-UID re-login before recovery cleans up with the initiating credential',
+    () async {
+      final world = await _start();
+      worlds.add(world);
+      final requestId = await _loseConfirmation(world, generation: 6);
+      final credential = world.credentials.issued['care_1']!;
+      world.credentials.currentUid = null;
+      await world.auth.signOut();
+      await _settle();
+      world.credentials.currentUid = 'care_1';
+      world.auth.restoreIdentity(_id('care_1'));
+      await _settle();
+      world.backend.confirmTransportError = null;
+      await world.controller.retryUnresolvedConfirmation(
+        enrollmentRequestId: requestId,
+      );
+      await _until(() => world.backend.deactivateCalls == 1);
+      expect(world.controller.state.isRegistered, isFalse);
+      expect(world.backend.beginCalls, 1);
+      expect(world.backend.confirmCredentialUids, <String>['care_1', 'care_1']);
+      expect(world.backend.deactivateCredentialUids, <String>['care_1']);
+      expect(world.backend.deactivateGenerations, <int>[6]);
+      expect(world.credentials.requestedUids, <String>['care_1']);
+      expect(world.controller.debugRetainedRecoveryCount, 0);
+      expect(await credential.bearerToken(), isNull);
+      _expectNoSecrets(world.controller.state);
+    },
+  );
+
+  test(
+    'account switch during recovery does not attach the registration',
+    () async {
+      final world = await _start();
+      worlds.add(world);
+      final requestId = await _loseConfirmation(world, generation: 8);
+      final gate = Completer<void>();
+      world.backend.confirmGate = gate;
+      world.backend.confirmTransportError = null;
+      final retry = world.controller.retryUnresolvedConfirmation(
+        enrollmentRequestId: requestId,
+      );
+      await _until(() => world.backend.confirmCalls == 2);
+      world.credentials.currentUid = 'care_b';
+      world.profiles.profiles['care_b'] = _profile('care_b');
+      world.auth.restoreIdentity(_id('care_b'));
+      await _settle();
+      gate.complete();
+      await retry;
+      await _until(() => world.backend.deactivateCalls == 1);
+      expect(world.controller.state.isRegistered, isFalse);
+      expect(world.backend.confirmCredentialUids, <String>['care_1', 'care_1']);
+      expect(world.backend.deactivateCredentialUids, <String>['care_1']);
+      expect(world.backend.deactivateGenerations, <int>[8]);
+      expect(world.credentials.requestedUids, <String>['care_1']);
+    },
+  );
+
+  test(
+    'same-UID re-login during recovery does not restore registration',
+    () async {
+      final world = await _start();
+      worlds.add(world);
+      final requestId = await _loseConfirmation(world, generation: 8);
+      final gate = Completer<void>();
+      world.backend.confirmGate = gate;
+      world.backend.confirmTransportError = null;
+      final retry = world.controller.retryUnresolvedConfirmation(
+        enrollmentRequestId: requestId,
+      );
+      await _until(() => world.backend.confirmCalls == 2);
+      world.credentials.currentUid = null;
+      await world.auth.signOut();
+      await _settle();
+      world.credentials.currentUid = 'care_1';
+      world.auth.restoreIdentity(_id('care_1'));
+      await _settle();
+      gate.complete();
+      await retry;
+      await _until(() => world.backend.deactivateCalls == 1);
+      expect(world.controller.state.isRegistered, isFalse);
+      expect(world.backend.deactivateCredentialUids, <String>['care_1']);
+      expect(world.backend.deactivateGenerations, <int>[8]);
+      expect(world.backend.beginCalls, 1);
+    },
+  );
+
+  test(
+    'confirmed replay still works after challenge expiry',
+    () async {
+      var now = DateTime.utc(2026, 10, 18, 12);
+      final world = await _start(
+        clock: () => now,
+        pendingLifetime: const Duration(hours: 1),
+      );
+      worlds.add(world);
+      world.backend.beginLifetime = const Duration(seconds: 30);
+      world.backend.enforceConfirmExpiry = true;
+      final requestId = await _loseConfirmation(world, generation: 2);
+      now = now.add(const Duration(seconds: 31));
+      world.backend.confirmTransportError = null;
+      await world.controller.retryUnresolvedConfirmation(
+        enrollmentRequestId: requestId,
+      );
+      await pumpEventQueue();
+      expect(world.controller.state.isRegistered, isTrue);
+      expect(world.controller.state.registration!.bindingGeneration, 2);
+      expect(world.controller.state.registration!.duplicate, isTrue);
+      expect(world.backend.beginCalls, 1);
+    },
+  );
+
+  test(
+    'expired retry without a generation stays unresolved',
+    () async {
+      var now = DateTime.utc(2026, 10, 18, 12);
+      final world = await _start(
+        clock: () => now,
+        pendingLifetime: const Duration(hours: 1),
+      );
+      worlds.add(world);
+      world.backend.beginLifetime = const Duration(seconds: 30);
+      world.backend.enforceConfirmExpiry = true;
+      world.backend.commitLostConfirmation = false;
+      final requestId = await _loseConfirmation(world, generation: 2);
+      now = now.add(const Duration(seconds: 31));
+      world.backend.confirmTransportError = null;
+      await world.controller.retryUnresolvedConfirmation(
+        enrollmentRequestId: requestId,
+      );
+      await pumpEventQueue();
+      expect(world.backend.beginCalls, 1);
+      expect(world.controller.state.isRegistered, isFalse);
+      expect(world.controller.state.cleanupUncertain, isTrue);
+      expect(world.controller.debugRetainedRecoveryCount, 1);
+      expect(world.backend.deactivateCalls, 0);
+      expect(
+        world.controller.state.unresolvedOperations.single.bindingGeneration,
+        isNull,
+      );
+      expect(world.backend.confirmCommitted, isFalse);
+    },
+  );
+
+  test('deactivated replay does not clear the unresolved confirmation', () async {
+    final world = await _start();
+    worlds.add(world);
+    final requestId = await _loseConfirmation(world, generation: 4);
+    world.backend.bindingReplaced = true;
+    world.backend.confirmTransportError = null;
+    await world.controller.retryUnresolvedConfirmation(
+      enrollmentRequestId: requestId,
+    );
+    await pumpEventQueue();
+    expect(world.controller.state.isRegistered, isFalse);
+    expect(world.controller.state.cleanupUncertain, isTrue);
+    expect(world.controller.debugRetainedRecoveryCount, 1);
+    expect(world.backend.deactivateCalls, 0);
+    expect(world.backend.beginCalls, 1);
+  });
+
+  test('mismatched retry does not deactivate another binding', () async {
+    final world = await _start();
+    worlds.add(world);
+    final requestId = await _loseConfirmation(world, generation: 4);
+    world.backend.confirmTransportError = null;
+    world.backend.confirmOverride = const EnrollmentConfirmation(
+      registrationDocId: 'reg_9',
+      ownerUid: 'care_1',
+      projectId: 'demo-efrps-accounts',
+      androidAppId: kEmergencyAlertPushAndroidAppId,
+      installationId: 'inst_other',
+      bindingGeneration: 9,
+      active: true,
+      enrollmentRequestId: 'enroll_other_binding',
+      duplicate: true,
+    );
+    await world.controller.retryUnresolvedConfirmation(
+      enrollmentRequestId: requestId,
+    );
+    await pumpEventQueue();
+    expect(world.backend.deactivateCalls, 0);
+    expect(world.backend.deactivateGenerations, isEmpty);
+    expect(world.controller.state.isRegistered, isFalse);
+    expect(world.controller.debugRetainedRecoveryCount, 1);
+    expect(world.controller.state.cleanupUncertain, isTrue);
+  });
+
+  test(
+    'recovering one confirmation does not clear another obligation',
+    () async {
+      final world = await _start();
+      worlds.add(world);
+      world.backend.confirmationBindingGeneration = 1;
+      await world.controller.enroll(registrationToken: _deviceToken);
+      world.controller.receiveChallenge(
+        _challenge(
+          requestId: world.controller.state.enrollmentRequestId!,
+          fingerprint: world.controller.state.tokenFingerprint!,
+        ),
+      );
+      await _until(() => world.controller.state.isRegistered);
+      world.backend.deactivateError = const EnrollmentBackendException(
+        'conflict',
+        statusCode: 409,
+      );
+      world.backend.confirmationBindingGeneration = 2;
+      await world.controller.enroll(registrationToken: _deviceToken);
+      final requestId = world.controller.state.enrollmentRequestId!;
+      world.backend.beginStatus = kEnrollmentStatusConfirmed;
+      world.backend.confirmTransportError = StateError('lost response');
+      world.controller.receiveChallenge(
+        _challenge(
+          requestId: requestId,
+          fingerprint: world.controller.state.tokenFingerprint!,
+        ),
+      );
+      await _until(() => world.controller.debugRetainedRecoveryCount == 1);
+      expect(world.controller.state.cleanupUncertain, isTrue);
+      world.backend.confirmTransportError = null;
+      world.backend.deactivateError = null;
+      await world.controller.retryUnresolvedConfirmation(
+        enrollmentRequestId: requestId,
+      );
+      await pumpEventQueue();
+      expect(world.controller.state.isRegistered, isTrue);
+      expect(world.controller.state.registration!.bindingGeneration, 2);
+      expect(world.backend.beginCalls, 2);
+      expect(
+        world.controller.state.unresolvedOperations
+            .map((operation) => operation.bindingGeneration)
+            .toList(),
+        <int?>[1],
+      );
+    },
+  );
+
+  test('dispose releases a retained recovery credential', () async {
+    final world = await _start();
+    worlds.add(world);
+    await _loseConfirmation(world, generation: 4);
+    final credential = world.credentials.issued['care_1']!;
+    _expectNoSecrets(world.controller.state);
+    _expectNoSecrets(world.controller);
+    expect(await credential.bearerToken(), isNotNull);
+    world.controller.dispose();
+    expect(world.controller.debugRetainedRecoveryCount, 0);
+    expect(await credential.bearerToken(), isNull);
+  });
+
+  test(
+    'pending status after transport loss does not prove non-activation',
+    () async {
+      final world = await _start();
+      worlds.add(world);
+      world.backend.confirmationBindingGeneration = 4;
+      world.backend.commitLostConfirmation = false;
+      world.backend.deferLostConfirmation = true;
+      world.backend.beginStatus = kEnrollmentStatusPending;
+      await world.controller.enroll(registrationToken: _deviceToken);
+      final requestId = world.controller.state.enrollmentRequestId!;
+      final credential = world.credentials.issued['care_1']!;
+      world.backend.confirmTransportError = StateError('lost response');
+      world.controller.receiveChallenge(
+        _challenge(
+          requestId: requestId,
+          fingerprint: world.controller.state.tokenFingerprint!,
+        ),
+      );
+      await pumpEventQueue();
+      await pumpEventQueue();
+      expect(world.backend.serverConfirmEntered, isTrue);
+      expect(world.backend.confirmCommitted, isFalse);
+      expect(world.backend.statusCalls, 1);
+      expect(world.backend.beginStatus, kEnrollmentStatusPending);
+      expect(world.controller.state.lastError, isNot('confirmation_not_activated'));
+      expect(world.controller.state.phase, isNot(ProofOfReceiptEnrollmentPhase.failed));
+      expect(world.controller.debugRetainedRecoveryCount, 1);
+      expect(world.controller.state.cleanupUncertain, isTrue);
+      expect(await credential.bearerToken(), isNotNull);
+      _expectNoSecrets(world.controller.state);
+      world.backend.completeDeferredConfirmation();
+      world.backend.confirmTransportError = null;
+      await world.controller.retryUnresolvedConfirmation(
+        enrollmentRequestId: requestId,
+      );
+      await pumpEventQueue();
+      expect(world.backend.beginCalls, 1);
+      expect(world.backend.confirmCalls, 2);
+      expect(world.controller.state.isRegistered, isTrue);
+      expect(world.controller.state.registration!.bindingGeneration, 4);
+      expect(world.controller.state.registration!.duplicate, isTrue);
+      expect(world.controller.state.enrollmentRequestId, requestId);
+      expect(world.controller.debugRetainedRecoveryCount, 0);
+      await world.auth.signOut();
+      await _settle();
+      await _until(() => world.backend.deactivateCalls == 1);
+      expect(world.backend.deactivateCredentialUids, <String>['care_1']);
+      expect(world.backend.deactivateGenerations, <int>[4]);
+      expect(world.credentials.requestedUids, <String>['care_1']);
+      expect(await credential.bearerToken(), isNull);
+    },
+  );
+
+  test(
+    'pending status followed by an ambiguous retry stays unresolved',
+    () async {
+      final world = await _start();
+      worlds.add(world);
+      world.backend.confirmationBindingGeneration = 5;
+      world.backend.commitLostConfirmation = false;
+      world.backend.deferLostConfirmation = true;
+      world.backend.beginStatus = kEnrollmentStatusPending;
+      await world.controller.enroll(registrationToken: _deviceToken);
+      final requestId = world.controller.state.enrollmentRequestId!;
+      final credential = world.credentials.issued['care_1']!;
+      world.backend.confirmTransportError = StateError('lost response');
+      world.controller.receiveChallenge(
+        _challenge(
+          requestId: requestId,
+          fingerprint: world.controller.state.tokenFingerprint!,
+        ),
+      );
+      await _until(() => world.controller.debugRetainedRecoveryCount == 1);
+      await world.controller.retryUnresolvedConfirmation(
+        enrollmentRequestId: requestId,
+      );
+      await pumpEventQueue();
+      expect(world.backend.beginCalls, 1);
+      expect(world.backend.confirmCalls, 2);
+      expect(world.backend.confirmCommitted, isFalse);
+      expect(world.backend.beginStatus, kEnrollmentStatusPending);
+      expect(world.controller.state.isRegistered, isFalse);
+      expect(world.controller.state.cleanupUncertain, isTrue);
+      expect(world.controller.debugRetainedRecoveryCount, 1);
+      expect(world.controller.state.lastError, isNot('confirmation_not_activated'));
+      expect(world.controller.state.phase, isNot(ProofOfReceiptEnrollmentPhase.failed));
+      expect(world.backend.deactivateCalls, 0);
+      expect(await credential.bearerToken(), isNotNull);
+      _expectNoSecrets(world.controller.state);
+    },
+  );
+}
+
+Future<String> _loseConfirmation(
+  _World world, {
+  required int generation,
+}) async {
+  world.backend.confirmationBindingGeneration = generation;
+  await world.controller.enroll(registrationToken: _deviceToken);
+  final requestId = world.controller.state.enrollmentRequestId!;
+  final fingerprint = world.controller.state.tokenFingerprint!;
+  world.backend.beginStatus = kEnrollmentStatusConfirmed;
+  world.backend.confirmTransportError = StateError('lost response');
+  world.controller.receiveChallenge(
+    _challenge(requestId: requestId, fingerprint: fingerprint),
+  );
+  await _until(() => world.controller.debugRetainedRecoveryCount == 1);
+  return requestId;
 }
 
 Future<

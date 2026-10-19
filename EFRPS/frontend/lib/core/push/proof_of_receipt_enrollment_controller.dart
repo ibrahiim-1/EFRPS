@@ -169,6 +169,14 @@ class ProofOfReceiptEnrollmentState {
 /// view has no binding generation, so a confirmed status cannot drive
 /// exact-generation deactivation. This client does not invent that field,
 /// start another enrollment, or claim the server rolled back.
+/// [retryUnresolvedConfirmation] replays the same proof and request id once
+/// the original call has settled. A status of `pending` after that loss is
+/// not proof the server failed to activate: the original confirm may still
+/// commit. The retained proof and initiating credential stay available.
+/// A confirmed challenge remains replayable after its expiry time while
+/// that binding is still active. An expired or rejected retry does not
+/// include a generation and does not prove the earlier call never activated
+/// a registration.
 ///
 /// A confirmed binding keeps the initiating credential in memory so sign-out,
 /// account switch, replacement, and dispose can request exact-generation
@@ -249,7 +257,8 @@ class ProofOfReceiptEnrollmentController extends ChangeNotifier {
   ///
   /// Does nothing that calls the backend when push is default-off, the
   /// session is not a verified active caretaker, or the token is empty.
-  /// A later call is an explicit retry and uses a new request id.
+  /// A later call is a new enrollment and uses a new request id. It does
+  /// not retry a lost confirmation.
   Future<void> enroll({required String registrationToken}) async {
     if (_disposed) {
       return;
@@ -422,6 +431,147 @@ class ProofOfReceiptEnrollmentController extends ChangeNotifier {
       ),
     );
     unawaited(_confirm(pending, message));
+  }
+
+  /// Replays confirm for one unresolved confirmation.
+  ///
+  /// Uses the retained proof, request id, installation, token, project, and
+  /// initiating credential. Does not call begin or mint a request id. A
+  /// second call does nothing while the original confirmation or a retry is
+  /// still running. A timeout or other ambiguous failure leaves the
+  /// obligation in place. A definite rejection that does not return a
+  /// generation also leaves it in place.
+  Future<void> retryUnresolvedConfirmation({
+    required String enrollmentRequestId,
+  }) async {
+    if (_disposed) {
+      return;
+    }
+    final operationId = _confirmOperationId(enrollmentRequestId);
+    final hold = _holds[operationId];
+    if (hold == null || hold.inFlight || _confirmStillRunning(enrollmentRequestId)) {
+      return;
+    }
+    hold.inFlight = true;
+    final future = _backend.confirm(
+      credential: hold.credential,
+      projectId: hold.projectId,
+      androidAppId: hold.androidAppId,
+      installationId: hold.installationId,
+      registrationToken: hold.registrationToken,
+      enrollmentRequestId: hold.enrollmentRequestId,
+      proof: hold.proof,
+    );
+    var finished = false;
+    try {
+      final confirmation = await future.timeout(_operationTimeout);
+      finished = true;
+      await _applyRecovery(hold, confirmation);
+    } on TimeoutException {
+      unawaited(
+        future.then<void>(
+          (confirmation) async {
+            try {
+              await _applyRecovery(hold, confirmation);
+            } finally {
+              hold.inFlight = false;
+            }
+          },
+          onError: (Object _, StackTrace _) {
+            hold.inFlight = false;
+          },
+        ),
+      );
+    } on EnrollmentBackendException {
+      finished = true;
+    } catch (_) {
+      finished = true;
+    } finally {
+      if (finished) {
+        hold.inFlight = false;
+      }
+    }
+  }
+
+  bool _confirmStillRunning(String enrollmentRequestId) {
+    final pending = _pending;
+    return pending != null &&
+        pending.enrollmentRequestId == enrollmentRequestId &&
+        pending.confirmStarted &&
+        !pending.confirmSettled;
+  }
+
+  Future<void> _applyRecovery(
+    _ReconciliationHold hold,
+    EnrollmentConfirmation confirmation,
+  ) async {
+    if (_disposed || !identical(_holds[_confirmOperationId(hold.enrollmentRequestId)], hold)) {
+      return;
+    }
+    if (!_confirmationMatchesHold(hold, confirmation)) {
+      return;
+    }
+    if (_recoveryContextValid(hold) && _bound == null) {
+      _adoptHold(hold, confirmation);
+      return;
+    }
+    await _deactivateExact(
+      credential: hold.credential,
+      ownerUid: hold.ownerUid,
+      projectId: hold.projectId,
+      androidAppId: hold.androidAppId,
+      installationId: hold.installationId,
+      bindingGeneration: confirmation.bindingGeneration,
+      enrollmentRequestId: hold.enrollmentRequestId,
+      releaseCredential: false,
+    );
+  }
+
+  bool _recoveryContextValid(_ReconciliationHold hold) {
+    if (_disposed || hold.sessionGeneration != _generation) {
+      return false;
+    }
+    if (!isEmergencyAlertPushRuntimeEligible) {
+      return false;
+    }
+    if (emergencyAlertPushEnvironment != hold.projectId) {
+      return false;
+    }
+    final ready = _readyCaretaker();
+    return ready != null && ready.uid == hold.ownerUid;
+  }
+
+  void _adoptHold(
+    _ReconciliationHold hold,
+    EnrollmentConfirmation confirmation,
+  ) {
+    final pending = _pending;
+    if (pending != null &&
+        pending.enrollmentRequestId == hold.enrollmentRequestId) {
+      pending.credentialOwned = false;
+      pending.releaseIfOwned();
+      _pending = null;
+    }
+    _bound = _BoundRegistration(
+      credential: hold.credential,
+      ownerUid: confirmation.ownerUid,
+      projectId: confirmation.projectId,
+      androidAppId: confirmation.androidAppId,
+      installationId: confirmation.installationId,
+      bindingGeneration: confirmation.bindingGeneration,
+    );
+    _holds.remove(_confirmOperationId(hold.enrollmentRequestId));
+    hold.discardSecrets();
+    _removeOperation(_confirmOperationId(hold.enrollmentRequestId));
+    _emit(
+      ProofOfReceiptEnrollmentState(
+        phase: ProofOfReceiptEnrollmentPhase.registered,
+        enrollmentRequestId: confirmation.enrollmentRequestId,
+        installationId: confirmation.installationId,
+        tokenFingerprint: hold.tokenFingerprint,
+        registration: confirmation,
+      ),
+    );
   }
 
   @override
@@ -709,6 +859,7 @@ class ProofOfReceiptEnrollmentController extends ChangeNotifier {
         _removeOperation(operationId);
         if (enrollmentRequestId != null) {
           _removeOperation(_confirmOperationId(enrollmentRequestId));
+          _releaseHold(_confirmOperationId(enrollmentRequestId));
         }
         return;
       }
@@ -790,12 +941,16 @@ class ProofOfReceiptEnrollmentController extends ChangeNotifier {
     }
   }
 
-  /// `true` when status shows an active challenge outcome that still has no
-  /// binding generation. `false` when status shows the challenge did not
-  /// activate a registration. Null when status cannot be trusted.
+  /// `true` when status shows an outcome that still has no binding generation
+  /// the client may deactivate. `false` only for a terminal status the
+  /// backend cannot later transition to confirmed. Null when the observation
+  /// cannot prove that the registration is absent.
   ///
-  /// The public challenge view has no binding generation, so a confirmed
-  /// status is not used to deactivate anything.
+  /// `pending` is open: the lost confirm may still commit after this read.
+  /// `delivery_uncertain` can also still become confirmed. `expired`,
+  /// `exhausted`, and `delivery_rejected` are terminal. The public challenge
+  /// view has no binding generation, so a confirmed status is not used to
+  /// deactivate anything.
   Future<bool?> _statusSaysActivated(_Attempt attempt) async {
     if (!attempt.credentialOwned) {
       return null;
@@ -814,7 +969,6 @@ class ProofOfReceiptEnrollmentController extends ChangeNotifier {
         return null;
       }
       switch (view.status) {
-        case kEnrollmentStatusPending:
         case kEnrollmentStatusExpired:
         case kEnrollmentStatusDeliveryRejected:
         case kEnrollmentStatusExhausted:
@@ -1007,12 +1161,25 @@ class ProofOfReceiptEnrollmentController extends ChangeNotifier {
     }
   }
 
+  /// How many lost confirmations still retain a proof and credential.
+  ///
+  /// The proof and credential themselves are not exposed.
+  @visibleForTesting
+  int get debugRetainedRecoveryCount => _holds.length;
+
   void _addUnresolvedConfirmation(_Attempt attempt, {required String reason}) {
     if (reason == 'confirmation_unresolved' && attempt.credentialOwned) {
       final hold = _ReconciliationHold(
         credential: attempt.credential,
         registrationToken: attempt.registrationToken,
         proof: attempt.heldProof ?? '',
+        ownerUid: attempt.sessionUid,
+        projectId: attempt.projectId,
+        androidAppId: attempt.androidAppId,
+        installationId: attempt.installationId,
+        tokenFingerprint: attempt.tokenFingerprint,
+        enrollmentRequestId: attempt.enrollmentRequestId,
+        sessionGeneration: attempt.generation,
       );
       if (hold.retainsReplayMaterial) {
         _holds[_confirmOperationId(attempt.enrollmentRequestId)] = hold;
@@ -1040,6 +1207,24 @@ class ProofOfReceiptEnrollmentController extends ChangeNotifier {
     required String installationId,
     required int bindingGeneration,
   }) => 'binding:$ownerUid:$installationId:$bindingGeneration';
+
+  void _releaseHold(String operationId) {
+    final hold = _holds.remove(operationId);
+    hold?.release();
+  }
+
+  bool _confirmationMatchesHold(
+    _ReconciliationHold hold,
+    EnrollmentConfirmation confirmation,
+  ) {
+    return confirmation.active &&
+        confirmation.bindingGeneration >= 1 &&
+        confirmation.ownerUid == hold.ownerUid &&
+        confirmation.projectId == hold.projectId &&
+        confirmation.androidAppId == hold.androidAppId &&
+        confirmation.installationId == hold.installationId &&
+        confirmation.enrollmentRequestId == hold.enrollmentRequestId;
+  }
 
   bool _isCurrent(_Attempt attempt) {
     if (_disposed ||
@@ -1202,21 +1387,46 @@ class _ReconciliationHold {
     required this.credential,
     required this.registrationToken,
     required this.proof,
+    required this.ownerUid,
+    required this.projectId,
+    required this.androidAppId,
+    required this.installationId,
+    required this.tokenFingerprint,
+    required this.enrollmentRequestId,
+    required this.sessionGeneration,
   });
 
   final PushAccountCredential credential;
-  final String registrationToken;
-  final String proof;
+  String registrationToken;
+  String proof;
+  final String ownerUid;
+  final String projectId;
+  final String androidAppId;
+  final String installationId;
+  final String tokenFingerprint;
+  final String enrollmentRequestId;
+  final int sessionGeneration;
+  bool inFlight = false;
 
   /// The public status view has no binding generation. Replaying confirm
-  /// with this token and proof is the existing way to learn one. This
-  /// client does not do that automatically.
+  /// with this token and proof is the existing way to learn one.
   bool get retainsReplayMaterial =>
       registrationToken.isNotEmpty && proof.isNotEmpty;
 
+  void discardSecrets() {
+    registrationToken = '';
+    proof = '';
+  }
+
   void release() {
+    discardSecrets();
     credential.release();
   }
+
+  @override
+  String toString() =>
+      'Recovery(request: $enrollmentRequestId, owner: $ownerUid, '
+      'generationSession: $sessionGeneration)';
 }
 
 class _BoundRegistration {
