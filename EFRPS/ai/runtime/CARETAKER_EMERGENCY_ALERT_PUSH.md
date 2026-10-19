@@ -846,7 +846,43 @@ the client enrollment request id. The secret is `secrets.token_urlsafe`
 output. Only its SHA-256 digest is stored. Begin and status responses do
 not contain the secret, and this module does not log it. The secret is
 passed only to the injected `ChallengeDelivery`, aimed at the submitted
-token. `FakeChallengeDelivery` is the stand-in. It does not call FCM.
+token. `FakeChallengeDelivery` remains the in-memory stand-in used by the
+confirmation suites. It does not call FCM. `FcmEnrollmentChallengeDelivery`
+is a separate adapter over the existing HTTP v1 sender. It is not selected
+by `compose_production_registration_confirmation` and it is not wired into
+an app entrypoint.
+
+The data payload uses the existing Flutter wire type. ``type`` is
+``efrps_enrollment_challenge``. There is no explicit version field. The
+other string fields are ``projectId``, ``androidAppId``, ``ownerUid``,
+``installationId``, ``enrollmentRequestId``, ``tokenFingerprint``, and
+``proof``. The FCM message has no ``notification`` title or body, so
+receiving it is not an emergency notification and does not authorize
+navigation. FCM HTTP v1 requires data values to be strings. ``android.ttl``
+is the official Duration form, a whole number of seconds ending in ``s``.
+Official AndroidConfig rounds that duration down and otherwise defaults an
+omitted TTL to four weeks, so the adapter always sends an explicit TTL. The
+value is the original challenge ``expires_at``, floored to seconds and
+capped at the sender's 3600-second bound. TTL is calculated before
+credential acquisition and recalculated from the time still left after
+credentials return, immediately before the FCM POST. Less than one second
+remaining does not start the POST. The check does not extend the stored
+expiry. It is not a guarantee that the message is delivered before expiry.
+Once the POST may have started, a later local expiry stays uncertain and is
+not treated as an FCM rejection. The proof is not written to the challenge
+document, begin or status responses, logs, or ``repr`` output. Only the
+digest is stored.
+
+FCM acceptance sets `deliveryAccepted` and leaves the challenge `pending`.
+It does not activate a registration. A matching confirm is still required.
+`DeliveryRejected` covers a definite non-acceptance: wrong project or
+endpoint before credentials or network, an already-expired challenge,
+credential failure before the FCM POST, and FCM results classified as
+malformed, unregistered, rate limited, or transient before acceptance.
+`DeliveryUncertain` covers a lost response, an internal 5xx, or any result
+where FCM may already have accepted the request, including a message name
+that echoes the proof. There is one send attempt and no automatic resend or
+new challenge. The same proof can still confirm after an uncertain delivery.
 
 Delivery has three outcomes. `DeliveryRejected` means the transport
 definitely did not accept the challenge, the record becomes
@@ -1016,7 +1052,18 @@ Affected-file analyze was clean. The focused Flutter tests passed 78, and the co
 
 Those checks are separate evidence. The adapter unit tests use a scripted transport and do not open a socket. The contract run uses mocked identity (`HarnessIdentityVerifier`), fake challenge delivery, real Dart/Python HTTP on `127.0.0.1:18270`, and Firestore emulator persistence at `127.0.0.1:8270`. It does not verify production Auth, real challenge delivery, a production Firestore client, or an app entrypoint.
 
-Python confirmation suites were not rerun. `production_registration_confirmation.py` and `ProductionFirebaseIdTokenVerifier` were not changed. The registration bridge and its ports were not changed. Recovery material remains memory-only. Status still cannot supply a binding generation.
+Python confirmation suites were not rerun for the HTTP checkpoint. The registration bridge and its ports were not changed. Recovery material remains memory-only. Status still cannot supply a binding generation. The FCM delivery work below passes the stored challenge expiry into the delivery request and reruns the confirmation suite for that interface change.
+
+### FCM challenge-delivery checks
+
+| Command | Evidence | Result |
+|---|---|---|
+| `python -m ai.verification.verify_fcm_enrollment_challenge_delivery` | `scripted_fcm_transport`. Fake access token and scripted HTTP responses. No Google request. Covers the Flutter field names, remaining TTL, expiry before credentials, expiry during credential acquisition, TTL rebuilt from the seconds still left, sub-second remainder with no POST, expiry after the POST starts staying uncertain, acceptance without confirmation, proof required to activate, definite rejection, one attempt, project rejection before credentials, and proof/token redaction | **12 passed** |
+| `flutter test test/enrollment_challenge_fcm_payload_test.dart` | Shared fixture parsed by `parseEnrollmentChallengeMessage`. The rendered message omits the synthetic fixture proof. Passed before the expiry-timing correction and was not rerun for that transport-only change | **1 passed** |
+| `python -m ai.verification.verify_fcm_http_v1` | Rerun because `send` now shares `send_prepared`, including the later pre-POST hook. The single-device notification body, title, and 60s TTL stay in place | **21 passed** |
+| `python -m ai.verification.verify_production_registration_confirmation` | Passed 15 after begin began supplying `expires_at`. Identity and delivery are still mocked. Not rerun for the later transport-only expiry correction | **15 passed** |
+
+Before the expiry-timing correction, three regressions failed behaviorally: a credential fetch that crossed expiry still posted, a fetch that consumed part of the lifetime left the old TTL on the POST, and less than one second remaining after credentials still posted. TTL is now recalculated after credential acquisition and before the FCM POST. That pre-send check is not a guarantee of delivery before expiry. FCM acceptance sets `deliveryAccepted` and leaves the challenge unconfirmed. These checks use scripted HTTP and fake credentials. They are not real challenge delivery, production Auth, a production Firestore client, or an app-entrypoint run.
 
 ### Checks
 

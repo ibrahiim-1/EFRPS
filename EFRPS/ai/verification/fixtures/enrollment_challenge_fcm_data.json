@@ -1,0 +1,10 @@
+{
+  "type": "efrps_enrollment_challenge",
+  "projectId": "efrps-development-35b58",
+  "androidAppId": "com.example.efrps_mobile",
+  "ownerUid": "caretakerA",
+  "installationId": "install-1",
+  "enrollmentRequestId": "enroll-1",
+  "tokenFingerprint": "3c30e03b0214dd16939aa0c30a7dc4f090bc2de4cb2d8cf775d541061df8f4a1",
+  "proof": "fixture-proof-value"
+}

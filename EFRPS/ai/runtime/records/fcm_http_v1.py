@@ -138,6 +138,13 @@ class FcmRedirectRefused(Exception):
         super().__init__('redirect_refused')
 
 
+class FcmPostDeclined(Exception):
+    """The caller refused the POST before any request bytes were sent."""
+
+    def __init__(self) -> None:
+        super().__init__('post_declined')
+
+
 class OperationDeadline(Exception):
     """This process stopped waiting. The peer may still complete the request."""
 
@@ -945,6 +952,28 @@ class FcmHttpV1Transport:
         local_error = _local_request_error(request, self._android_ttl)
         if local_error is not None:
             return FakeTransportResult(kind=TRANSPORT_MALFORMED, detail=local_error)
+        body = build_fcm_message_body(request, android_ttl=self._android_ttl)
+        return self.send_prepared(
+            body=body,
+            registration_token=request.registration_token,
+        )
+
+    def send_prepared(
+        self,
+        *,
+        body: bytes,
+        registration_token: str,
+        before_post: Callable[[], bytes] | None = None,
+    ) -> FakeTransportResult:
+        """One OAuth POST and one FCM POST for a caller-built body.
+
+        The notification CLI still builds its own body in ``send`` and does
+        not pass ``before_post``. When ``before_post`` is set, it runs after
+        the access token is acquired and immediately before the FCM POST.
+        ``FcmPostDeclined`` means that POST is not started. This method does
+        not retry.
+        """
+        assert_fcm_target(self._project_id, self._endpoint)
         operation = OperationBudget(
             self._credential_timeout_seconds + self._http_timeout_seconds,
             clock=self._monotonic,
@@ -983,7 +1012,25 @@ class FcmHttpV1Transport:
                 kind=TRANSPORT_TRANSIENT,
                 detail='credential_late',
             )
-        body = build_fcm_message_body(request, android_ttl=self._android_ttl)
+        if before_post is not None:
+            try:
+                refreshed = before_post()
+            except FcmPostDeclined:
+                return FakeTransportResult(
+                    kind=TRANSPORT_MALFORMED,
+                    detail='post_declined',
+                )
+            except Exception:
+                return FakeTransportResult(
+                    kind=TRANSPORT_MALFORMED,
+                    detail='post_declined',
+                )
+            if not isinstance(refreshed, (bytes, bytearray)) or not refreshed:
+                return FakeTransportResult(
+                    kind=TRANSPORT_MALFORMED,
+                    detail='post_declined',
+                )
+            body = bytes(refreshed)
         headers = {
             'Authorization': f'Bearer {access_token}',
             'Content-Type': 'application/json; charset=UTF-8',
@@ -1010,20 +1057,17 @@ class FcmHttpV1Transport:
         result = interpret_fcm_response(
             response,
             project_id=self._project_id,
-            token=request.registration_token,
+            token=registration_token,
             now=self._clock(),
         )
-        if result.detail and _contains_secret(
-            result.detail, (request.registration_token, access_token)
-        ):
+        secrets = (registration_token, access_token)
+        if result.detail and _contains_secret(result.detail, secrets):
             return FakeTransportResult(
                 kind=TRANSPORT_UNCERTAIN,
                 detail='redacted',
                 retry_after=result.retry_after,
             )
-        if result.message_name and _contains_secret(
-            result.message_name, (request.registration_token, access_token)
-        ):
+        if result.message_name and _contains_secret(result.message_name, secrets):
             return FakeTransportResult(
                 kind=TRANSPORT_UNCERTAIN,
                 detail='response_name_rejected',

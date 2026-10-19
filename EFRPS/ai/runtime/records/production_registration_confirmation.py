@@ -210,9 +210,13 @@ class ChallengeDeliveryResult:
     outcome: str
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, repr=False)
 class ChallengeDeliveryRequest:
-    """Secret delivery for one submitted token. Not an HTTP response."""
+    """Secret delivery for one submitted token. Not an HTTP response.
+
+    ``expires_at`` is the challenge expiry already stored for this request.
+    Delivery must not invent a new lifetime. ``repr`` omits the token and proof.
+    """
 
     registration_token: str
     challenge: str
@@ -221,6 +225,18 @@ class ChallengeDeliveryRequest:
     owner_uid: str
     project_id: str
     android_app_id: str
+    expires_at: str
+
+    def __repr__(self) -> str:
+        return (
+            'ChallengeDeliveryRequest('
+            f'enrollment_request_id={self.enrollment_request_id!r}, '
+            f'installation_id={self.installation_id!r}, '
+            f'owner_uid={self.owner_uid!r}, '
+            f'project_id={self.project_id!r}, '
+            f'expires_at={self.expires_at!r}, '
+            'registration_token=omitted, challenge=omitted)'
+        )
 
 
 class ChallengeDelivery(Protocol):
@@ -467,6 +483,7 @@ class RegistrationConfirmationService:
             owner_uid=uid,
             project_id=self.project_id,
             android_app_id=ANDROID_APPLICATION_ID,
+            expires_at=format_operational_utc(expires),
         ))
         self._note_delivery(uid, request_id, outcome)
         stored = self.storage.get(path)
