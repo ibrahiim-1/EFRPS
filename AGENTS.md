@@ -23,6 +23,9 @@ completed milestone; a separate commit confirmation is not required.
 - Exclude credentials, tokens, proofs, generated APKs, logs, and emulator
   exports from commits. Synthetic test fixtures remain allowed.
 - Report the commit hash, scope, evidence, and remaining boundary.
+- After completing a task or checkpoint, proactively explain the next
+  concrete task, its purpose, and the immediate steps in simple Roman Urdu.
+  Do not wait for the user to ask "next"; distinguish planned from completed work.
 - Commit authorization does not authorize push, deployment, billing/IAM
   changes, credential access, FCM sends, or other external operations.
   Follow the user's current authorization for those actions.
