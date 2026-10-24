@@ -184,8 +184,9 @@ class ProofOfReceiptEnrollmentState {
 /// fails, the local registration is still cleared and cleanup is uncertain.
 /// This does not claim the server mutation was rolled back.
 ///
-/// This controller is not wired to an entrypoint, does not request
-/// notification permission, and does not read an FCM token itself.
+/// The debug enrollment FCM demo is the only app target that constructs
+/// this controller. It does not request notification permission and does
+/// not read an FCM token itself.
 class ProofOfReceiptEnrollmentController extends ChangeNotifier {
   ProofOfReceiptEnrollmentController({
     required AccountSessionController accountSession,

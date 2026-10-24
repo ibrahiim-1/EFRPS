@@ -1079,3 +1079,120 @@ private key. The injected user record is not a live Identity Toolkit
 response. These checks are not production registration, FCM token
 possession, or emergency dispatch. The emulator bridge suite was not rerun;
 that bridge was not changed.
+
+## Physical Android enrollment demo
+
+Debug entrypoint `frontend/lib/main_enrollment_fcm_demo.dart`. It uses the
+development Firebase Messaging app and an injected caretaker (`careDemoA`,
+bearer `mock:careDemoA`). It does not sign in to production Auth. Enrollment
+starts only from Start enrollment. Foreground `FirebaseMessaging.onMessage`
+data is passed to the existing challenge parser and controller. Unsolicited
+and mismatched messages are not confirmed. There is no local notification,
+background handler, emergency navigation, or automatic retry. Auto-init is
+forced off before the token read.
+
+The opt-in computer process is
+`python -m ai.verification.serve_enrollment_real_delivery`. It requires
+`--real-delivery` and an absolute credential path outside this repo, and it
+does not open that file until that command is run. Delivery is
+`FcmEnrollmentChallengeDelivery`. Identity is the demo `mock:` verifier.
+Storage is the Firestore emulator at `127.0.0.1:8270`. HTTP is loopback
+`18271` only. The fake harness remains on `18270` with its `/harness/` paths.
+The phone reaches `18271` through `adb reverse tcp:18271 tcp:18271`. The
+proof is not available from HTTP.
+
+The launcher's 300-second `proposed_default` policy is not an approved
+production policy. Restarting the app or the launcher does not delete or
+recreate emulator registrations. Inspection prints status, generation, and
+active state only. The manual checklist is
+`backend/ENROLLMENT_FCM_ANDROID_DEMO.md`.
+
+During initial automated preparation, no APK was installed, real credential
+read, OAuth requested, FCM sent, or production Firestore written. Shared confirmation, FCM
+sender, and HTTP adapter behavior were not changed, so those suites were
+not rerun for this demo.
+
+### Local-checkout review, 2026-10-24
+
+The checkout HEAD was verified as `5777107`. The demo and unrelated local
+changes were preserved. Review reproduced four new Flutter failures:
+exceptions from auto-init, permission, and token acquisition escaped the
+button handler, and a stalled token kept the button busy. The demo now
+sanitizes these failures and bounds each token setup step to 30 seconds.
+A late token after that timeout cannot start enrollment. Two new Python
+regressions reproduced acceptance of a credential path beside `EFRPS/`
+inside the Git checkout, and a credential read before wrong-host refusal.
+The launcher now excludes the entire checkout and checks the emulator host
+before opening the credential file.
+
+Automated, mocked evidence after these fixes: the changed launcher suite
+passed **13 tests**, and the focused Flutter demo file passed **14 tests**.
+Launcher storage is in memory and delivery is injected; its port test uses
+an ephemeral local socket. Flutter tokens, messages, identity, and backend
+are scripted. No credentials, OAuth, or FCM requests are involved. Analyze
+of the changed demo controller and test file reported **No issues**.
+
+Build-only evidence: the debug APK was rebuilt because the demo controller
+changed, then copied to
+`frontend/build/app/outputs/flutter-apk/app-enrollment-fcm-demo-debug.apk`.
+The previous APK was preserved as
+`app-debug-before-enrollment-review-20261024.apk`. No APK was installed or
+launched. The runbook now supplies CMD commands, foreground-only test
+instructions, a dedicated optional emulator checkpoint, and a stop rather
+than uninstall/clear-data instruction for installation conflicts.
+
+There was **no new live emulator test or inspection** in this review, and
+no emulator was started, stopped, reset, or exported. Earlier emulator
+contract evidence above remains separate. The starting 11 Python / 10
+Flutter passes and earlier APK build were user-reported handoff evidence;
+they were not treated as a physical-phone result. Real challenge receipt,
+FCM service-account access, and emulator confirmation from a phone were
+left for the user's manual follow-up. Firebase plan and billing were not changed.
+
+### User-performed manual follow-up, 2026-10-24
+
+Evidence source: this chat's user reports and an attached CMD inspection
+screenshot, separate from the automated and mocked checks above. The user
+reported successful installation of the reviewed enrollment-demo APK.
+The inspection screenshot for request `enroll_1792850338013_1` showed
+`status=confirmed`, `deliveryAccepted=True`, `registration_count=1`, and
+`bindingGeneration=1 active=True ownerUid=careDemoA`.
+
+After instructions to sign out the test identity and inspect the same
+request again, the user reported that the expected results occurred:
+the phone showed Not registered and generation 1 became `active=False`.
+This cleanup result is user-reported; no second inspection screenshot was
+provided. The basic enrollment/confirmation and sign-out cleanup flow is
+therefore recorded as passed in the user-performed demo.
+
+The user also reported passing the subsequent force-stop/reopen check,
+performed after sign-out without pressing Start enrollment: the phone
+remained Not registered with no local request/generation, and inspection
+of the original registration still showed generation 1 `active=False`.
+This is user-reported restart-after-cleanup evidence, without a screenshot.
+It does not test losing phone state while a binding is still active.
+
+This remains the development FCM / injected test identity / Firestore
+emulator setup. It is not a production Auth or production Firestore result.
+Background delivery, mismatched-message rejection on the physical phone,
+recovery after restart with an active binding, and uncertainty cases were not reported as manually
+tested. The agent did not read the credential, request OAuth, send FCM,
+install the APK, query the live emulator, or rerun tests for this note.
+
+### Milestone checkpoint
+
+Checkpoint scope: dedicated physical-Android enrollment entrypoint, test
+identity/session, foreground challenge routing, loopback real-delivery
+launcher, sanitized emulator inspector, focused regressions, and manual
+runbook/evidence. Automated evidence remains 13 launcher tests, 14 mocked
+Flutter tests, clean changed-file analysis, and the dedicated debug build;
+none is repeated just to commit the checkpoint. User-performed enrollment,
+sign-out cleanup, and restart-after-cleanup checks are recorded separately
+above. The fake harness, normal app entrypoints, production Auth verifier,
+and production Firestore composition remain outside this milestone.
+
+The next integration boundary is an authenticated caretaker enrollment
+path: the demo's injected identity is not suitable for the normal app.
+Keep real Auth verification, profile/storage selection, proof-of-receipt,
+and exact-generation cleanup explicit before connecting that path. The
+FCM sender credential must not be reused or granted Auth-user-read access.

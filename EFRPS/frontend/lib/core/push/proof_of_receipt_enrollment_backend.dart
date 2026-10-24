@@ -147,7 +147,8 @@ class EnrollmentDeactivateResult {
 /// owner uid is not a separate argument; an HTTP adapter may copy [uid]
 /// into the body so the handler can reject a mismatch. This interface does
 /// not open a socket. [HttpProofOfReceiptEnrollmentBackend] is not a
-/// production listener and is not wired into an entrypoint.
+/// production listener. The debug enrollment FCM demo is the only app
+/// target that constructs it.
 ///
 /// [begin] and [status] return a challenge view. [deliveryAccepted] on that
 /// view is not a registration. Only [confirm] returns [EnrollmentConfirmation].

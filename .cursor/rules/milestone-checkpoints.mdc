@@ -1,0 +1,12 @@
+---
+description: Checkpoint and commit each completed EFRPS milestone
+alwaysApply: true
+---
+
+# Milestone checkpoints
+
+Follow the repository-root `AGENTS.md` milestone checkpoint workflow.
+The user requires a documented checkpoint and focused local commit after
+each completed small or large milestone. Preserve unrelated local work,
+keep evidence sources separate, and exclude secrets and generated state.
+Do not push or perform external operations based only on commit permission.

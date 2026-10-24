@@ -10,8 +10,9 @@ import 'token_fingerprint.dart';
 /// Loopback HTTP mapping for the in-process confirmation handler.
 ///
 /// These paths are the explicit contract exercised by the isolated harness.
-/// They are not registered on the emulator registration bridge and this
-/// client is not wired into an app entrypoint.
+/// They are not registered on the emulator registration bridge. The debug
+/// enrollment FCM demo is the only app target that constructs the HTTP
+/// client. `main.dart`, the token probe, and the registration demo do not.
 const String kEnrollmentHttpBeginPath = '/v1/proof-of-receipt-enrollments:begin';
 const String kEnrollmentHttpStatusPath =
     '/v1/proof-of-receipt-enrollments:status';
