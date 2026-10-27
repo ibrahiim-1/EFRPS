@@ -1434,3 +1434,13 @@ locally. Next is user-performed `install -r` against that exact wireless target,
 then the dedicated real-login banner check. Installation, reverse mapping,
 real-login/verifier access and new-composition FCM confirmation remain unreported.
 This docs-only checkpoint reuses prior tests/build evidence without reruns.
+
+### User-reported wireless APK installation — 2026-10-27
+
+The user reported successful APK installation following the exact wireless
+target/named real-login APK commands. No output or phone-screen screenshot was
+provided. This establishes a user-reported install result, not an agent install,
+verified running banner, data retention, real Auth or FCM result. Next is the
+manual new-banner check, followed by existing caretaker login and Signed-in UID.
+No code/test/build or live agent device/service operation occurred. This docs-only
+checkpoint remains local; no GitHub push was performed or authorized.

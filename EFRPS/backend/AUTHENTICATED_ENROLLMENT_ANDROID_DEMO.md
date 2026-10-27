@@ -288,6 +288,16 @@ confirmation has yet been reported. Next is manual `install -r`, preserving app
 data, followed by the new banner check. No tests/build or live agent operations
 were performed for this docs-only connection checkpoint.
 
+Subsequent user-reported installation checkpoint: the user reported successful
+APK installation after the exact wireless-target/named-APK `install -r`
+instructions. No installation-output screenshot or new-app screen was supplied.
+This is a user-reported install result, not an agent install or verification of
+the running entrypoint, retained data, real login, reverse mapping, Auth access
+or FCM receipt. Next is the manual exact-banner check below before enrollment.
+No code changed and tests/build were not repeated. This checkpoint is a local
+Git commit only; the agent has not pushed these checkpoints to GitHub. Push
+remains outside current authorization.
+
 Open EFRPS manually. Confirm the banner **Authenticated enrollment test — real
 login, real FCM** and the real-Auth/read-only-live-profile/local-8280 source text.
 Sign in with the existing caretaker. A cached session may already be signed in;
