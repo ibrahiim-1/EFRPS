@@ -6,6 +6,7 @@ import '../auth/auth_session_controller.dart';
 import '../emergency_alerts/emergency_alert_service.dart';
 import '../emergency_contacts/emergency_contact_service.dart';
 import '../push/emergency_alert_push_controller.dart';
+import '../push/authenticated_enrollment_controller.dart';
 import '../links/caretaker_directory_service.dart';
 import '../links/caretaker_link_service.dart';
 import '../links/development_link_demo.dart';
@@ -34,6 +35,7 @@ class AppSessionScope extends InheritedWidget {
     this.fallResponseService,
     this.emergencyAlertService,
     this.emergencyAlertPushController,
+    this.caretakerEnrollmentController,
     required this.registrationWorkflow,
     required this.displayNameUpdateWorkflow,
     required this.emergencyContactWorkflow,
@@ -58,6 +60,7 @@ class AppSessionScope extends InheritedWidget {
 
   /// Slice B1 Android push; null when flag-off / unsupported / not injected.
   final EmergencyAlertPushController? emergencyAlertPushController;
+  final AuthenticatedEnrollmentController? caretakerEnrollmentController;
   final RegistrationWorkflowController registrationWorkflow;
   final DisplayNameUpdateWorkflowController displayNameUpdateWorkflow;
   final EmergencyContactWorkflowController emergencyContactWorkflow;
@@ -125,6 +128,8 @@ class AppSessionScope extends InheritedWidget {
         emergencyAlertService != oldWidget.emergencyAlertService ||
         emergencyAlertPushController !=
             oldWidget.emergencyAlertPushController ||
+        caretakerEnrollmentController !=
+            oldWidget.caretakerEnrollmentController ||
         registrationWorkflow != oldWidget.registrationWorkflow ||
         displayNameUpdateWorkflow != oldWidget.displayNameUpdateWorkflow ||
         emergencyContactWorkflow != oldWidget.emergencyContactWorkflow ||

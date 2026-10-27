@@ -1196,3 +1196,44 @@ path: the demo's injected identity is not suitable for the normal app.
 Keep real Auth verification, profile/storage selection, proof-of-receipt,
 and exact-generation cleanup explicit before connecting that path. The
 FCM sender credential must not be reused or granted Auth-user-read access.
+
+## Authenticated caretaker enrollment frontend — 2026-10-27
+
+An optional `AuthenticatedEnrollmentController` now connects the existing
+account session and account-bound credential provider to the proof-of-receipt
+controller, explicit permission/token setup, and foreground challenge data.
+Its Firebase factory requires the Auth instance used by login and the exact
+development project. There is no injected caretaker or global Auth fallback.
+The backend and pending lifetime must be supplied explicitly.
+
+`EfrpsApp` / `AppSessionScope` can borrow this controller. The caretaker
+dashboard renders a confirmation panel when it is injected from the same
+account-session instance, and otherwise retains its prior behavior. Default
+entrypoints do not construct or inject it. Token preparation checks active
+caretaker readiness and credential uid before each asynchronous step; session
+changes invalidate old operations. Cleanup and late confirmations still use
+the existing initiating-credential/exact-generation behavior. Uncertain
+confirmation or cleanup cannot display success or start a new enrollment.
+
+Automated, mocked evidence: `authenticated_enrollment_test.dart` (31 new
+checks), `authenticated_caretaker_profile_test.dart` (10), and
+`push_notification_navigation_test.dart` (4) passed together: **45 passed**.
+The new tests cover the existing login form through the app scope, default-off
+and identity/profile guards, each token-step account-switch race, same-uid
+re-login, stale completion versus a newer busy operation, disposal ownership,
+matching/duplicate challenges, exact-generation cleanup, late confirmation,
+and retained uncertainty. These are synthetic Auth/FCM/backend dependencies;
+they do not verify a real Firebase login token or real FCM delivery.
+
+Affected-file analyze reported **No issues** across the controller, panel,
+app, session scope, dashboard, and test file. After the 45-test pass, only
+test-style braces changed to resolve lints; analysis was repeated and the
+behavioral test evidence was reused.
+
+The runbook for this staged integration is
+`backend/AUTHENTICATED_ENROLLMENT_INTEGRATION.md`. No credentials, OAuth, FCM,
+live emulator operations, production writes, deployment, or APK build/install
+were performed in this milestone. Earlier physical-demo evidence remains
+separate. The next milestone is the isolated real-token backend composition
+and explicit emulator profile/storage boundary, before selecting a controlled
+debug entrypoint. This checkpoint does not establish production registration.

@@ -13,6 +13,7 @@ import '../../../core/session/app_session_scope.dart';
 import '../../../core/theme/app_theme.dart';
 import '../data/sample_linked_patient.dart';
 import 'authenticated_linked_patient_records_screen.dart';
+import 'authenticated_enrollment_panel.dart';
 import 'caretaker_profile_screen.dart';
 import 'link_requests_screen.dart';
 import 'linked_patient_live_summary_screen.dart';
@@ -719,7 +720,15 @@ class _EmergencyAlertPushEnablePanel extends StatelessWidget {
     if (!isEmergencyAlertPushRuntimeEligible) {
       return const SizedBox.shrink();
     }
-    final push = AppSessionScope.of(context).emergencyAlertPushController;
+    final scope = AppSessionScope.of(context);
+    final enrollment = scope.caretakerEnrollmentController;
+    if (enrollment != null) {
+      if (!identical(enrollment.accountSession, scope.accountSession)) {
+        return const Text('Notification enrollment unavailable.');
+      }
+      return AuthenticatedEnrollmentPanel(controller: enrollment);
+    }
+    final push = scope.emergencyAlertPushController;
     if (push == null) {
       return const SizedBox.shrink();
     }
@@ -736,8 +745,8 @@ class _EmergencyAlertPushEnablePanel extends StatelessWidget {
             'Push registration unavailable',
           EmergencyAlertPushPhase.failed =>
             state.lastError ?? 'Could not enable notifications',
-          EmergencyAlertPushPhase.idle ||
-          EmergencyAlertPushPhase.inactive => 'Enable emergency alert notifications',
+          EmergencyAlertPushPhase.idle || EmergencyAlertPushPhase.inactive =>
+            'Enable emergency alert notifications',
         };
         final canEnable =
             state.phase == EmergencyAlertPushPhase.idle ||

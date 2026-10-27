@@ -8,6 +8,7 @@ import 'core/auth/auth_session_controller.dart';
 import 'core/emergency_alerts/emergency_alert_service.dart';
 import 'core/emergency_contacts/emergency_contact_service.dart';
 import 'core/push/emergency_alert_push_controller.dart';
+import 'core/push/authenticated_enrollment_controller.dart';
 import 'features/caretaker/presentation/emergency_alert_push_host.dart';
 import 'core/links/caretaker_directory_service.dart';
 import 'core/links/caretaker_link_service.dart';
@@ -41,6 +42,7 @@ class EfrpsApp extends StatefulWidget {
     this.fallResponseService,
     this.emergencyAlertService,
     this.emergencyAlertPushController,
+    this.caretakerEnrollmentController,
     this.enableDevelopmentPreviews = false,
     this.showLocalTestEnvironmentBanner = false,
   });
@@ -55,6 +57,9 @@ class EfrpsApp extends StatefulWidget {
   final FallResponseService? fallResponseService;
   final EmergencyAlertService? emergencyAlertService;
   final EmergencyAlertPushController? emergencyAlertPushController;
+
+  /// Optional, externally owned enrollment using this same account session.
+  final AuthenticatedEnrollmentController? caretakerEnrollmentController;
 
   /// When true, owns one shared [DevelopmentPreviewServices] for debug preview
   /// routes only. Authenticated Ready dashboards stay outside that tree.
@@ -230,6 +235,7 @@ class _EfrpsAppState extends State<EfrpsApp> {
       fallResponseService: widget.fallResponseService,
       emergencyAlertService: widget.emergencyAlertService,
       emergencyAlertPushController: widget.emergencyAlertPushController,
+      caretakerEnrollmentController: widget.caretakerEnrollmentController,
       registrationWorkflow: _registrationWorkflow,
       displayNameUpdateWorkflow: _displayNameUpdateWorkflow,
       emergencyContactWorkflow: _emergencyContactWorkflow,
