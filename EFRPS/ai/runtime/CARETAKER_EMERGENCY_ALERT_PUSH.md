@@ -1423,3 +1423,14 @@ the phone. The guide avoids shared ADB resets, mapping replacement and a LAN
 fallback for the token-bearing app URL. Prior APK/tests are reused without a
 rebuild or unchanged suite reruns. Next is the user's manual wireless pairing,
 then connection, named-APK installation and banner/real-login verification.
+
+### User-reported wireless ADB connection — 2026-10-27
+
+The user reported successful Wireless debugging, then pasted device-list output
+for the expected phone serial `R5CRC06R39Y`, model `SM_G998U1`, using an mDNS
+TLS-connect identifier with **device** status. This is user-reported output;
+the agent did not query or operate the device. The named APK is still present
+locally. Next is user-performed `install -r` against that exact wireless target,
+then the dedicated real-login banner check. Installation, reverse mapping,
+real-login/verifier access and new-composition FCM confirmation remain unreported.
+This docs-only checkpoint reuses prior tests/build evidence without reruns.

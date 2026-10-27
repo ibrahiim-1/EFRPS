@@ -276,6 +276,18 @@ connection, reverse mapping, installation or device inspection was performed by
 the agent; phone support and all live results remain pending. No APK was rebuilt
 and unchanged behavioral tests were reused for this documentation-only change.
 
+User-performed wireless connection checkpoint: the user reported successful
+Wireless debugging and pasted `adb devices -l` output with one mDNS TLS-connect
+identifier for serial `R5CRC06R39Y`, model `SM_G998U1`, status **device**. This is
+user-reported output, not an agent device query or screenshot-supported result.
+Use the exact current mDNS identifier as `EFRPS_DEMO_SERIAL` for the manual
+install; pairing and connection need not be repeated while it remains connected.
+The named APK's local presence was checked without a rebuild. No installation
+success, reverse mapping, new-app banner, real login, Auth verification or FCM
+confirmation has yet been reported. Next is manual `install -r`, preserving app
+data, followed by the new banner check. No tests/build or live agent operations
+were performed for this docs-only connection checkpoint.
+
 Open EFRPS manually. Confirm the banner **Authenticated enrollment test — real
 login, real FCM** and the real-Auth/read-only-live-profile/local-8280 source text.
 Sign in with the existing caretaker. A cached session may already be signed in;
