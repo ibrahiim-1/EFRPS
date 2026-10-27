@@ -1345,3 +1345,25 @@ No IAM/billing operation, credential read, OAuth, FCM send or live emulator/phon
 test was performed. This documentation-only checkpoint reuses prior automated
 and build evidence; the next boundary is approval of that limited manual setup,
 then user-performed real-login enrollment/inspection/cleanup.
+
+### User-authorized Auth verifier account creation — 2026-10-27
+
+The user explicitly authorized the limited manual setup: one new Auth verifier
+principal, only Firebase Authentication Viewer, and one JSON key. No repeat
+approval is needed for those steps. Browser/phone operation remains manual;
+agent credential reads, OAuth/FCM operations, billing changes and alterations
+to existing accounts are not authorized by this setup permission.
+
+The latest user screenshot shows `efrps-auth-verifier` enabled with the intended
+description and **No keys**. This supports account creation. A preceding wizard
+screenshot shows the permissions step completed but does not expose its selected
+role. The exact project IAM grant/effective Auth access is therefore unverified;
+the account name/description does not establish permissions. No JSON key has
+been shown as created or stored, and no live Auth/enrollment test has occurred.
+
+The Android runbook records the next authorized manual key-creation steps and
+the later read-only project-role check before backend startup. This docs-only
+checkpoint reuses prior tests/build evidence. No application code, running
+service, saved emulator data, existing account, or billing setting was changed
+by the agent. JSON creation/download/storage and IAM-role evidence remain the
+next boundary, followed by user-performed real-login confirmation and cleanup.

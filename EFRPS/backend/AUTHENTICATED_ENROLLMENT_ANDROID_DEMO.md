@@ -37,7 +37,8 @@ do not change it or delete a token to evade retained ownership.
 - The existing FCM sender JSON and a **different existing principal's JSON**
   already authorized to read Auth users for revocation checks. Both must be
   outside the whole Git checkout. Do not share their contents, reuse the FCM
-  key for Auth, create keys, or change IAM/billing for this test.
+  key for Auth. New key/IAM setup requires separate explicit authorization;
+  the limited user-authorized setup is recorded below. Billing is unchanged.
 - A USB-debugging-authorized Android phone with internet. Confirm its serial
   using `adb devices -l`; commands below select `R5CRC06R39Y` explicitly.
 - No unresolved binding from an earlier test. Sign out and inspect cleanup
@@ -68,7 +69,7 @@ The current prerequisite remains unresolved: a distinct authorized Auth-reader
 JSON is not available from the inspected evidence. Do not reuse the sender key,
 enable either disabled account, or start enrollment to test guessed permissions.
 
-Proposed next boundary, **pending explicit user authorization**: the user creates
+Proposal at the inspection checkpoint, then pending authorization: the user creates
 a dedicated service account named `efrps-auth-verifier` in
 `efrps-development-35b58`, grants only the predefined **Firebase Authentication
 Viewer** role (`roles/firebaseauth.viewer`), and creates one JSON key stored
@@ -83,14 +84,42 @@ not a restriction on the service account's underlying read permission.
 
 Reference: [Google's Firebase Authentication role permissions](https://docs.cloud.google.com/iam/docs/roles-permissions/firebaseauth)
 and [Admin Python token verification](https://firebase.google.com/docs/reference/admin/python/firebase_admin.auth).
-This plan does not authorize execution. Existing accounts, FCM permissions,
-Firebase Spark plan, billing, and emulator state remain unchanged. The agent
+The proposal itself did not authorize execution. Existing accounts, FCM permissions,
+Firebase Spark plan, billing, and emulator state were unchanged. The agent
 will not read the downloaded credential or perform OAuth/FCM operations under
 this proposed setup authorization. No setup, permission verification, real-login
 enrollment, emulator inspection, or cleanup result has passed at this boundary.
 
 Documentation-only checkpoint: no code changed, tests/build were not repeated,
 and the earlier 75 mocked test cases/analysis/APK evidence is reused separately.
+
+### Authorized manual account creation checkpoint — 2026-10-27
+
+The user explicitly authorized one new Auth verifier account, only the Firebase
+Authentication Viewer role, and one JSON key, with step-by-step manual console
+instructions. This authorization supersedes the pending-approval state above
+only for that limited user-performed setup. It does not authorize agent browser
+automation, credential-content reads, OAuth/FCM calls, billing changes or changes
+to existing accounts.
+
+Screenshot-supported: the Service Accounts list now shows
+`efrps-auth-verifier@efrps-development-35b58.iam.gserviceaccount.com` as **Enabled**,
+with the intended read-only-verification description and **No keys**. The earlier
+wizard screenshot showed the permissions step completed, but neither screenshot
+displays the selected role or effective project IAM grants. Therefore account
+creation is supported; `roles/firebaseauth.viewer` selection/effective access is
+not independently verified, and no Auth request has been made.
+
+Next manual steps: select this new account, open Keys, and use Add key > Create
+new key > JSON > Create once. Store the downloaded file outside the checkout at
+the planned Auth-reader path. Do not share its contents or generate a second key
+merely to retry a download. Verify the new principal's project IAM role before
+starting the live backend/enrollment. Key creation/download/storage and role
+verification remain pending at this account-creation checkpoint.
+
+This documentation-only checkpoint records user authorization and screenshot
+evidence, not an agent IAM operation. No code changed or tests/APK were rerun.
+Existing automated/build results and earlier phone-demo evidence remain separate.
 
 ## 1. Install the prepared APK manually
 
