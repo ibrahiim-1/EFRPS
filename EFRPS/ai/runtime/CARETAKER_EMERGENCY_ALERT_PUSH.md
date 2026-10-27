@@ -1237,3 +1237,45 @@ were performed in this milestone. Earlier physical-demo evidence remains
 separate. The next milestone is the isolated real-token backend composition
 and explicit emulator profile/storage boundary, before selecting a controlled
 debug entrypoint. This checkpoint does not establish production registration.
+
+## Isolated authenticated enrollment backend — 2026-10-27
+
+`ai/verification/serve_authenticated_enrollment.py` prepares a fixed loopback
+listener on `18272`. It requires explicit real-Auth and real-delivery flags,
+distinct external Auth/FCM credential paths and principals, a selected real uid,
+and `--policy proposed_default`. The existing production verifier is composed
+with the existing FCM challenge adapter; `mock:` tokens are rejected, other
+verified uids cannot use this listener, and there is no identity/ADC fallback.
+The startup-ready line explicitly leaves Auth access unverified until a request.
+
+Storage is the separate `demo-efrps-accounts` emulator at `127.0.0.1:8280`,
+configured in `backend/firebase.authenticated-enrollment.json` with hub/logging
+`4473`/`4573`. The new tools refuse `8270`. This separation avoids colliding
+with ownership retained by the earlier mock-identity phone demo, even after
+its sign-out. No ownership-transfer rule was weakened or old data reset.
+
+Role eligibility is an operator-provisioned local fixture, not production
+Firestore role authorization. `setup_authenticated_enrollment_profile.py`
+requires an explicit create-missing flag and never overwrites/promotes an
+existing profile. The launcher requires an existing eligible profile before
+reading credentials and never seeds one. Begin/confirm recheck it using the
+existing transaction/precondition behavior. `inspect_authenticated_enrollment.py`
+is read-only and outputs only sanitized state/generation/matching booleans.
+
+Automated evidence: **40 distinct offline tests passed** in
+`verify_authenticated_enrollment_launcher` across the initial 37-test run and
+three added targeted regressions. These cover strict opt-in/path/principal
+separation, environment and occupied-port refusals before credentials, no profile
+promotion, real-class composition, mocked SDK revocation arguments, uid/claim
+guards, proof-before-activation, exact-generation cleanup, retained ownership,
+HTTP routing/framing/redaction via an in-memory socket, safe inspection, and
+startup failure/resource cleanup. Real credentials were not read, and the tests
+did not call Google, bind/listen on demo ports, or start/query a live emulator.
+Prior unchanged suites were reused rather than rerun for this checkpoint.
+
+The runbook is `backend/AUTHENTICATED_ENROLLMENT_BACKEND.md`. This backend was
+not started live and no new APK was built/installed. The next milestone is a
+controlled debug entrypoint using the existing real login and the prepared
+frontend integration, pinned to `18272`, followed by a named APK/manual checklist.
+Live verification will require a separate authorized Auth-user-read credential;
+the FCM sender credential must not be reused or granted Auth permissions.

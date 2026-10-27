@@ -71,7 +71,7 @@ controller, panel, app, session scope, dashboard, and new test file. The final
 test-file edits after the passing test run only added braces for style lints;
 analysis was rerun and the behavioral suites were reused.
 
-## Remaining boundary and next milestone
+## Boundary at the frontend checkpoint
 
 Prepare an isolated backend composition using
 `compose_production_registration_confirmation` and the existing production
@@ -91,3 +91,26 @@ prepared. No APK was rebuilt or installed for this frontend-only checkpoint.
 Normal entrypoints, the working demo, running services, saved emulator state,
 and Firebase billing/plan remain unchanged. Token rotation, background receipt,
 same-proof recovery UI, and recovery across process death remain later work.
+
+## Backend checkpoint — 2026-10-27
+
+The isolated launcher is now prepared; see
+`AUTHENTICATED_ENROLLMENT_BACKEND.md` for the full boundary, later manual CMD
+commands, and test evidence. It selects the existing production token verifier
+and FCM challenge adapter explicitly, with distinct external Auth/FCM principals,
+an allowlisted real uid, and the named proposed policy. There is no mock fallback.
+
+HTTP is `18272`. Its storage uses a **separate Firestore emulator at `8280`**
+(hub/logging `4473`/`4573`), because sign-out on the old `8270` demo does not
+release its FCM token ownership. The old services/data are preserved. A separate
+explicit setup tool creates only a missing local role fixture; the launcher
+never seeds/promotes a profile. Real Auth identity does not establish a
+production caretaker role: the role source in this stage is the operator's
+emulator fixture. Sanitized, read-only inspection is provided for the real uid.
+
+Forty distinct offline tests passed across development runs (37 initial, then
+three added targeted regressions). SDK verification is mocked and no real
+credentials, Google requests, live emulator, or phone actions occurred. The
+earlier frontend checks were reused. No normal entrypoint selects this path yet.
+Next is the controlled debug Android composition and its APK/manual checklist;
+the live test will need a separate, already-authorized Auth-user-read credential.
