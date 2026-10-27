@@ -1367,3 +1367,16 @@ checkpoint reuses prior tests/build evidence. No application code, running
 service, saved emulator data, existing account, or billing setting was changed
 by the agent. JSON creation/download/storage and IAM-role evidence remain the
 next boundary, followed by user-performed real-login confirmation and cleanup.
+
+### User-provided JSON download evidence — 2026-10-27
+
+The user supplied an Explorer screenshot of a downloaded project-prefixed JSON
+following the authorized Auth key-creation instructions. A filename-only check
+found it in Downloads, confirmed the secrets directory exists, and found the
+planned Auth-reader destination absent. No contents/hash were read or file
+moved, renamed, copied or uploaded by the agent. This evidence does not validate
+the JSON's identity or IAM grants. Next is the user's guarded move/rename to the
+external Auth-reader path, filename-only confirmation, and read-only project
+IAM role inspection before enrollment. These remain pending; there is no new
+real Auth, OAuth, FCM, emulator or phone-test evidence. This docs-only checkpoint
+reuses unchanged tests/build results and preserves unrelated local changes.

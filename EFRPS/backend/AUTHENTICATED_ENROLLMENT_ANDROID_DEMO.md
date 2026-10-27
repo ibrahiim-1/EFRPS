@@ -121,6 +121,30 @@ This documentation-only checkpoint records user authorization and screenshot
 evidence, not an agent IAM operation. No code changed or tests/APK were rerun.
 Existing automated/build results and earlier phone-demo evidence remain separate.
 
+### JSON download checkpoint — 2026-10-27
+
+The user's Explorer screenshot now shows a downloaded project-prefixed JSON
+file after the authorized key-creation workflow. An agent filename-only check
+located that exact filename in the user's Downloads folder, confirmed the
+`.efrps-secrets` directory exists, and found the planned Auth-reader destination
+absent at inspection time. No file contents or hashes were read, and the agent
+did not move, rename, copy or upload the credential. Neither the screenshot
+nor filename metadata establishes its embedded principal/project or IAM role.
+
+Next is the user-performed move/rename into
+`C:\Users\muham\.efrps-secrets\efrps-development-auth-reader.json`, preserving
+the FCM file. The CMD instruction checks for an existing destination first and
+uses `move /-Y` to prevent automatic replacement; an existing destination must
+be inspected rather than overwritten. Then list filenames only. Storage at the
+planned path and exact Firebase Authentication Viewer grant are still pending.
+Do not open/share the JSON, generate another key for this step, start the real
+backend, or press enrollment before completing those prerequisites.
+
+This is screenshot-supported download and read-only filesystem metadata
+evidence, not credential validation or successful real Auth/FCM access. No
+application code changed and no tests/build, emulator or phone operation was
+performed by the agent. Prior automated/build evidence is reused separately.
+
 ## 1. Install the prepared APK manually
 
 Run these in Windows CMD. These commands have not been run against the phone
