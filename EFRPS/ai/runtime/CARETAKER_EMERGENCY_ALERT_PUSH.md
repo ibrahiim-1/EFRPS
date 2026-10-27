@@ -1406,3 +1406,20 @@ existing caretaker sign-in and the app's Signed-in UID. Installation/real login
 for the new named APK remains unreported. Prior tests/build evidence is reused;
 there is no new live verifier, FCM, emulator or phone-test result at this docs-only
 checkpoint. The earlier mock-identity phone evidence remains separate.
+
+### Wireless installation guide prepared — 2026-10-27
+
+User-reported state: the earlier FCM demo is still installed, the new real-login
+APK is not installed, and USB is currently unavailable. The Android runbook now
+includes Android 11+ Wireless debugging pairing, separate pairing/connection
+endpoints, explicit wireless target selection and the shared loopback reverse/
+data-preserving install commands. Android 10 and older need initial USB setup
+for the normal ADB Wi-Fi method; phone OS/support is not established here.
+
+Preparation evidence only: official Android docs and local platform-tools
+36.0.0 `adb version`/`adb help` syntax inspection. The agent did not pair,
+connect, list devices, change mappings, install, read credentials or operate
+the phone. The guide avoids shared ADB resets, mapping replacement and a LAN
+fallback for the token-bearing app URL. Prior APK/tests are reused without a
+rebuild or unchanged suite reruns. Next is the user's manual wireless pairing,
+then connection, named-APK installation and banner/real-login verification.

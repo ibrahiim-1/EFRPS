@@ -39,8 +39,9 @@ do not change it or delete a token to evade retained ownership.
   outside the whole Git checkout. Do not share their contents, reuse the FCM
   key for Auth. New key/IAM setup requires separate explicit authorization;
   the limited user-authorized setup is recorded below. Billing is unchanged.
-- A USB-debugging-authorized Android phone with internet. Confirm its serial
-  using `adb devices -l`; commands below select `R5CRC06R39Y` explicitly.
+- An Android phone with internet, connected by authorized USB debugging or
+  Android 11+ Wireless debugging. Confirm the target using `adb devices -l`.
+  USB uses `R5CRC06R39Y`; wireless uses its currently connected ADB identifier.
 - No unresolved binding from an earlier test. Sign out and inspect cleanup
   before switching APKs. A cold phone screen showing Not registered does not
   establish that an old emulator binding is inactive.
@@ -189,13 +190,69 @@ live emulator query, OAuth, FCM send, phone automation or IAM mutation.
 ## 1. Install the prepared APK manually
 
 Run these in Windows CMD. These commands have not been run against the phone
-by the agent. First confirm the selected serial appears as `device`:
+by the agent. Choose USB or wireless below, then use the shared install steps.
+
+### USB connection
+
+Skip this block when using wireless. First confirm the selected serial appears
+as `device`:
 
 ```cmd
 set "EFRPS_ADB=C:\Users\muham\AppData\Local\Android\Sdk\platform-tools\adb.exe"
 set "EFRPS_DEMO_SERIAL=R5CRC06R39Y"
 "%EFRPS_ADB%" devices -l
 ```
+
+### Wireless connection without a USB cable — Android 11+
+
+The user reported that the old FCM demo remains installed and a USB cable is
+currently unavailable. The new APK has not been reported installed. Android
+11+ Wireless debugging supports pairing without an initial USB connection;
+Android 10 and older normally need initial USB setup, so this is not a
+universal cable-free method. If the option is absent, first establish the phone's
+Android version instead of assuming that `adb tcpip 5555` can enable it remotely.
+Reference: [Android ADB Wi-Fi documentation](https://developer.android.com/tools/adb#connect-to-a-device-over-wi-fi).
+
+1. Connect the phone and PC to the same trusted Wi-Fi network.
+2. On the phone, open Developer options > Wireless debugging, enable it, and
+   allow the current network. Choose **Pair device with pairing code**.
+3. Keep that dialog open. Replace the pairing endpoint placeholder below with
+   its actual **IP address and pairing port**. Enter the six-digit code only
+   into the local CMD prompt, not chat or a command argument:
+
+```cmd
+set "EFRPS_ADB=C:\Users\muham\AppData\Local\Android\Sdk\platform-tools\adb.exe"
+set "EFRPS_PAIR_ENDPOINT=REPLACE_PHONE_IP:PAIRING_PORT"
+"%EFRPS_ADB%" pair %EFRPS_PAIR_ENDPOINT%
+```
+
+Continue only after `Successfully paired`. On a failure, record its sanitized
+error; do not create a different trust setup or restart the shared ADB server.
+If already paired to this PC, keep that pairing and use the connection step.
+
+4. Return to the main Wireless debugging page. Its **IP address & Port** is the
+   connection endpoint, usually different from the pairing dialog's port. Set
+   that actual endpoint below; do not use the USB serial or assume port 5555:
+
+```cmd
+set "EFRPS_DEMO_SERIAL=REPLACE_PHONE_IP:CONNECTION_PORT"
+"%EFRPS_ADB%" connect %EFRPS_DEMO_SERIAL%
+"%EFRPS_ADB%" devices -l
+```
+
+5. Confirm the intended phone's exact identifier is listed with status `device`.
+   If discovery lists an mDNS identifier instead, use that verified phone entry
+   as `EFRPS_DEMO_SERIAL` in the same CMD. Do not guess a target or proceed with
+   `offline`/`unauthorized`. The endpoint can change after Wi-Fi/debugging changes;
+   reconnect using the phone's current connection endpoint when necessary.
+
+Keep Wi-Fi and Wireless debugging enabled during this demo. A network that
+blocks device-to-device traffic can prevent pairing/connection; do not change
+firewall policy, reset debugging authorizations or kill shared ADB services as
+a default remedy. Do not change the app's pinned loopback HTTP URL to a LAN IP.
+The shared reverse/install commands below use the selected wireless target.
+
+### Shared HTTP mapping and installation
 
 Inspect existing reverse mappings. If `tcp:18272 tcp:18272` is already present,
 keep it and skip the add command. If 18272 maps elsewhere, stop and inspect.
@@ -211,6 +268,13 @@ Do not remove earlier mappings or reverse Firestore 8280. The package remains
 `com.example.efrps_mobile`, so this updates the installed demo while retaining
 app data. On a signing/package conflict, stop; do not uninstall or clear data.
 The old named enrollment-demo APK remains available separately on disk.
+
+Wireless-guide preparation evidence: local `adb version` reported platform-tools
+36.0.0; local `adb help` confirmed pair, connect and `reverse --no-rebind` syntax.
+Those commands do not pair/connect/list/install on a phone. No wireless pairing,
+connection, reverse mapping, installation or device inspection was performed by
+the agent; phone support and all live results remain pending. No APK was rebuilt
+and unchanged behavioral tests were reused for this documentation-only change.
 
 Open EFRPS manually. Confirm the banner **Authenticated enrollment test — real
 login, real FCM** and the real-Auth/read-only-live-profile/local-8280 source text.
