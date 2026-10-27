@@ -1279,3 +1279,47 @@ controlled debug entrypoint using the existing real login and the prepared
 frontend integration, pinned to `18272`, followed by a named APK/manual checklist.
 Live verification will require a separate authorized Auth-user-read credential;
 the FCM sender credential must not be reused or granted Auth permissions.
+
+## Controlled real-login Android entrypoint — 2026-10-27
+
+`frontend/lib/main_authenticated_enrollment_demo.dart` now prepares the controlled
+real-Auth/real-FCM frontend composition with `18272` HTTP and the separate `8280`
+registration store. It reuses the existing real login form, explicit Auth-bound
+credentials, read-only live account profile observations and confirmation panel.
+Only an existing active caretaker can start. Backend role authorization remains
+an operator-created emulator fixture, independently checked after real token
+verification; this is not production Firestore registration/role authorization.
+
+The dedicated shell hides and denies signup, password reset and profile writes,
+and exposes no normal dashboard actions. It shows identity/source and sanitized
+request/generation diagnostics, exact-generation sign-out cleanup and retained
+uncertainty on login. Auth-stream failure preserves a sign-out recovery action.
+The Android debug configuration pins the Firebase app and exact HTTP destination,
+rejects emulator Auth/profile configuration, requires an explicit proposed policy
+and fixed single-phone installation label, and does not auto-enroll on login.
+No background/tap handlers or emergency dispatch are selected. Normal app and
+earlier demo entrypoints remain unchanged.
+
+Automated/mocked evidence: **75 distinct Flutter tests passed across runs**
+(initial 74: 31 new Android composition, 31 authenticated enrollment, 12 existing
+authenticated flow; then one added Auth-stream/sign-out regression after its
+reproduced failure/fix). The improved narrow-screen/1.5-text-scale test also
+passed individually. Dependencies are synthetic, including HTTP transport,
+Auth/profile, credentials and FCM; the real login form and HTTP adapter are
+exercised without live services. Affected-file analyze: **No issues found**.
+Prior unchanged Python/backend and earlier physical-demo suites were reused.
+
+The current manual runbook is `backend/AUTHENTICATED_ENROLLMENT_ANDROID_DEMO.md`.
+It supplies the dedicated APK build/install path, preserved-state emulator
+startup, distinct-key backend selection, foreground confirmation inspection,
+sign-out cleanup and restart-after-cleanup checks. Build evidence is recorded
+there separately. No phone installation/launch, real login, credential read,
+OAuth, FCM send, live emulator operation, production write, billing/IAM change
+or push was performed for this milestone. Screenshot-supported/user-reported
+real-login evidence remains pending; earlier `careDemoA` evidence is separate.
+
+Next: user-performed real-login test with a separate existing authorized Auth
+credential. Stop if it is unavailable. Background receipt, token rotation,
+durable installation identity, active-binding process-death recovery and
+production registration remain outside this milestone. Do not reset ownership
+state or change installation labels to work around a conflict.

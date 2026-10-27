@@ -5,8 +5,11 @@
 This is a controlled real-Auth / real-FCM backend with local emulator role
 fixtures and registration storage. No live credential, OAuth, FCM, emulator,
 or phone operation was performed while implementing it. A controlled Android
-entrypoint still needs to select this composition before the manual phone test.
-The normal application entrypoints remain unchanged.
+entrypoint is now prepared in the next checkpoint; use
+[AUTHENTICATED_ENROLLMENT_ANDROID_DEMO.md](AUTHENTICATED_ENROLLMENT_ANDROID_DEMO.md)
+for the current APK, full CMD workflow, and manual checklist. The normal
+application entrypoints remain unchanged. Historical backend-only scope below
+is retained separately from the Android checkpoint's build evidence.
 
 ## Isolation and evidence boundaries
 
@@ -137,9 +140,10 @@ manually reads the two credentials. Google verification/OAuth and FCM calls
 occur only when a real enrollment request is subsequently made. Keep this
 terminal open; closing it does not roll back a committed confirmation.
 
-The future phone setup should reverse **only HTTP `18272`**. Do not reverse
+The phone setup should reverse **only HTTP `18272`**. Do not reverse
 `8280`, and do not rebind/remove existing demo mappings. No new APK or phone
-install command is supplied at this backend checkpoint.
+install command was supplied at this backend checkpoint; use the Android
+runbook above for the subsequently prepared named APK.
 
 ## Sanitized inspection
 
@@ -182,7 +186,7 @@ constructor source was inspected to confirm it accepts the explicit parsed dict;
 no real certificate file was opened. Prior Auth cryptographic, FCM, Flutter, and
 live-emulator suites were not rerun because their implementation was unchanged.
 
-## Next milestone and remaining limitations
+## Boundary at the backend checkpoint
 
 Prepare a controlled debug Android entrypoint using the existing real login,
 explicit Auth instance, authenticated enrollment controller, and `18272` HTTP

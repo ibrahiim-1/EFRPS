@@ -1,0 +1,235 @@
+# Controlled Android real-login enrollment demo
+
+## Prepared checkpoint — 2026-10-27
+
+Dedicated target: `frontend/lib/main_authenticated_enrollment_demo.dart`.
+This uses existing real Firebase login and read-only live account-profile
+observations from `efrps-development-35b58`. Only an existing active caretaker
+with a server-confirmed profile can enroll. The backend independently verifies
+the real ID token and checks an explicitly provisioned **local** caretaker
+fixture. This is not production role authorization or production registration.
+
+The controlled shell exposes login, foreground enrollment, diagnostics, and
+sign-out. It hides account creation, password reset, profile editing, hospital
+registration, previews, and the normal dashboards. Service wrappers also refuse
+account/profile write operations. Normal entrypoints retain their prior behavior.
+The login Auth instance is explicitly reused for enrollment credentials; no
+mock identity or implicit default-Auth fallback is selected by this composition.
+
+The Android-debug-only build validates the exact development Firebase app,
+explicit push flag, policy, installation label, and HTTP destination before
+creating the session. It refuses Auth/Firestore emulator build configuration
+and non-live profile endpoints. Its only enrollment HTTP destination is
+`http://127.0.0.1:18272`; old demo/harness and Firestore ports are rejected.
+FCM auto-init is disabled at startup. Permission/token acquisition and enrollment
+require the button. Receipt is foreground-only; there is no emergency dispatch,
+background handler, notification-tap route, or automatic enrollment on login.
+
+The build uses the explicit stable label `auth-enroll-R5CRC06R39Y-v1` for this
+single phone. This label is not hardware attestation or a general durable
+installation system. Keep it unchanged for this same-phone/same-caretaker demo;
+do not change it or delete a token to evade retained ownership.
+
+## Prerequisites for the user-performed test
+
+- An existing real caretaker login with an active **live** `users/<uid>` profile.
+  This shell will not create a missing profile or change a role.
+- The existing FCM sender JSON and a **different existing principal's JSON**
+  already authorized to read Auth users for revocation checks. Both must be
+  outside the whole Git checkout. Do not share their contents, reuse the FCM
+  key for Auth, create keys, or change IAM/billing for this test.
+- A USB-debugging-authorized Android phone with internet. Confirm its serial
+  using `adb devices -l`; commands below select `R5CRC06R39Y` explicitly.
+- No unresolved binding from an earlier test. Sign out and inspect cleanup
+  before switching APKs. A cold phone screen showing Not registered does not
+  establish that an old emulator binding is inactive.
+
+The separate Auth credential's availability is not established by this code
+checkpoint. If it is unavailable, stop before starting the real backend or
+pressing enrollment. Firebase Spark/free remains unchanged.
+
+## 1. Install the prepared APK manually
+
+Run these in Windows CMD. These commands have not been run against the phone
+by the agent. First confirm the selected serial appears as `device`:
+
+```cmd
+set "EFRPS_ADB=C:\Users\muham\AppData\Local\Android\Sdk\platform-tools\adb.exe"
+set "EFRPS_DEMO_SERIAL=R5CRC06R39Y"
+"%EFRPS_ADB%" devices -l
+```
+
+Inspect existing reverse mappings. If `tcp:18272 tcp:18272` is already present,
+keep it and skip the add command. If 18272 maps elsewhere, stop and inspect.
+Otherwise add the new mapping without rebinding anything:
+
+```cmd
+"%EFRPS_ADB%" -s %EFRPS_DEMO_SERIAL% reverse --list
+"%EFRPS_ADB%" -s %EFRPS_DEMO_SERIAL% reverse --no-rebind tcp:18272 tcp:18272
+"%EFRPS_ADB%" -s %EFRPS_DEMO_SERIAL% install -r "D:\BAHRIA\SEMESTER #07\Project - 1\EFRPS\frontend\build\app\outputs\flutter-apk\app-authenticated-enrollment-debug.apk"
+```
+
+Do not remove earlier mappings or reverse Firestore 8280. The package remains
+`com.example.efrps_mobile`, so this updates the installed demo while retaining
+app data. On a signing/package conflict, stop; do not uninstall or clear data.
+The old named enrollment-demo APK remains available separately on disk.
+
+Open EFRPS manually. Confirm the banner **Authenticated enrollment test — real
+login, real FCM** and the real-Auth/read-only-live-profile/local-8280 source text.
+Sign in with the existing caretaker. A cached session may already be signed in;
+confirm the account. Copy **Signed-in UID**. Do not press enrollment yet.
+Missing/non-caretaker/cache-only profiles must block enrollment without offering
+profile creation. Retry live profile check can refresh the observation.
+
+## 2. Start or reuse the separate emulator — CMD 1
+
+Check listeners first. Reuse an already-running expected 8280 emulator and
+its saved data; stop for unknown occupants. Do not kill processes or restart
+the old 8270/18270/18271 services.
+
+```cmd
+netstat -ano -p tcp | findstr LISTENING | findstr /C:":8280 " /C:":4473 " /C:":4573 " /C:":18272 "
+```
+
+Only when 8280/4473/4573 are free, start this dedicated configuration. Paste
+the complete conditional block; do not import earlier demo data:
+
+```cmd
+cd /d "D:\BAHRIA\SEMESTER #07\Project - 1\EFRPS\backend"
+set "EFRPS_AUTH_ENROLLMENT_STATE=D:\BAHRIA\SEMESTER #07\Project - 1\EFRPS\ai\evaluation\FallResponse\authenticated_enrollment\emulator_data"
+if exist "%EFRPS_AUTH_ENROLLMENT_STATE%\firebase-export-metadata.json" (
+  firebase emulators:start --config firebase.authenticated-enrollment.json --only firestore --project demo-efrps-accounts --import="%EFRPS_AUTH_ENROLLMENT_STATE%" --export-on-exit="%EFRPS_AUTH_ENROLLMENT_STATE%"
+) else if exist "%EFRPS_AUTH_ENROLLMENT_STATE%\" (
+  echo STOP: State folder exists without export metadata. Inspect it before starting.
+) else (
+  firebase emulators:start --config firebase.authenticated-enrollment.json --only firestore --project demo-efrps-accounts --export-on-exit="%EFRPS_AUTH_ENROLLMENT_STATE%"
+)
+```
+
+Keep CMD 1 open. Graceful shutdown exports this dedicated state; a crash does
+not guarantee a checkpoint. Never reset or overwrite another export.
+
+## 3. Local fixture and real backend — CMD 2
+
+Replace `REPLACE_WITH_REAL_UID` with the app's UID. These commands create only
+a missing local role fixture; existing role/status is never overwritten:
+
+```cmd
+cd /d "D:\BAHRIA\SEMESTER #07\Project - 1\EFRPS"
+set "FIRESTORE_EMULATOR_HOST=127.0.0.1:8280"
+set "EFRPS_CARETAKER_UID=REPLACE_WITH_REAL_UID"
+"C:\Users\muham\AppData\Local\Programs\Python\Python311\python.exe" -m ai.verification.setup_authenticated_enrollment_profile --create-missing-emulator-caretaker --caretaker-uid "%EFRPS_CARETAKER_UID%"
+```
+
+Continue only after setup succeeds. Replace both credential placeholders with
+the distinct existing authorized files. Use direct `set` commands, not `set /p`.
+Clear the Auth-emulator variable only in this dedicated terminal:
+
+```cmd
+set "FIREBASE_AUTH_EMULATOR_HOST="
+set "EFRPS_AUTH_CREDENTIALS=C:\outside\existing-auth-user-read.json"
+set "EFRPS_FCM_CREDENTIALS=C:\outside\existing-fcm-sender.json"
+"C:\Users\muham\AppData\Local\Programs\Python\Python311\python.exe" -m ai.verification.serve_authenticated_enrollment --real-auth --real-delivery --auth-credentials "%EFRPS_AUTH_CREDENTIALS%" --fcm-credentials "%EFRPS_FCM_CREDENTIALS%" --caretaker-uid "%EFRPS_CARETAKER_UID%" --policy proposed_default
+```
+
+This manual startup reads the two selected files. Do not proceed on an error.
+Expected ready line:
+
+```text
+authenticated_enrollment_ready port=18272 auth_access=not_yet_verified
+```
+
+Ready does not verify Auth privileges. Real ID-token verification, user lookup,
+OAuth and FCM delivery occur when the user subsequently enrolls. Keep CMD 2
+open. The policy is the explicitly selected proposed 300-second demo lifetime,
+not an approved production lifetime. Full backend safeguards are documented in
+[AUTHENTICATED_ENROLLMENT_BACKEND.md](AUTHENTICATED_ENROLLMENT_BACKEND.md).
+
+## 4. Foreground enrollment and inspection — phone and CMD 3
+
+1. Keep the phone online, unlocked, and this app in the foreground.
+2. Confirm the expected UID, live active caretaker profile, and source banner.
+3. Tap **Enroll this device for notifications** once; allow notifications if
+   requested. Do not switch accounts, close the app, or tap repeatedly.
+4. Wait for **Device enrolled for notifications** and local **Registered**.
+   Record Request, Generation and Active. Permission granted, token acquisition,
+   FCM acceptance or a pending request alone do not establish registration.
+5. In a third CMD, replace UID and request placeholders with the app's values:
+
+```cmd
+cd /d "D:\BAHRIA\SEMESTER #07\Project - 1\EFRPS"
+set "FIRESTORE_EMULATOR_HOST=127.0.0.1:8280"
+set "EFRPS_CARETAKER_UID=REPLACE_WITH_REAL_UID"
+set "EFRPS_AUTH_REQUEST=REPLACE_WITH_REQUEST_ID"
+"C:\Users\muham\AppData\Local\Programs\Python\Python311\python.exe" -m ai.verification.inspect_authenticated_enrollment --caretaker-uid "%EFRPS_CARETAKER_UID%" --request "%EFRPS_AUTH_REQUEST%"
+```
+
+Expect challenge `status=confirmed`, `deliveryAccepted=True`, and the matching
+registration with `matchesChallengeInstallation=True`, `active=True`, and the
+phone's generation. Generation need not be 1 if this saved store was used before.
+The inspector is read-only and omits tokens/proofs. Share only sanitized
+status/generation results or screenshots; do not paste keys, tokens or proofs.
+
+## 5. Sign-out cleanup before restart
+
+Tap **Sign out** on the phone. Expect login and local **Not registered**.
+Rerun the same inspector command in CMD 3, retaining the same UID/request.
+The matching **same generation** should now have `active=False`; the historical
+challenge can remain confirmed. Only after this verification, manually force
+stop/reopen the app without enrolling again: local Not registered should remain,
+and the old generation should remain inactive on inspection.
+
+If cleanup is uncertain, it remains visible even on the login screen. Stop and
+record the sanitized state. A timeout does not cancel a server mutation, and
+restarting loses local confirmation/recovery state. Do not use a restart, new
+installation label, token deletion, data reset, or ownership-rule change as a
+fix. Recovery across process death and token rotation remain later work.
+
+## Build and verification evidence
+
+Automated/mocked: **75 distinct tests passed across development runs**: the
+initial 74-test run (31 new Android composition tests, 31 existing authenticated
+enrollment tests, 12 existing authenticated-flow tests), then the added Auth
+stream-error/sign-out regression passed individually after reproducing the gap.
+The updated narrow-screen/1.5-text-scale regression also passed individually.
+Auth, live-profile metadata, FCM permission/token/messages, credentials, and HTTP
+transport are synthetic. The scripted flow exercises the actual login form,
+controlled session, HTTP enrollment adapter, foreground confirmation, and exact
+generation cleanup. It does not verify real Auth tokens or FCM delivery.
+
+Affected-file Flutter analysis: **No issues found**. The unused-import correction
+after the behavioral runs did not change behavior. Unchanged Python launcher,
+earlier phone-demo, and other Flutter suites were not rerun for this checkpoint.
+
+Build-only: the dedicated target is built with cached dependencies using:
+
+```cmd
+cd /d "D:\BAHRIA\SEMESTER #07\Project - 1\EFRPS\frontend"
+flutter --no-version-check build apk --debug --no-pub -t lib/main_authenticated_enrollment_demo.dart --dart-define=EFRPS_EMERGENCY_ALERT_PUSH=true --dart-define=EFRPS_PUSH_ENVIRONMENT=efrps-development-35b58 --dart-define=EFRPS_AUTH_ENROLLMENT_HTTP_BASE=http://127.0.0.1:18272 --dart-define=EFRPS_AUTH_ENROLLMENT_INSTALLATION_ID=auth-enroll-R5CRC06R39Y-v1 --dart-define=EFRPS_AUTH_ENROLLMENT_POLICY=proposed_default
+```
+
+The build passed. Its output was copied without overwriting an existing named
+artifact to `frontend/build/app/outputs/flutter-apk/app-authenticated-enrollment-debug.apk`
+(166,366,744 bytes). SHA-256:
+
+```text
+fbd13e9c9ba217d2622bcccb186493dd0ae45aa53061f675d7a3a61a7ff3356f
+```
+
+Offline `aapt dump badging` verified the package, debug flag, and launcher.
+The earlier named `app-enrollment-fcm-demo-debug.apk` remains unchanged with
+SHA-256 `a8d6e58f95c0c6e4addeb897d28207f40e2dbc0dba60fb4373ac5cddcf060b64`.
+Generated APKs remain outside Git. No phone install/launch, real login, credential
+read, OAuth, FCM send, live emulator start/query/reset, production write, push,
+or billing/IAM change is evidence from this implementation checkpoint.
+
+Live emulator: **not performed for this composition**.
+Screenshot-supported/user-reported real-login result: **pending**.
+Earlier `careDemoA` physical-demo results remain separate in
+`ai/runtime/CARETAKER_EMERGENCY_ALERT_PUSH.md`.
+
+Next boundary: the user performs the controlled real-login enrollment,
+read-only inspection, exact-generation sign-out cleanup, and restart-after-cleanup
+check above. Record each evidence source separately before the next checkpoint.
+Background receipt, token rotation, active-binding process-death recovery and
+production registration remain outside this milestone.

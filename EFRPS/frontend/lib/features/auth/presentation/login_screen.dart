@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/auth/auth_models.dart';
+import '../../../core/auth/auth_session_controller.dart';
 import '../../../core/session/app_session_scope.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../admin/presentation/admin_dashboard_screen.dart';
@@ -14,7 +15,18 @@ import 'registration_screen.dart';
 
 /// Login screen matching Figure 4.8(a) from the project report.
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  const LoginScreen({
+    super.key,
+    this.authSession,
+    this.allowAccountActions = true,
+    this.header,
+  });
+
+  /// Explicit session for controlled shells that do not expose the full app.
+  /// Null retains the normal AppSessionScope behavior.
+  final AuthSessionController? authSession;
+  final bool allowAccountActions;
+  final Widget? header;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -56,7 +68,8 @@ class _LoginScreenState extends State<LoginScreen> {
     }
 
     final scope = AppSessionScope.maybeOf(context);
-    if (scope == null) {
+    final authSession = widget.authSession ?? scope?.authSession;
+    if (authSession == null) {
       _showMessage(
         'Sign-in is unavailable because account services were not provided.',
       );
@@ -68,7 +81,7 @@ class _LoginScreenState extends State<LoginScreen> {
     final email = _emailController.text;
     final password = _passwordController.text;
     try {
-      await scope.authSession.signIn(email: email, password: password);
+      await authSession.signIn(email: email, password: password);
       // Keep submitting locked; AccountSessionGate replaces this screen.
       // Dashboard entry is driven only by AccountSessionReady — not this future.
     } on AuthException catch (error) {
@@ -147,6 +160,10 @@ class _LoginScreenState extends State<LoginScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
+                          if (widget.header != null) ...[
+                            widget.header!,
+                            const SizedBox(height: 24),
+                          ],
                           const Text(
                             'EFRPS',
                             style: TextStyle(
@@ -256,25 +273,27 @@ class _LoginScreenState extends State<LoginScreen> {
                             validator: _validatePassword,
                           ),
                           const SizedBox(height: 8),
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: TextButton(
-                              onPressed: () {
-                                Navigator.of(context).push(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) =>
-                                        const ForgotPasswordScreen(),
-                                  ),
-                                );
-                              },
-                              style: TextButton.styleFrom(
-                                padding: EdgeInsets.zero,
-                                minimumSize: Size.zero,
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          if (widget.allowAccountActions)
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: TextButton(
+                                onPressed: () {
+                                  Navigator.of(context).push(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) =>
+                                          const ForgotPasswordScreen(),
+                                    ),
+                                  );
+                                },
+                                style: TextButton.styleFrom(
+                                  padding: EdgeInsets.zero,
+                                  minimumSize: Size.zero,
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                child: const Text('Forgot password?'),
                               ),
-                              child: const Text('Forgot password?'),
                             ),
-                          ),
                           const SizedBox(height: 24),
                           FilledButton(
                             onPressed: _submitting ? null : _submit,
@@ -290,46 +309,49 @@ class _LoginScreenState extends State<LoginScreen> {
                                 : const Text('Sign in'),
                           ),
                           const SizedBox(height: 28),
-                          TextButton(
-                            onPressed: _submitting
-                                ? null
-                                : () {
-                                    scope?.registrationWorkflow
-                                        .clearAuthFailure();
-                                    Navigator.of(context).push(
-                                      MaterialPageRoute<void>(
-                                        builder: (_) =>
-                                            const RegistrationScreen(),
-                                      ),
-                                    );
-                                  },
-                            child: const Text(
-                              'New to EFRPS? Create an account',
-                              textAlign: TextAlign.center,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          TextButton(
-                            onPressed: _submitting
-                                ? null
-                                : () {
-                                    final page =
-                                        const HospitalRegistrationScreen();
-                                    if (scope?.developmentPreview != null) {
-                                      scope!.openDevelopmentPreview(page);
-                                    } else {
+                          if (widget.allowAccountActions)
+                            TextButton(
+                              onPressed: _submitting
+                                  ? null
+                                  : () {
+                                      scope?.registrationWorkflow
+                                          .clearAuthFailure();
                                       Navigator.of(context).push(
                                         MaterialPageRoute<void>(
-                                          builder: (_) => page,
+                                          builder: (_) =>
+                                              const RegistrationScreen(),
                                         ),
                                       );
-                                    }
-                                  },
-                            child: const Text('Register a hospital'),
-                          ),
+                                    },
+                              child: const Text(
+                                'New to EFRPS? Create an account',
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
+                          const SizedBox(height: 8),
+                          if (widget.allowAccountActions)
+                            TextButton(
+                              onPressed: _submitting
+                                  ? null
+                                  : () {
+                                      final page =
+                                          const HospitalRegistrationScreen();
+                                      if (scope?.developmentPreview != null) {
+                                        scope!.openDevelopmentPreview(page);
+                                      } else {
+                                        Navigator.of(context).push(
+                                          MaterialPageRoute<void>(
+                                            builder: (_) => page,
+                                          ),
+                                        );
+                                      }
+                                    },
+                              child: const Text('Register a hospital'),
+                            ),
                           // Explicit preview shell only — not kDebugMode.
                           // Emulator entry sets enableDevelopmentPreviews:false.
-                          if (scope?.developmentPreview != null) ...[
+                          if (widget.allowAccountActions &&
+                              scope?.developmentPreview != null) ...[
                             const SizedBox(height: 16),
                             TextButton(
                               onPressed: () {

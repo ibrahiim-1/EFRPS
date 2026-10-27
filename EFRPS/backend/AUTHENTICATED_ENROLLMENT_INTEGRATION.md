@@ -4,6 +4,8 @@
 
 The optional frontend integration is implemented. It is not selected by a
 normal app entrypoint, and it has not been tested with a real login token.
+The subsequent controlled Android target and manual commands are documented in
+[AUTHENTICATED_ENROLLMENT_ANDROID_DEMO.md](AUTHENTICATED_ENROLLMENT_ANDROID_DEMO.md).
 The earlier `careDemoA` physical-phone result remains separate evidence.
 
 `frontend/lib/core/push/authenticated_enrollment_controller.dart` borrows
@@ -114,3 +116,22 @@ credentials, Google requests, live emulator, or phone actions occurred. The
 earlier frontend checks were reused. No normal entrypoint selects this path yet.
 Next is the controlled debug Android composition and its APK/manual checklist;
 the live test will need a separate, already-authorized Auth-user-read credential.
+
+## Controlled Android checkpoint — 2026-10-27
+
+`main_authenticated_enrollment_demo.dart` now selects the prepared integration
+and `18272` backend using explicit instances of real Firebase Auth and read-only
+live profile observation. The controlled shell reuses the existing login form
+and enrollment panel, denies account/profile write workflows, displays source
+labels/UID/request/generation, and retains cleanup uncertainty on the login page.
+The shared login defaults remain unchanged. An optional installation store is
+forwarded through the authenticated controller; this single-phone target uses
+an explicit fixed label rather than a new random installation after restart.
+
+Automated/mocked evidence: 75 distinct Flutter tests passed across the initial
+74-test focused run and the added Auth-stream/sign-out regression. The improved
+narrow-screen/1.5-text-scale test passed separately. Affected-file analysis is
+clean. Build-only evidence and full CMD/manual steps are in the Android runbook.
+No real login token, credential, Google/FCM call, live emulator, phone install,
+or production write was exercised. The next task is the user-performed controlled
+test, dependent on a separate existing authorized Auth-user-read credential.

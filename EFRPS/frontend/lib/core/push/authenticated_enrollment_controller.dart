@@ -12,6 +12,7 @@ import 'http_proof_of_receipt_enrollment_backend.dart';
 import 'proof_of_receipt_enrollment_backend.dart';
 import 'proof_of_receipt_enrollment_controller.dart';
 import 'push_messaging_adapter.dart';
+import 'push_installation_store.dart';
 import 'push_registration_credentials.dart';
 
 enum AuthenticatedEnrollmentAction {
@@ -39,6 +40,7 @@ class AuthenticatedEnrollmentController extends ChangeNotifier {
     required FcmTokenSource tokens,
     required Stream<Map<String, String>> messages,
     required Duration pendingLifetime,
+    PushInstallationStore? installationStore,
     Duration operationTimeout = const Duration(seconds: 12),
     Duration tokenStepTimeout = const Duration(seconds: 30),
   }) : _credentials = credentials,
@@ -52,6 +54,7 @@ class AuthenticatedEnrollmentController extends ChangeNotifier {
       backend: backend,
       credentials: credentials,
       pendingLifetime: pendingLifetime,
+      installationStore: installationStore,
       operationTimeout: operationTimeout,
     );
     _enrollment.addListener(_onEnrollmentChanged);
@@ -77,6 +80,7 @@ class AuthenticatedEnrollmentController extends ChangeNotifier {
     required FcmTokenSource tokens,
     required Stream<Map<String, String>> messages,
     required Duration pendingLifetime,
+    PushInstallationStore? installationStore,
   }) {
     if (auth.app.options.projectId != kEnrollmentHttpProjectId) {
       throw ArgumentError('Enrollment requires the development Auth project.');
@@ -88,6 +92,7 @@ class AuthenticatedEnrollmentController extends ChangeNotifier {
       tokens: tokens,
       messages: messages,
       pendingLifetime: pendingLifetime,
+      installationStore: installationStore,
     );
   }
 
