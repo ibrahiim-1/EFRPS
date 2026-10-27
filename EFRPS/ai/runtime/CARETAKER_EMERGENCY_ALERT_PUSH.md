@@ -1444,3 +1444,23 @@ verified running banner, data retention, real Auth or FCM result. Next is the
 manual new-banner check, followed by existing caretaker login and Signed-in UID.
 No code/test/build or live agent device/service operation occurred. This docs-only
 checkpoint remains local; no GitHub push was performed or authorized.
+
+### User-reported real-login banner and push authorization — 2026-10-27
+
+The user reported the expected real-login/real-FCM banner after installing the
+new APK wirelessly. This is user-reported evidence without a screenshot; real
+login/profile readiness, backend Auth access, reverse mapping and FCM receipt
+remain unverified. Next is existing caretaker sign-in and Signed-in UID, then
+the isolated emulator/backend preparation before pressing enrollment.
+
+The user explicitly authorized pushing every checkpoint commit going forward,
+including the local backlog. `AGENTS.md` and the Cursor rule persist ordinary
+push after each milestone, outgoing-content inspection and remote verification;
+force pushes and unrelated external operations are not authorized. A live fetch
+confirmed GitHub main at `5777107` and a fast-forward local extension of 13
+commits. Outgoing history preflight inspected 38 changed paths and 62 unique blob
+versions with no deleted/excluded generated or credential paths, binary blobs
+or scanned secret patterns found. This bounded scan does not prove absence of
+all possible secrets. The checkpoint's push result is verified/reported after
+commit. No credential contents, phone operations, OAuth/FCM, live emulator,
+production/billing/IAM changes or test/APK reruns were performed for this change.

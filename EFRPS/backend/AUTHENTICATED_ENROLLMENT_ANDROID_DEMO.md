@@ -298,6 +298,29 @@ No code changed and tests/build were not repeated. This checkpoint is a local
 Git commit only; the agent has not pushed these checkpoints to GitHub. Push
 remains outside current authorization.
 
+Subsequent banner/workflow checkpoint: the user reported that the running app's
+banner matches **Authenticated enrollment test — real login, real FCM**. This is
+user-reported evidence without a phone screenshot, not confirmation of real
+caretaker login, live profile eligibility, backend token verification, reverse
+mapping or FCM receipt. Next is existing caretaker sign-in and the app's
+Signed-in UID; enrollment remains deferred until backend setup is complete.
+
+The user also explicitly authorized pushing every milestone commit to GitHub,
+superseding the earlier no-push boundary for checkpoint commits only. Root
+`AGENTS.md` and the Cursor milestone rule now persist this workflow. The remote
+is `https://github.com/ibrahiim-1/EFRPS`, branch `main`. A live fetch confirmed
+its initial head at baseline `5777107`; the 13 local backlog commits were a
+fast-forward extension. A bounded outgoing-content scan covered 38 changed
+paths and 62 unique changed blob versions across those commits: no deletions,
+excluded generated/credential file paths, binary blobs or scanned secret-token/
+private-key patterns were found. This is a pattern-based preflight, not proof
+that arbitrary secrets cannot exist. External credentials and unrelated local
+changes were not read or staged. Ordinary push and remote-head verification
+follow the checkpoint commit, with actual results reported separately.
+No application code changed, tests/APK were not rerun, and no new live phone,
+Auth, OAuth, FCM, emulator, production, billing or IAM operation was performed
+by the agent for this documentation/rule milestone.
+
 Open EFRPS manually. Confirm the banner **Authenticated enrollment test — real
 login, real FCM** and the real-Auth/read-only-live-profile/local-8280 source text.
 Sign in with the existing caretaker. A cached session may already be signed in;
