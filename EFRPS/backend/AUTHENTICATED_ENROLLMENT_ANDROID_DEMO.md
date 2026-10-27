@@ -48,6 +48,50 @@ The separate Auth credential's availability is not established by this code
 checkpoint. If it is unavailable, stop before starting the real backend or
 pressing enrollment. Firebase Spark/free remains unchanged.
 
+### Credential prerequisite inspection — 2026-10-27
+
+Screenshot-supported evidence from the user's manual inspection:
+
+- The `.efrps-secrets` CMD filename listing showed only the existing FCM JSON.
+- The selected development project's Service Accounts page showed an enabled
+  FCM test sender with a key, a disabled older FCM sender with no keys, and a
+  disabled Firebase Admin SDK service account with no keys.
+
+The screenshot does not establish the enabled sender's IAM roles or the contents
+of any key. No separate enabled Auth-reader principal/key was shown. A limited
+agent-side filename-only search in common Downloads/Desktop/Documents locations
+(at most two nested levels, EFRPS/firebase-adminsdk names) found no matching
+additional JSON. This is not an exhaustive disk inventory or proof that no
+credential exists elsewhere. No credential contents or live IAM APIs were read.
+
+The current prerequisite remains unresolved: a distinct authorized Auth-reader
+JSON is not available from the inspected evidence. Do not reuse the sender key,
+enable either disabled account, or start enrollment to test guessed permissions.
+
+Proposed next boundary, **pending explicit user authorization**: the user creates
+a dedicated service account named `efrps-auth-verifier` in
+`efrps-development-35b58`, grants only the predefined **Firebase Authentication
+Viewer** role (`roles/firebaseauth.viewer`), and creates one JSON key stored
+outside the checkout as
+`C:\Users\muham\.efrps-secrets\efrps-development-auth-reader.json`.
+This role contains `firebaseauth.users.get` for the verifier's existing
+`check_revoked=True` user-state lookup. It grants project-level Auth read access,
+not a UID-scoped permission, and includes other read-only project/config metadata
+permissions. It does not grant Auth user creation/update/deletion or FCM sends.
+The listener still allowlists the selected UID, but that is an application guard,
+not a restriction on the service account's underlying read permission.
+
+Reference: [Google's Firebase Authentication role permissions](https://docs.cloud.google.com/iam/docs/roles-permissions/firebaseauth)
+and [Admin Python token verification](https://firebase.google.com/docs/reference/admin/python/firebase_admin.auth).
+This plan does not authorize execution. Existing accounts, FCM permissions,
+Firebase Spark plan, billing, and emulator state remain unchanged. The agent
+will not read the downloaded credential or perform OAuth/FCM operations under
+this proposed setup authorization. No setup, permission verification, real-login
+enrollment, emulator inspection, or cleanup result has passed at this boundary.
+
+Documentation-only checkpoint: no code changed, tests/build were not repeated,
+and the earlier 75 mocked test cases/analysis/APK evidence is reused separately.
+
 ## 1. Install the prepared APK manually
 
 Run these in Windows CMD. These commands have not been run against the phone

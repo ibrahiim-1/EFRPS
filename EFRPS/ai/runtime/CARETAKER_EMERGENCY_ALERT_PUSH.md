@@ -1323,3 +1323,25 @@ credential. Stop if it is unavailable. Background receipt, token rotation,
 durable installation identity, active-binding process-death recovery and
 production registration remain outside this milestone. Do not reset ownership
 state or change installation labels to work around a conflict.
+
+### Auth credential prerequisite inspection — 2026-10-27
+
+User-provided screenshots show only the FCM JSON in the named secrets folder;
+the development project's Service Accounts page shows an enabled FCM sender
+with a key and two disabled accounts (older sender and Firebase Admin SDK) with
+no keys. This is screenshot evidence, not an agent IAM query or credential read.
+A separate bounded filename-only search in common user folders found no matching
+additional JSON; it was not an exhaustive disk search. Existing permissions
+were not inspected and real Auth access remains unverified.
+
+The Android runbook records a concrete proposal for a distinct
+`efrps-auth-verifier` principal with `roles/firebaseauth.viewer` and one externally
+stored JSON. This predefined role allows project-level Auth reads including
+`firebaseauth.users.get`; it is not limited to the listener's selected UID.
+Creating the principal, granting its role and creating its key require explicit
+user authorization before the user-performed setup. No existing account is to
+be enabled or altered and the FCM sender is not to gain Auth permissions.
+No IAM/billing operation, credential read, OAuth, FCM send or live emulator/phone
+test was performed. This documentation-only checkpoint reuses prior automated
+and build evidence; the next boundary is approval of that limited manual setup,
+then user-performed real-login enrollment/inspection/cleanup.
