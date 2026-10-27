@@ -162,6 +162,30 @@ evidence and real Auth access remain pending. Backend startup/enrollment has not
 been reported for this composition. This docs-only checkpoint reuses prior
 tests/build results and makes no application, service, data or billing changes.
 
+### Project IAM role screenshot checkpoint — 2026-10-27
+
+The user's filtered IAM screenshot shows the exact Auth verifier principal
+without a UID suffix and the displayed role **Firebase Authentication Viewer**.
+This provides screenshot-supported configured-role evidence, separate from
+successful credential use or effective access through the real verifier.
+The local JSON's embedded identity, key validity, Google access and real-login
+enrollment remain untested; no credential has been read by the agent.
+
+The same screenshot also shows a crossed-out principal with the same email
+and a `?uid=` suffix. This is consistent with Google's documented deleted service
+account binding representation; it is a distinct historical identity, not a
+second grant to assume belongs to the current account. No account/binding was
+removed or changed. See [Google's deleted principal documentation](https://docs.cloud.google.com/iam/docs/service-accounts-delete-undelete).
+That service-account numeric ID is not the caretaker's Firebase Auth UID.
+
+Next: the user checks the phone app's exact real-login demo banner. Installation
+of this new named APK has not yet been reported; avoid assuming that the earlier
+mock-identity APK is the new target. Once the correct target is confirmed, use
+the existing caretaker login and obtain Signed-in UID from the app before the
+separate emulator fixture/backend steps. No enrollment button press yet.
+This docs-only checkpoint reuses prior tests/build evidence without a rebuild,
+live emulator query, OAuth, FCM send, phone automation or IAM mutation.
+
 ## 1. Install the prepared APK manually
 
 Run these in Windows CMD. These commands have not been run against the phone

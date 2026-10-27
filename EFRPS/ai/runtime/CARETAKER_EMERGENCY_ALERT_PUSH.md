@@ -1390,3 +1390,19 @@ The agent did not read or move either credential. Next is the user's read-only
 project IAM inspection for the exact Auth verifier principal and its Viewer
 role before backend/enrollment. No new live test occurred; unchanged tests/build
 evidence is reused for this documentation-only storage checkpoint.
+
+### Auth verifier configured role screenshot — 2026-10-27
+
+The user supplied a filtered project IAM screenshot showing the current Auth
+verifier principal with **Firebase Authentication Viewer**. This supports the
+configured role, not successful Auth access, JSON identity or key validity.
+A second crossed-out, UID-suffixed same-email entry is consistent with a deleted
+service-account binding per Google documentation; no cleanup or IAM mutation
+was performed or requested. Its numeric service-account ID is not the caretaker
+Firebase Auth UID. Credential contents were not read by the agent.
+
+Next is manual verification of the phone's exact real-login demo banner, then
+existing caretaker sign-in and the app's Signed-in UID. Installation/real login
+for the new named APK remains unreported. Prior tests/build evidence is reused;
+there is no new live verifier, FCM, emulator or phone-test result at this docs-only
+checkpoint. The earlier mock-identity phone evidence remains separate.
