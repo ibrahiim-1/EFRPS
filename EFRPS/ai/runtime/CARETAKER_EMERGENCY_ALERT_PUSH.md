@@ -1380,3 +1380,13 @@ external Auth-reader path, filename-only confirmation, and read-only project
 IAM role inspection before enrollment. These remain pending; there is no new
 real Auth, OAuth, FCM, emulator or phone-test evidence. This docs-only checkpoint
 reuses unchanged tests/build results and preserves unrelated local changes.
+
+### External Auth-reader filename confirmed — 2026-10-27
+
+The latest user CMD screenshot lists both expected Auth-reader and FCM JSON
+filenames in `.efrps-secrets`. This confirms displayed external-file presence,
+not contents, identity, key validity, permissions or successful Auth/FCM access.
+The agent did not read or move either credential. Next is the user's read-only
+project IAM inspection for the exact Auth verifier principal and its Viewer
+role before backend/enrollment. No new live test occurred; unchanged tests/build
+evidence is reused for this documentation-only storage checkpoint.

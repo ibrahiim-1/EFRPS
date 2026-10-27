@@ -145,6 +145,23 @@ evidence, not credential validation or successful real Auth/FCM access. No
 application code changed and no tests/build, emulator or phone operation was
 performed by the agent. Prior automated/build evidence is reused separately.
 
+### External credential storage checkpoint — 2026-10-27
+
+The user's subsequent CMD screenshot shows both expected filenames under
+`C:\Users\muham\.efrps-secrets`: `efrps-development-auth-reader.json` and
+`efrps-development-fcm.json`. This is screenshot-supported presence at the
+planned external paths after the user-performed storage step. It does not
+establish their contents, identities, key validity, permissions or original-file
+removal. No credential was opened, hashed or moved by the agent.
+
+Next: the user opens the development project's **IAM** page, locates the exact
+`efrps-auth-verifier` principal, and provides its displayed project Role column.
+Expected grant: **Firebase Authentication Viewer** (`roles/firebaseauth.viewer`)
+only. This is a read-only inspection, not a request to add or edit access. Role
+evidence and real Auth access remain pending. Backend startup/enrollment has not
+been reported for this composition. This docs-only checkpoint reuses prior
+tests/build results and makes no application, service, data or billing changes.
+
 ## 1. Install the prepared APK manually
 
 Run these in Windows CMD. These commands have not been run against the phone
