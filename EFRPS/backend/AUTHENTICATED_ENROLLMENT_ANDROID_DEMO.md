@@ -512,6 +512,27 @@ proof of successful Google Auth permission or a real enrollment. Reverse mapping
 explicit enrollment, inspection and exact-generation cleanup remain pending.
 No code changed or tests/APK were rerun; no agent live operation occurred.
 
+### User-provided authenticated backend ready output — 2026-10-28
+
+The user pasted the startup evidence/policy/ready lines for the selected UID:
+HTTP 127.0.0.1:18272, Firestore 127.0.0.1:8280, production_token_verifier,
+operator_emulator_fixture, FCM delivery selection, and proposed_default with
+300-second lifetime. The ready line explicitly says auth_access=not_yet_verified.
+This supports user-performed listener startup/composition, not successful token
+verification, Auth permissions, an FCM send/receipt or activated registration.
+Per source ordering, this manual process loads the two external credentials
+after the bind/profile checks; the agent did not read or receive their contents.
+Actual account identifiers remain omitted from Git. Both CMDs should stay open.
+
+Next is the user-performed read-only ADB device-list check in a third CMD to
+identify the currently connected wireless target; a previous mDNS identifier
+may change. Then inspect its existing reverse mappings and add only missing
+HTTP 18272 with `--no-rebind`, preserving old mappings and loopback-only backend
+binding. Do not reverse Firestore, change the app URL to a LAN address, or press
+enrollment before the correct mapping is confirmed. No agent device/network
+probe or live HTTP request was performed; tests/build were reused for this
+docs-only checkpoint. Real confirmation/inspection/cleanup remain pending.
+
 Open EFRPS manually. Confirm the banner **Authenticated enrollment test — real
 login, real FCM** and the real-Auth/read-only-live-profile/local-8280 source text.
 Sign in with the existing caretaker. A cached session may already be signed in;

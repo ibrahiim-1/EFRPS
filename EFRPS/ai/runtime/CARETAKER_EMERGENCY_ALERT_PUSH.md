@@ -1574,3 +1574,18 @@ startup using the proposed demo policy. Its ready line must leave Auth access
 unverified until a request. Credential contents remain unread by the agent;
 HTTP mapping, real confirmation, persistence inspection and cleanup are pending.
 No code/tests/build or live agent operation changed for this docs-only milestone.
+
+### User-provided authenticated backend startup — 2026-10-28
+
+The pasted startup output selects the production token verifier, local operator
+role fixture, FCM adapter, HTTP 18272, Firestore 8280 and the proposed 300-second
+demo policy. It reports ready with Auth access explicitly **not yet verified**.
+This is user-provided startup output; it does not prove token verification,
+Google permissions, FCM acceptance/receipt or active registration. The user's
+process loaded the selected external credentials; the agent did not read them.
+
+Next is a manual current-wireless-target and reverse-mapping check, adding only
+missing HTTP 18272 without rebind before explicit enrollment. No device/HTTP
+probe, credential read, live agent operation or tests/build rerun occurred in
+this docs-only milestone. Confirmation, sanitized inspection and cleanup remain
+unverified; existing services/mappings/data are preserved.
