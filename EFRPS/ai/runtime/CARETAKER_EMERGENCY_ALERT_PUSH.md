@@ -1535,3 +1535,18 @@ the expected UID and Not registered state with enrollment available. Enrollment
 must wait for the local fixture/listener/reverse setup. No code/test/build,
 credentials, agent Firebase/phone operations, live emulator state, old accounts
 or linked records changed in this docs-only milestone. Prior evidence is reused.
+
+### User-reported real caretaker login readiness — 2026-10-28
+
+The user reported the expected selected UID, Not registered state and enrollment
+button after real sign-in/profile checking. This is user-reported phone evidence
+without a screenshot, not backend verifier/credential access, token acquisition,
+FCM confirmation, registration persistence or sign-out cleanup evidence.
+
+Read-only host port inventory found no listeners on the dedicated 8280/4473/
+4573/18272 ports; path-only inspection found no dedicated emulator state folder
+or metadata. No live emulator query, startup/reset, credential read or phone
+operation was performed by the agent. Next is the user's saved-state-aware
+Firestore startup on 8280, then the explicit missing local caretaker fixture,
+separate-key backend and HTTP reverse mapping before enrollment. Existing
+services, data and old accounts are preserved; tests/build remain reused.

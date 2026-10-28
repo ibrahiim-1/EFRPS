@@ -447,6 +447,31 @@ No code changed or tests/APK were rerun; prior evidence is reused. No password,
 credential read, agent Firebase/phone operation, backend Auth check, emulator
 query, FCM send or old-account cleanup occurred for this docs-only milestone.
 
+### User-reported real-login readiness checkpoint — 2026-10-28
+
+After the manual sign-in instructions, the user reported that all expected
+results appeared: the selected new Signed-in UID, Local enrollment Not registered
+and the enrollment button after the profile check. This is user-reported
+real-login/live-profile-readiness evidence without a phone screenshot, not an
+agent login or independent Firebase SDK trace. It does not establish that the
+separate backend verifier can use its credential, that a token/challenge was
+requested, or that registration/cleanup works. Enrollment has not been reported
+started; keep it deferred until local backend setup is complete.
+
+A read-only local `netstat` inspection found no listeners on 8280/4473/4573/18272
+at that inspection time. Filename/path metadata checks found neither the
+dedicated emulator state folder nor its export metadata. No emulator was queried,
+started, stopped or reset and no saved contents/credentials were read. These
+observations can change before startup; an unexpected occupant or altered port
+must be inspected rather than killed/rebound.
+
+Next: the user starts the dedicated 8280 Firestore emulator using the existing
+saved-state-aware CMD block below, confirms the exact configured ports, and
+keeps that terminal open. Then create only the missing selected-UID emulator
+fixture, start the separate-key 18272 backend, and prepare the verified wireless
+device's HTTP mapping before pressing enrollment. No application code changed;
+tests/APK are reused, and old accounts/services/data remain untouched.
+
 Open EFRPS manually. Confirm the banner **Authenticated enrollment test — real
 login, real FCM** and the real-Auth/read-only-live-profile/local-8280 source text.
 Sign in with the existing caretaker. A cached session may already be signed in;
