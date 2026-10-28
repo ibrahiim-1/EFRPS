@@ -321,6 +321,38 @@ No application code changed, tests/APK were not rerun, and no new live phone,
 Auth, OAuth, FCM, emulator, production, billing or IAM operation was performed
 by the agent for this documentation/rule milestone.
 
+### Real-account availability and login prerequisite — 2026-10-28
+
+The user supplied a real-project Firebase Authentication Users screenshot with
+four accounts and reported creating them but forgetting their passwords. This
+is screenshot-supported account availability plus user-reported password loss;
+it does not identify a caretaker role or demonstrate a successful real login.
+Account emails and truncated UIDs are intentionally not copied into this project
+runbook. No credential files or account password hashes were read by the agent.
+
+Read-only retrieval of accessible text in **2 frontend with Cursor** recovered
+earlier demo login details explicitly verified against Auth emulator 9260 in
+`demo-efrps-accounts`, not this live project. No recorded passwords for the
+real-project emails were found in the accessible chat text. The original
+**Frontend with Cursor** tool view exposed only a few short recent messages,
+not a complete older transcript; attachments/images were not exhaustively
+searched. Do not treat this as proof that no saved password exists anywhere.
+No real login guesses, password reset, reset-email send, user creation,
+profile edit, Firebase API/OAuth call or IAM expansion was performed.
+
+Next is user-performed read-only inspection of the live Firestore `users/<uid>`
+profile documents: identify the account with `role=caretaker`, `status=active`,
+and its email/UID. Confirm whether the user controls its mailbox before planning
+recovery. Password reset/account mutation needs its own explicit authorization;
+the Auth verifier stays Viewer-only. Never change another account's role just
+to obtain a caretaker login. The controlled APK keeps signup/reset/profile
+writes unavailable, as designed. Relevant reference: [Firebase account recovery](https://firebase.google.com/docs/auth/flutter/manage-users#send_a_password_reset_email).
+
+The earlier banner/workflow commit `867587f` and its 13 backlog predecessors
+were successfully pushed to GitHub main, and the remote head was verified at
+that commit. This follow-up remains documentation-only, with prior tests/build
+evidence reused and unrelated local changes preserved; no new live test passed.
+
 Open EFRPS manually. Confirm the banner **Authenticated enrollment test — real
 login, real FCM** and the real-Auth/read-only-live-profile/local-8280 source text.
 Sign in with the existing caretaker. A cached session may already be signed in;

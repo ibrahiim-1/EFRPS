@@ -1464,3 +1464,21 @@ or scanned secret patterns found. This bounded scan does not prove absence of
 all possible secrets. The checkpoint's push result is verified/reported after
 commit. No credential contents, phone operations, OAuth/FCM, live emulator,
 production/billing/IAM changes or test/APK reruns were performed for this change.
+
+### Real login account recovery prerequisite — 2026-10-28
+
+The user provided a live-project Auth Users screenshot showing four accounts
+and reported forgetting their passwords. Caretaker/patient roles are not shown
+there. Accessible older-chat text yielded emulator-only login details, with no
+matching real-account passwords found; the original older chat was not fully
+exposed by the retrieval tool. This is not an exhaustive credential recovery.
+No real passwords, account emails, hashes, reset links or tokens are added here.
+
+Next: manually inspect live `users/<uid>` profile email/role/status to identify
+the existing active caretaker, then establish mailbox access for recovery.
+No account creation/reset, reset email, role promotion, credential-file read,
+OAuth, FCM, live emulator or phone login was performed by the agent. Those
+mutations are not authorized by commit/push or Viewer-key setup permission.
+Prior tests/build results are reused for this docs-only prerequisite checkpoint.
+The preceding banner/rule checkpoint `867587f` and local backlog were pushed
+successfully and its GitHub main head verified before this follow-up.
