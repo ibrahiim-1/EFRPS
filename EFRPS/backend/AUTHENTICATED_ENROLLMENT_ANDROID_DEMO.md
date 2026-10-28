@@ -472,6 +472,26 @@ fixture, start the separate-key 18272 backend, and prepare the verified wireless
 device's HTTP mapping before pressing enrollment. No application code changed;
 tests/APK are reused, and old accounts/services/data remain untouched.
 
+### User-reported dedicated emulator startup — 2026-10-28
+
+The user reported the expected All emulators ready/Firestore 127.0.0.1:8280
+output after the saved-state-aware startup instructions. This is user-reported
+startup evidence without a screenshot, not an agent storage query or proof of
+export/restore durability. The first CMD should remain open; no shutdown/export
+or reset is part of this checkpoint. It does not establish that the selected
+caretaker fixture exists or that the backend/FCM path is ready.
+
+Next: in a second CMD set `FIRESTORE_EMULATOR_HOST=127.0.0.1:8280` and the exact
+new Auth UID, then run `setup_authenticated_enrollment_profile` with the explicit
+create-missing flag. Expected outcome is `profile_setup=created_missing`, or
+`profile_setup=left_existing` for an already eligible fixture. Other roles/status
+refuse rather than being promoted. This is local emulator role data for the
+backend test; it neither creates an Auth account nor edits the live profile.
+The helper's outcome strings were checked in source, not by running it against
+the live emulator. Fixture setup, separate-key listener, reverse mapping and
+enrollment remain pending. No code changed, tests/APK were reused, and no agent
+Firebase/emulator/credential/phone operation was performed.
+
 Open EFRPS manually. Confirm the banner **Authenticated enrollment test — real
 login, real FCM** and the real-Auth/read-only-live-profile/local-8280 source text.
 Sign in with the existing caretaker. A cached session may already be signed in;

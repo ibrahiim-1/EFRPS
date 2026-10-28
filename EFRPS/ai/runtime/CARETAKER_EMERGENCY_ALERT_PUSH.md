@@ -1550,3 +1550,15 @@ operation was performed by the agent. Next is the user's saved-state-aware
 Firestore startup on 8280, then the explicit missing local caretaker fixture,
 separate-key backend and HTTP reverse mapping before enrollment. Existing
 services, data and old accounts are preserved; tests/build remain reused.
+
+### User-reported 8280 emulator startup — 2026-10-28
+
+The user reported the expected ready output for the dedicated 8280 Firestore
+emulator. This is user-reported startup without a screenshot or agent query;
+saved export/restore durability is not tested. Keep that terminal running.
+Next is the explicit create-missing local caretaker fixture for the selected
+real Auth UID in a second CMD. Its source-defined outcomes are created_missing
+or left_existing; it never promotes an ineligible profile or changes live Auth/
+Firestore. Backend, HTTP reverse mapping, enrollment and cleanup remain pending.
+This docs-only checkpoint reuses unchanged tests/build evidence and does not
+start/query/reset an emulator, read credentials or operate the phone as agent.
