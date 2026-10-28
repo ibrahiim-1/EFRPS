@@ -1589,3 +1589,14 @@ missing HTTP 18272 without rebind before explicit enrollment. No device/HTTP
 probe, credential read, live agent operation or tests/build rerun occurred in
 this docs-only milestone. Confirmation, sanitized inspection and cleanup remain
 unverified; existing services/mappings/data are preserved.
+
+### User-provided wireless reconnection — 2026-10-28
+
+After a pasted offline mDNS device result, the user reconnected to the phone's
+current connection endpoint. The next pasted list shows the IP and mDNS entries
+both in device state for the expected model. This is user-provided output, not
+an agent query or proof of backend HTTP connectivity. Use the current IP target
+explicitly to avoid ambiguous multiple-device commands. Inspect reverse mappings
+and add only absent 18272 with no-rebind; preserve correct/existing mappings and
+both backend terminals. No reset/reinstall, code/test/build or live agent
+operation was performed. Mapping, real enrollment and cleanup remain pending.

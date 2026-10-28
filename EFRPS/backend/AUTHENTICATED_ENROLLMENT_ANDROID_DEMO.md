@@ -533,6 +533,25 @@ enrollment before the correct mapping is confirmed. No agent device/network
 probe or live HTTP request was performed; tests/build were reused for this
 docs-only checkpoint. Real confirmation/inspection/cleanup remain pending.
 
+### User-provided wireless reconnection result — 2026-10-28
+
+The next pasted device list initially showed the prior wireless mDNS target
+offline. The user then supplied the phone's current connection endpoint from
+Wireless debugging and ran the explicit reconnect instruction. The subsequent
+device list shows both that IP endpoint and the known mDNS identifier with
+status device and the expected phone model. This is user-provided output, not
+an agent device query, independent identity check or HTTP connectivity test.
+The temporary LAN endpoint is not copied into Git.
+
+Use the selected current IP target explicitly with `-s` in CMD 3; do not use
+an untargeted reverse command while two entries are listed. Inspect existing
+reverse mappings first. Preserve an existing correct 18272-to-18272 mapping;
+add it with `--no-rebind` only when that phone port is unused. An existing
+different mapping must be reported instead of replaced. Keep other mappings
+and both backend terminals intact. Mapping verification, enrollment, Auth/FCM
+confirmation and cleanup remain pending. No code, tests/APK, ADB server reset,
+agent phone/HTTP/credential operation or existing service/data changed here.
+
 Open EFRPS manually. Confirm the banner **Authenticated enrollment test — real
 login, real FCM** and the real-Auth/read-only-live-profile/local-8280 source text.
 Sign in with the existing caretaker. A cached session may already be signed in;
