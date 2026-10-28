@@ -552,6 +552,31 @@ and both backend terminals intact. Mapping verification, enrollment, Auth/FCM
 confirmation and cleanup remain pending. No code, tests/APK, ADB server reset,
 agent phone/HTTP/credential operation or existing service/data changed here.
 
+### User-provided HTTP reverse mapping — 2026-10-28
+
+The user pasted the selected wireless target's reverse list showing
+`host-29 tcp:18272 tcp:18272`. This supports the configured phone-to-host HTTP
+mapping, not an independently tested request, backend Auth access or FCM delivery.
+The transport label is not the Firebase identity. No mappings were changed or
+queried by the agent, and no Firestore/LAN fallback is needed.
+
+Next is the user's first explicit enrollment attempt in the foreground app
+while both backend terminals, Wi-Fi and Wireless debugging remain available.
+The button starts real token verification and FCM challenge delivery; registration
+still persists only in emulator 8280 with the operator role fixture. Tap once,
+allow notification permission if requested, keep the app foreground while it
+waits, and report the status/request/generation/active display. Expected success
+is Device enrolled for notifications and Local enrollment Registered with an
+active generation, not permission granted or send acceptance alone. Remain
+signed in for the subsequent read-only emulator inspection before cleanup.
+If waiting/error/uncertainty persists, preserve state and report the sanitized
+display rather than repeat, restart or sign out to clear it.
+
+Enrollment has not yet been reported performed. No code changed or tests/APK
+were rerun; no agent credential read, Google/Auth/FCM request, emulator query
+or phone operation occurred. First confirmation, inspection, same-generation
+sign-out cleanup and restart-after-cleanup remain pending.
+
 Open EFRPS manually. Confirm the banner **Authenticated enrollment test — real
 login, real FCM** and the real-Auth/read-only-live-profile/local-8280 source text.
 Sign in with the existing caretaker. A cached session may already be signed in;

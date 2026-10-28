@@ -1600,3 +1600,18 @@ explicitly to avoid ambiguous multiple-device commands. Inspect reverse mappings
 and add only absent 18272 with no-rebind; preserve correct/existing mappings and
 both backend terminals. No reset/reinstall, code/test/build or live agent
 operation was performed. Mapping, real enrollment and cleanup remain pending.
+
+### User-provided 18272 HTTP mapping — 2026-10-28
+
+The user pasted `host-29 tcp:18272 tcp:18272` from the selected target's reverse
+list. This is user-provided mapping evidence, not an agent device/HTTP probe or
+successful Auth/FCM result. Next is one explicit foreground enrollment attempt,
+which invokes real token verification and FCM challenge delivery with emulator
+registration/operator-fixture authorization. Watch confirmed app state and keep
+the session for read-only registration inspection before sign-out cleanup.
+Preserve waiting/uncertain state instead of repeating or restarting.
+
+No attempt/result has yet been reported and no live agent operation or tests/
+APK rerun occurred. Confirmation, sanitized inspection, exact-generation cleanup
+and restart-after-cleanup remain unverified for this composition; prior evidence
+is reused separately.
