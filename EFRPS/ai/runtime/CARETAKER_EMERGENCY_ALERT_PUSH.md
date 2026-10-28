@@ -1562,3 +1562,15 @@ or left_existing; it never promotes an ineligible profile or changes live Auth/
 Firestore. Backend, HTTP reverse mapping, enrollment and cleanup remain pending.
 This docs-only checkpoint reuses unchanged tests/build evidence and does not
 start/query/reset an emulator, read credentials or operate the phone as agent.
+
+### User-provided 8280 caretaker fixture result — 2026-10-28
+
+The pasted setup result reports created_missing for the selected UID in the
+8280 Firestore emulator, explicitly labeled operator_emulator_fixture and
+not_production_role_verification. This is user-provided output, not an agent
+query or production role/durability verification. Identifying UID is omitted.
+Next is the same-terminal, explicit separate-key real-Auth/real-FCM backend
+startup using the proposed demo policy. Its ready line must leave Auth access
+unverified until a request. Credential contents remain unread by the agent;
+HTTP mapping, real confirmation, persistence inspection and cleanup are pending.
+No code/tests/build or live agent operation changed for this docs-only milestone.

@@ -492,6 +492,26 @@ the live emulator. Fixture setup, separate-key listener, reverse mapping and
 enrollment remain pending. No code changed, tests/APK were reused, and no agent
 Firebase/emulator/credential/phone operation was performed.
 
+### User-provided local fixture result — 2026-10-28
+
+The user pasted `profile_setup=created_missing` output for the selected new UID,
+with storage labeled firestore_emulator, host 127.0.0.1:8280 and role source
+operator_emulator_fixture/not_production_role_verification. This is user-provided
+command output, not an agent emulator query or production role authorization.
+It supports local fixture creation in the running stack, not export/restore
+durability, backend credential access, real ID-token verification or FCM receipt.
+The actual identifying UID is not copied into this checkpoint.
+
+Next: keep CMD 1 running and use the same CMD 2 environment (8280 host and
+selected UID). Clear only its Auth-emulator variable, select the two distinct
+external Auth-reader/FCM sender JSON paths, and start `serve_authenticated_enrollment`
+with both real flags and `--policy proposed_default`. Manual startup reads those
+files locally after the bind/profile guards; the agent does not read them.
+Expected ready line retains `auth_access=not_yet_verified`; readiness is not
+proof of successful Google Auth permission or a real enrollment. Reverse mapping,
+explicit enrollment, inspection and exact-generation cleanup remain pending.
+No code changed or tests/APK were rerun; no agent live operation occurred.
+
 Open EFRPS manually. Confirm the banner **Authenticated enrollment test — real
 login, real FCM** and the real-Auth/read-only-live-profile/local-8280 source text.
 Sign in with the existing caretaker. A cached session may already be signed in;
