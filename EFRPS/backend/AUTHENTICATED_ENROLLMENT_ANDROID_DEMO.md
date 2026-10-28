@@ -422,6 +422,31 @@ The source schema/builder was rechecked; no code changed, unchanged tests/APK
 were reused, and no agent credential/Firebase/phone operation occurred. Existing
 accounts, links, services and saved emulator state remain outside this checkpoint.
 
+### Matching directory screenshot checkpoint — 2026-10-28
+
+The latest user screenshot shows the saved new-UID document in the root
+`caretakerDirectory` collection of the default database. All seven expected
+fields are visible: the matching `caretakerId`, same display name as the profile,
+trimmed/lowercase `nameKey`, first-six-UID-character `disambiguator`, exact
+`active` status, and timestamp-rendered creation/update metadata. The slightly
+later update time is compatible with manual field entry. Identifying values
+are not copied into Git. The source directory builder was checked against the
+displayed values; this is screenshot-supported state, not an agent Firestore
+query, directory-search/relationship test, or successful phone login.
+
+Both intended new live documents now have screenshot evidence. Next is the
+user's real sign-in on the installed controlled APK, using the newly selected
+email and the password saved privately. Confirm Signed-in UID matches the new
+Auth UID, Local enrollment remains Not registered, and the enrollment control
+appears after a server-confirmed active caretaker profile. Keep internet on and
+do not press enrollment until the 8280 fixture, 18272 listener and selected
+device's HTTP reverse mapping have been prepared. Report a sanitized error
+instead of changing rules or roles if login/profile readiness fails.
+
+No code changed or tests/APK were rerun; prior evidence is reused. No password,
+credential read, agent Firebase/phone operation, backend Auth check, emulator
+query, FCM send or old-account cleanup occurred for this docs-only milestone.
+
 Open EFRPS manually. Confirm the banner **Authenticated enrollment test — real
 login, real FCM** and the real-Auth/read-only-live-profile/local-8280 source text.
 Sign in with the existing caretaker. A cached session may already be signed in;

@@ -1519,3 +1519,19 @@ unverified. Next is its user-performed seven-field creation/inspection, then
 phone login. No code, tests/APK, credentials, agent Firebase/phone operations,
 existing account/link data, services or emulator state changed for this docs-only
 milestone. Prior automated/build evidence is reused separately.
+
+### Matching caretaker directory screenshot — 2026-10-28
+
+The user's default-database screenshot now shows the matching root directory
+document with all seven expected fields. UID/name matching, lowercase name key,
+six-character disambiguator, active status and timestamp-rendered metadata align
+with the source builder and the preceding profile screenshot. Identifying data
+and passwords are omitted. This supports the two saved live documents, not
+client search/link behavior, phone sign-in, server profile freshness, emulator
+fixture readiness, backend token verification or FCM registration.
+
+Next is user-performed real login on the controlled APK, then a screenshot of
+the expected UID and Not registered state with enrollment available. Enrollment
+must wait for the local fixture/listener/reverse setup. No code/test/build,
+credentials, agent Firebase/phone operations, live emulator state, old accounts
+or linked records changed in this docs-only milestone. Prior evidence is reused.
