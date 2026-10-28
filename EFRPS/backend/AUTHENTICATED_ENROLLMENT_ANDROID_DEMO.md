@@ -399,6 +399,29 @@ was performed by the agent. Both profile documents, real login, backend access
 and enrollment remain unverified. Next is the user's first `users/<new-uid>`
 document creation/screenshot, then the directory document and manual login.
 
+### Live caretaker profile screenshot checkpoint — 2026-10-28
+
+The user first showed the new UID's saved profile with four string fields and
+a trailing space in the role, then reported correcting that space. The latest
+Firestore console screenshot in the default database shows all six planned
+fields: the intended display name/email, exact `caretaker` role, `active` status,
+and timestamp-rendered `createdAt`/`updatedAt`. The update time is slightly later
+than creation; that is compatible with the parser and subsequent field edits.
+No timestamp correction is needed merely to make the two times equal.
+
+This is screenshot-supported live profile state, not an agent Firestore read,
+phone login/profile-freshness result, emulator fixture, Auth verification or
+FCM confirmation. No identifying field values/passwords are copied into Git.
+The existing root `caretakerDirectory` collection is visible, but the matching
+new-UID directory document has not been shown. Next is user-performed creation
+or inspection of that exact root directory document, following the seven-field
+builder specification above; do not use Start collection under the user profile
+or overwrite an existing directory entry. Then test real login before enrollment.
+
+The source schema/builder was rechecked; no code changed, unchanged tests/APK
+were reused, and no agent credential/Firebase/phone operation occurred. Existing
+accounts, links, services and saved emulator state remain outside this checkpoint.
+
 Open EFRPS manually. Confirm the banner **Authenticated enrollment test — real
 login, real FCM** and the real-Auth/read-only-live-profile/local-8280 source text.
 Sign in with the existing caretaker. A cached session may already be signed in;

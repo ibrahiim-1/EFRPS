@@ -1503,3 +1503,19 @@ No application code changed or tests/APK were rerun. The agent did not read
 credentials, query/write live Firestore, mutate Auth/IAM, send reset email/FCM,
 or operate the phone. Live profile/directory creation and login are pending;
 next is the user's profile-document step followed by directory setup.
+
+### Live caretaker profile screenshot — 2026-10-28
+
+The user corrected a trailing space in the new profile role and supplied a
+Firestore console screenshot showing all six account fields, exact `caretaker`
+and `active` values, and timestamp-rendered metadata. A slightly later update
+time is valid after manual field edits; no equality fix is needed. Identifying
+values/passwords are omitted from this checkpoint. This is screenshot evidence
+of a live profile, not an agent query, successful login, account-session freshness
+check, emulator fixture or Auth/FCM result.
+
+The root directory collection is visible; the matching new-UID entry remains
+unverified. Next is its user-performed seven-field creation/inspection, then
+phone login. No code, tests/APK, credentials, agent Firebase/phone operations,
+existing account/link data, services or emulator state changed for this docs-only
+milestone. Prior automated/build evidence is reused separately.
