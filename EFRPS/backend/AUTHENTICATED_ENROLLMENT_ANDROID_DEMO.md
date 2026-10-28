@@ -353,6 +353,52 @@ were successfully pushed to GitHub main, and the remote head was verified at
 that commit. This follow-up remains documentation-only, with prior tests/build
 evidence reused and unrelated local changes preserved; no new live test passed.
 
+### Fresh caretaker account reported; profile provisioning prepared — 2026-10-28
+
+The user chose to create a fresh caretaker instead of recovering an old test
+login, and supplied its email and full Firebase Auth UID after the manual Add
+user step. This is user-reported account creation, not an Auth API verification
+or successful phone login. The email, UID and password are not written into this
+runbook. The password was not requested/read. Older account deletion is deferred
+until the new flow works and dependent profiles/links/records are reviewed;
+no old account or document has been deleted or migrated.
+
+The authorized new caretaker needs its own live profile; Authentication alone
+does not assign an app role. For this selected new UID only, manually inspect
+the default Firestore database first. If `users/<new-uid>` already exists, inspect
+it instead of overwriting it. Otherwise add exactly these fields to that path:
+
+- `displayName`: string, the selected trimmed display name.
+- `email`: string, the exact newly created Auth email.
+- `role`: string, `caretaker`.
+- `status`: string, `active`.
+- `createdAt`: Firestore timestamp, the current creation date/time.
+- `updatedAt`: Firestore timestamp, initially the same creation date/time.
+
+The UID is the document ID, not an additional `uid` field; never store the
+password in Firestore. The parser rejects unknown fields and string-valued
+timestamps. The controlled shell reads this profile but cannot create it.
+
+After the profile step, create a matching `caretakerDirectory/<same-new-uid>`
+document to preserve normal caretaker discovery/name-update consistency. Use
+exactly `caretakerId` (new UID), `displayName` (same trimmed name), `nameKey`
+(trimmed/lowercase name), `disambiguator` (first six UID characters), `status`
+(`active`), and timestamp-valued `createdAt`/`updatedAt`. Do not overwrite an
+existing directory document. This mirrors `buildCaretakerDirectoryData` and
+the normal profile service's paired creation; the two manual console writes
+are not atomic, so finish and verify both before using the new account in the
+demo. The separate emulator role fixture still comes later and is not replaced
+by this live profile.
+
+Preparation evidence: source inspection of account parsing/schema/models, the
+normal profile service, directory builder, account-session freshness checks,
+and Firestore rules, plus [Firebase's console guide](https://firebase.google.com/docs/firestore/using-console).
+No code changed; tests/build were reused. No credential read, live Firestore
+read/write, account mutation, role grant, reset email, OAuth/FCM or phone action
+was performed by the agent. Both profile documents, real login, backend access
+and enrollment remain unverified. Next is the user's first `users/<new-uid>`
+document creation/screenshot, then the directory document and manual login.
+
 Open EFRPS manually. Confirm the banner **Authenticated enrollment test — real
 login, real FCM** and the real-Auth/read-only-live-profile/local-8280 source text.
 Sign in with the existing caretaker. A cached session may already be signed in;

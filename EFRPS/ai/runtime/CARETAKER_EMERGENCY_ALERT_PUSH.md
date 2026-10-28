@@ -1482,3 +1482,24 @@ mutations are not authorized by commit/push or Viewer-key setup permission.
 Prior tests/build results are reused for this docs-only prerequisite checkpoint.
 The preceding banner/rule checkpoint `867587f` and local backlog were pushed
 successfully and its GitHub main head verified before this follow-up.
+
+### Fresh caretaker UID reported; live-profile setup prepared — 2026-10-28
+
+The user chose a fresh caretaker and provided its new Auth email/UID after
+manual account creation. This is user-reported evidence without a screenshot
+or successful login; identifying details/password are not stored in these docs.
+Old accounts remain unchanged pending a separate dependency-aware cleanup.
+
+Source inspection confirms that the live `users/<new-uid>` profile needs the
+six exact account fields (including timestamp-typed metadata) and that normal
+caretaker creation also produces `caretakerDirectory/<same-new-uid>`. The manual
+runbook now specifies both new documents, exact field types and matching name/
+UID-derived directory fields; existing documents must be inspected, not
+overwritten. These two console writes are not atomic and remain user-performed.
+Do not test the new account until both are prepared. Emulator 8280 fixture and
+backend verification remain separate later steps.
+
+No application code changed or tests/APK were rerun. The agent did not read
+credentials, query/write live Firestore, mutate Auth/IAM, send reset email/FCM,
+or operate the phone. Live profile/directory creation and login are pending;
+next is the user's profile-document step followed by directory setup.
