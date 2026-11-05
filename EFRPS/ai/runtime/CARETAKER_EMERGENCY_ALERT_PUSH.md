@@ -1792,9 +1792,18 @@ enrollment-only listener/target behavior is preserved.
 
 Automated/mocked: 117 distinct Flutter checks and 21 Python checks passed across
 focused runs; affected analysis clean. New named recovery debug APK built and
-inspected offline; original named emergency APK preserved. No live agent
-operation, install or actual recovery performed. The user next restarts only
-the 18273 backend, manually installs the recovery APK, checks generation 2,
-explicitly deactivates that generation and inspects active=False. Existing
-services/data and identifiers/secrets remain protected; do not repeat the send.
+inspected offline; original named emergency APK preserved.
+
+Manual recovery: the user pasted backend readiness on 18273 and reported
+installing the recovery APK, finding generation 2 active, and deactivating it.
+Their subsequent live-emulator inspector output for the same request showed
+the confirmed challenge with deliveryAccepted=True and one registration with
+bindingGeneration=2, active=False and matchesChallengeInstallation=True. This
+verifies deactivation of the exact binding via explicit recovery. The phone
+actions are user-reported; the emulator output was supplied by the user.
+Existing automated and build evidence is reused for this documentation checkpoint.
+
+The original failure cause, independent background receipt/open and ordinary
+sign-out/reopen are still unverified. Next, enroll a fresh binding and inspect
+it before preparing a distinct fixture for one background notification test.
 See the recovery section of `backend/AUTHENTICATED_EMERGENCY_ANDROID_DEMO.md`.

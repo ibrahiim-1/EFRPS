@@ -275,10 +275,10 @@ overwriting the earlier named APK to
 (166,418,315 bytes), SHA-256:
 `fdfbeeb93f79e9229e2a893920b8854ea90fc75ad6f8c588eb70d842aa14fe74`.
 Offline aapt verified the same package/debug/launcher/min24/target36. Earlier
-named emergency APK hash remains `c3b6efae...d3cd95`. No recovery APK install or
-manual recovery result yet.
+named emergency APK hash remains `c3b6efae...d3cd95`. The manual result is
+recorded below.
 
-### Next manual gate: generation 2 cleanup
+### Manual procedure: generation 2 cleanup
 
 1. Keep CMD 1 and emulator 8280 running. Stop **only** the emergency backend
    process in CMD 2 with Ctrl+C, then rerun its same 18273 startup command from
@@ -302,3 +302,23 @@ manual recovery result yet.
    before recording manual recovery or changing sessions. New enrollment,
    independently evidenced background delivery, and ordinary sign-out/reopen
    verification remain separate later checks. Never resend the existing fixture.
+
+### Manual result: generation 2 cleanup verified
+
+The user pasted the ready line after restarting the backend on 18273 against
+Firestore emulator 8280. They reported installing the recovery APK, seeing
+generation 2 active in the app, and deactivating it through the cleanup panel.
+Their subsequent read-only emulator output for the same enrollment request
+showed a confirmed challenge with deliveryAccepted=True and exactly one
+registration with bindingGeneration=2, active=False and
+matchesChallengeInstallation=True. This closes the explicit recovery check
+for that binding. The phone actions are user-reported and the emulator result
+is user-provided command output. No new screenshot was supplied for recovery.
+
+The original cleanup failure cause remains unknown. Ordinary sign-out and
+reopen on the recovery build, and receipt and open from an Android background
+notification, remain separate checks. The next test starts by enrolling once
+and inspecting the newly confirmed active binding. Then prepare a fresh
+synthetic fixture, put the app in the background with Home and send that
+fixture once. Open its Android notification and match the new incident ID.
+The existing automated and APK checks cover the same code and build.
