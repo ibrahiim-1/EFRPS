@@ -408,7 +408,6 @@ user-run emulator inspector. This documentation checkpoint reuses prior
 automated and APK verification. Terminated-state delivery, token rotation,
 and normal-app production integration remain separate work.
 
-The next project slice is family email delivery. Trace the existing emergency
-event to the alert worker and identify where to resolve an authorized family
-recipient. Verify one synthetic delivery with a fake mail sender before any
-separately authorized live test. Hospital/Admin remains a separate slice.
+The [family email demo](FAMILY_EMAIL_ALERT_DEMO.md) now verifies the emergency
+and recipient flow with a fake sender. Its manual inbox test is next.
+Hospital/Admin remains a separate slice.
