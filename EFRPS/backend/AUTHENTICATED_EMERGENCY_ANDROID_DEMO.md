@@ -408,6 +408,6 @@ user-run emulator inspector. This documentation checkpoint reuses prior
 automated and APK verification. Terminated-state delivery, token rotation,
 and normal-app production integration remain separate work.
 
-The [family email demo](FAMILY_EMAIL_ALERT_DEMO.md) now verifies the emergency
-and recipient flow with a fake sender. Its manual inbox test is next.
-Hospital/Admin remains a separate slice.
+The [family email demo](FAMILY_EMAIL_ALERT_DEMO.md) has separate offline and
+manual verification, including user-confirmed inbox receipt for a synthetic
+incident. Hospital/Admin remains a separate slice.

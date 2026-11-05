@@ -27,7 +27,7 @@ python -m ai.verification.family_email_demo --dry-run
 python -m unittest ai.verification.verify_family_email_alerts
 ```
 
-Both passed. No live emulator or inbox result has been recorded.
+Both passed. The separate manual result is recorded below.
 
 ## Manual inbox test on Windows
 
@@ -63,6 +63,18 @@ set "FIRESTORE_EMULATOR_HOST=127.0.0.1:8280"
    refusal or uncertain send, retain the status and inspect before trying a
    new fixture.
 
-The live test is explicitly initiated by the operator. It uses synthetic data,
-the local emulator and one Gmail SMTP send. Patient-side email setup, automatic
-dispatch from the normal app, and a live inbox receipt remain separate checks.
+## Manual result — 2026-11-06
+
+- **Live emulator:** The operator's prepare output showed a synthetic fall
+  fixture in local Firestore emulator storage with `no_send`.
+- **Gmail SMTP:** The operator ran one explicit send using the dedicated demo
+  mailbox. CMD returned `family_email=accepted no_automatic_retry`.
+- **Inbox receipt:** The operator reported receiving the message in the test
+  inbox and confirmed that the From address matched the dedicated sender.
+
+This closes the manual inbox test for the controlled demo. Mailbox addresses,
+credentials and the run ID are excluded from this checkpoint. This is a
+documentation update that reuses the five offline checks and dry-run result.
+Patient-side email setup and automatic dispatch from the normal app remain
+separate work. The next presentation slice is the Hospital/Admin workflow,
+starting with the existing role, assignment and incident access rules.
