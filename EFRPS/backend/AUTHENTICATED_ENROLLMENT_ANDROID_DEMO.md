@@ -34,6 +34,24 @@ cleanup is verified. Cleanup, restart behavior, durable emulator export,
 background receipt and token rotation are not established by this checkpoint.
 Earlier dated sections below retain their historical evidence boundaries.
 
+### Same-generation cleanup inspection — 2026-11-05
+
+Following the manual sign-out instruction, the user pasted read-only inspector
+output for the retained UID/request: the challenge remains confirmed with
+deliveryAccepted=True, registration_count=1, bindingGeneration=1, active=False,
+matchesChallengeInstallation=True. Compared with the preceding active=True
+inspection, this supports deactivation of the same generation without deleting
+the historical challenge/registration. Evidence is user-provided live-emulator
+command output; the post-sign-out phone screen was not separately reported or
+shown. No agent query, code change, test rerun, rebuild, credential access,
+FCM send, service reset or data reset occurred. Identifiers remain omitted.
+
+Next is manual force-stop/reopen after this cleanup verification, without
+clearing app data or enrolling again: report the login/local enrollment screen,
+then rerun the same read-only inspector to verify generation 1 stays inactive.
+Restart behavior and durable export remain pending; existing mocked test/build
+evidence is reused for this documentation-only checkpoint.
+
 ## Prepared checkpoint — 2026-10-27
 
 Dedicated target: `frontend/lib/main_authenticated_enrollment_demo.dart`.

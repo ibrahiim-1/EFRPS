@@ -1642,3 +1642,19 @@ and existing services/data preserved. Next is user-performed sign-out and
 read-only verification that this same generation becomes inactive, followed
 by force-stop/reopen only after confirmed cleanup. Those checks and durable
 emulator export remain pending. See the Android demo's latest checkpoint.
+
+### User-provided same-generation sign-out cleanup — 2026-11-05
+
+After the sign-out instruction, the user's pasted read-only inspector output
+retains a confirmed/deliveryAccepted=True challenge and exactly one matching
+registration, generation 1, now active=False. The earlier inspection showed
+that same generation active=True. This supports same-generation emulator
+deactivation while retaining history. The phone's post-sign-out screen was
+not separately reported or shown; this is user-provided command evidence,
+not an agent query or screenshot. Account/request identifiers remain omitted.
+
+Next: manually force-stop/reopen without clearing data or enrolling, report
+the screen and inspect the same generation again for active=False. Restart
+behavior and saved-state export are still unverified. No code/tests/build,
+agent credential/OAuth/FCM/device operations, or service/data resets changed
+for this docs-only checkpoint; prior automated/mocked evidence is reused.
