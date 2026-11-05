@@ -292,6 +292,156 @@ void _expectNoSecrets(Object? value) {
 void main() {
   final worlds = <_World>[];
 
+  test(
+    'unobserved cleanup receipt cannot suppress a future generations failure',
+    () async {
+      final world = await _start();
+      worlds.add(world);
+      world.controller.reconcileVerifiedCleanup(
+        ownerUid: 'care_1',
+        projectId: 'demo-efrps-accounts',
+        androidAppId: kEmergencyAlertPushAndroidAppId,
+        installationId: 'inst_1',
+        bindingGeneration: 3,
+        result: const EnrollmentDeactivateResult(
+          deactivated: false,
+          outcome: 'generation_mismatch',
+          bindingGeneration: 3,
+        ),
+      );
+      world.backend.confirmationBindingGeneration = 3;
+      await world.controller.enroll(registrationToken: _deviceToken);
+      world.controller.receiveChallenge(
+        _challenge(
+          requestId: world.controller.state.enrollmentRequestId!,
+          fingerprint: world.controller.state.tokenFingerprint!,
+        ),
+      );
+      await _until(() => world.controller.state.isRegistered);
+      world.backend.deactivateError = const EnrollmentBackendException(
+        'unauthenticated',
+        statusCode: 401,
+      );
+      world.accountSession.retryProfileObservation();
+      await _until(() => world.backend.deactivateCalls == 1);
+      await _settle();
+      expect(world.controller.state.cleanupUncertain, true);
+    },
+  );
+
+  test(
+    'fresh verified cleanup settles only its matching known generation',
+    () async {
+      final world = await _start();
+      worlds.add(world);
+      world.backend.confirmationBindingGeneration = 2;
+      await world.controller.enroll(registrationToken: _deviceToken);
+      world.controller.receiveChallenge(
+        _challenge(
+          requestId: world.controller.state.enrollmentRequestId!,
+          fingerprint: world.controller.state.tokenFingerprint!,
+        ),
+      );
+      await _until(() => world.controller.state.isRegistered);
+      world.backend.deactivateError = const EnrollmentBackendException(
+        'unauthenticated',
+        statusCode: 401,
+      );
+      world.accountSession.retryProfileObservation();
+      await _until(() => world.controller.state.cleanupUncertain);
+      await _settle();
+      void receipt(String uid, int generation) =>
+          world.controller.reconcileVerifiedCleanup(
+            ownerUid: uid,
+            projectId: 'demo-efrps-accounts',
+            androidAppId: kEmergencyAlertPushAndroidAppId,
+            installationId: 'inst_1',
+            bindingGeneration: generation,
+            result: EnrollmentDeactivateResult(
+              deactivated: true,
+              outcome: 'deactivated',
+              bindingGeneration: generation,
+            ),
+          );
+      receipt('care_other', 2);
+      expect(world.controller.state.cleanupUncertain, true);
+      receipt('care_1', 3);
+      expect(world.controller.state.cleanupUncertain, true);
+      receipt('care_1', 2);
+      expect(world.controller.state.cleanupUncertain, false);
+      expect(world.controller.state.isRegistered, false);
+      _expectNoSecrets(world.controller.state);
+    },
+  );
+
+  test('fresh cleanup does not clear unknown confirmation recovery', () async {
+    final world = await _start();
+    worlds.add(world);
+    await _loseConfirmation(world, generation: 7);
+    world.controller.reconcileVerifiedCleanup(
+      ownerUid: 'care_1',
+      projectId: 'demo-efrps-accounts',
+      androidAppId: kEmergencyAlertPushAndroidAppId,
+      installationId: 'inst_1',
+      bindingGeneration: 7,
+      result: const EnrollmentDeactivateResult(
+        deactivated: true,
+        outcome: 'deactivated',
+        bindingGeneration: 7,
+      ),
+    );
+    expect(world.controller.state.cleanupUncertain, true);
+    expect(world.controller.debugRetainedRecoveryCount, 1);
+  });
+
+  test(
+    'late old cleanup failure cannot undo a newer verified cleanup receipt',
+    () async {
+      final world = await _start(
+        operationTimeout: const Duration(milliseconds: 20),
+      );
+      worlds.add(world);
+      world.backend.confirmationBindingGeneration = 2;
+      await world.controller.enroll(registrationToken: _deviceToken);
+      world.controller.receiveChallenge(
+        _challenge(
+          requestId: world.controller.state.enrollmentRequestId!,
+          fingerprint: world.controller.state.tokenFingerprint!,
+        ),
+      );
+      await _until(() => world.controller.state.isRegistered);
+      final gate = Completer<void>();
+      world.backend.deactivateSteps.add(
+        FakeDeactivateStep(
+          gate: gate,
+          error: const EnrollmentBackendException(
+            'unauthenticated',
+            statusCode: 401,
+          ),
+        ),
+      );
+      world.accountSession.retryProfileObservation();
+      await _until(() => world.controller.state.cleanupUncertain);
+      await _settle();
+      world.controller.reconcileVerifiedCleanup(
+        ownerUid: 'care_1',
+        projectId: 'demo-efrps-accounts',
+        androidAppId: kEmergencyAlertPushAndroidAppId,
+        installationId: 'inst_1',
+        bindingGeneration: 2,
+        result: const EnrollmentDeactivateResult(
+          deactivated: true,
+          outcome: 'deactivated',
+          bindingGeneration: 2,
+        ),
+      );
+      expect(world.controller.state.cleanupUncertain, false);
+      gate.complete();
+      await _settle();
+      expect(world.controller.state.cleanupUncertain, false);
+    },
+  );
+
   tearDown(() async {
     for (final world in worlds) {
       await world.dispose();

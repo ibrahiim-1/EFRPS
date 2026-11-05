@@ -7,6 +7,8 @@ profiles and the exact original relationship must still permit the read.
 from .caretaker_emergency_alert_push import (
     locked_relationship_still_authorizes, push_dispatch_document_id,
     verify_matching_stored_alert,
+    ANDROID_APPLICATION_ID, device_registration_path, registration_document_id,
+    validate_android_registration_dict,
 )
 from .caretaker_emergency_alerts import build_emergency_alert_payload, emergency_alert_path
 from .errors import PublicationValidationError
@@ -18,6 +20,8 @@ from .timestamps import parse_naive_timestamp_text
 
 READ_ACTION = 'read_emergency_incident'
 READ_PATH = '/v1/emergency-incidents:read'
+BINDING_READ_ACTION = 'read_owned_device_binding'
+BINDING_READ_PATH = '/v1/device-registrations:read'
 _FIELDS = frozenset({'pushDispatchId', 'linkId', 'fallDocumentId'})
 _FALL_FIELDS = frozenset({
     'schemaVersion', 'patientId', 'sourceNamespace', 'sourceRecordKey',
@@ -32,16 +36,44 @@ class AuthorizedEmergencyIncidentService:
         self.storage = storage
 
     def handle(self, action, *, id_token, body):
-        if action != READ_ACTION:
+        if action not in (READ_ACTION, BINDING_READ_ACTION):
             return self.enrollment.handle(action, id_token=id_token, body=body)
         try:
             # Reuse the selected verifier, including revocation and UID guard.
             uid = self.enrollment._verified_uid(id_token)
-            return 200, self._read(uid, body)
+            return 200, (self._binding(uid, body) if action == BINDING_READ_ACTION else self._read(uid, body))
         except RegistrationConfirmationRejected as exc:
             return exc.status, {'error': exc.code}
         except (PublicationValidationError, KeyError, TypeError, ValueError):
             return 403, {'error': 'incident_unavailable'}
+
+    def _binding(self, uid, body):
+        # Cleanup stays available after profile removal/role change, as does
+        # existing exact-generation deactivate. Auth/selected owner still apply.
+        if not isinstance(body, dict) or set(body) != {'projectId', 'androidAppId', 'installationId'}:
+            raise RegistrationConfirmationRejected(400, 'invalid_argument')
+        if body['projectId'] != self.enrollment.project_id or body['androidAppId'] != ANDROID_APPLICATION_ID:
+            raise RegistrationConfirmationRejected(400, 'invalid_argument')
+        installation = body['installationId']
+        if not isinstance(installation, str) or installation != installation.strip():
+            raise RegistrationConfirmationRejected(400, 'invalid_argument')
+        require_safe_document_id(installation, field='installationId')
+        document_id = registration_document_id(project_id=self.enrollment.project_id,
+                                               owner_uid=uid, installation_id=installation)
+        stored = self.storage.get(device_registration_path(uid, document_id))
+        public = None
+        if stored is not None:
+            registration = validate_android_registration_dict(stored.data)
+            if (registration.owner_uid != uid or registration.project_id != self.enrollment.project_id
+                    or registration.android_app_id != ANDROID_APPLICATION_ID
+                    or registration.installation_id != installation
+                    or registration.registration_doc_id != document_id):
+                raise RegistrationConfirmationRejected(403, 'incident_unavailable')
+            public = {'registrationDocId': document_id,
+                      'bindingGeneration': registration.binding_generation, 'active': registration.active}
+        return {'schemaVersion': 1, 'projectId': self.enrollment.project_id,
+                'androidAppId': ANDROID_APPLICATION_ID, 'ownerUid': uid,
+                'installationId': installation, 'registration': public}
 
     def _read(self, uid, body):
         if not isinstance(body, dict) or set(body) != _FIELDS:

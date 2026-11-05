@@ -1770,3 +1770,31 @@ review its output, then one explicitly opted-in send and matching phone result.
 Keep the app/session/services running. Prior automated/mocked tests, analysis
 and APK evidence are reused; no code/build/test rerun, agent credential/OAuth/
 FCM/emulator/device operation, reset, deployment, billing or IAM change occurred.
+
+### Matching manual incident and owner-only cleanup recovery — 2026-11-05
+
+The user prepared the local synthetic processor fixture and pasted
+worker_attempts=1, fcm_accepted=1, errors=0 from their explicit send. A phone
+screenshot shows the matching incident ID and help-requested details. This
+supports authorized incident display after the manual emergency send; the
+precise receipt mode and action order are not independently established.
+The screenshot also shows Not registered and the cleanup-uncertain warning.
+The user's next inspector output retained the matching confirmed challenge and
+generation 2 active=True. No cleanup success or original failure cause is claimed.
+
+Prepared explicit recovery in the controlled Android target only: verified
+owner/installation binding metadata lookup, then the existing exact-generation
+deactivate with a fresh same-owner credential. No startup lookup, reenrollment,
+automatic retry, ownership release, or clinical authorization from this read.
+Receipt reconciliation affects only known matching bindings/obligations; it
+preserves unknown confirmations and fences older late failures. The original
+enrollment-only listener/target behavior is preserved.
+
+Automated/mocked: 117 distinct Flutter checks and 21 Python checks passed across
+focused runs; affected analysis clean. New named recovery debug APK built and
+inspected offline; original named emergency APK preserved. No live agent
+operation, install or actual recovery performed. The user next restarts only
+the 18273 backend, manually installs the recovery APK, checks generation 2,
+explicitly deactivates that generation and inspects active=False. Existing
+services/data and identifiers/secrets remain protected; do not repeat the send.
+See the recovery section of `backend/AUTHENTICATED_EMERGENCY_ANDROID_DEMO.md`.

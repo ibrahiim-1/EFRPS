@@ -112,6 +112,22 @@ class AuthenticatedEnrollmentController extends ChangeNotifier {
   AuthenticatedEnrollmentAction get action => _action;
   bool get busy => _busy;
 
+  void reconcileVerifiedCleanup({
+    required String ownerUid,
+    required String projectId,
+    required String androidAppId,
+    required String installationId,
+    required int bindingGeneration,
+    required EnrollmentDeactivateResult result,
+  }) => _enrollment.reconcileVerifiedCleanup(
+    ownerUid: ownerUid,
+    projectId: projectId,
+    androidAppId: androidAppId,
+    installationId: installationId,
+    bindingGeneration: bindingGeneration,
+    result: result,
+  );
+
   bool get isEnabled =>
       !_disposed &&
       isEmergencyAlertPushRuntimeEligible &&

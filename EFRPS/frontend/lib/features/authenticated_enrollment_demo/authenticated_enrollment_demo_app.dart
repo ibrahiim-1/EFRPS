@@ -9,6 +9,7 @@ import '../caretaker/presentation/authenticated_enrollment_panel.dart';
 import 'authenticated_enrollment_demo_config.dart';
 import 'authenticated_enrollment_demo_scope.dart';
 import 'authenticated_emergency_panel.dart';
+import 'authenticated_device_cleanup_panel.dart';
 
 /// A controlled shell: existing login form and enrollment, no write workflows.
 /// The owner disposes [scope]; this widget only borrows it.
@@ -66,6 +67,9 @@ class AuthenticatedEnrollmentDemoApp extends StatelessWidget {
                     Text(message),
                   if (ready && scope.emergency != null)
                     AuthenticatedEmergencyPanel(controller: scope.emergency!),
+                  if (scope.cleanup != null &&
+                      scope.authSession.currentIdentity != null)
+                    AuthenticatedDeviceCleanupPanel(controller: scope.cleanup!),
                   if (!ready && scope.authSession.currentIdentity != null)
                     TextButton(
                       onPressed: scope.accountSession.retryProfileObservation,

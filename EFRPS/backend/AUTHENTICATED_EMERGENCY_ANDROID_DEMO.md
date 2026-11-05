@@ -222,5 +222,83 @@ assume the foreground result proves background/cold delivery.
 Finally sign out and inspect the same enrollment Request/Generation for inactive
 cleanup. Only then perform the earlier reopen-after-cleanup check. Preserve the
 emulator export directory; graceful export/durability is a separate manual check.
-Family email, Hospital/Admin, recorded-sensor integration, active-binding recovery
-and normal-app production integration remain future work under the seven-day plan.
+Family email, Hospital/Admin, recorded-sensor integration, automatic active-binding
+restoration and normal-app production integration remain future work under the
+seven-day plan. Explicit cleanup recovery is described below.
+
+## Manual receipt and cleanup recovery checkpoint — 2026-11-05
+
+The user supplied the synthetic-fixture preparation output, then
+`worker_attempts=1 fcm_accepted=1 errors=0` from their explicit send. The phone
+screenshot shows Emergency: help requested and the matching prepared incident
+ID. This is user-provided transport acceptance plus screenshot-supported
+authorized incident display; it does not establish the exact foreground vs
+background receipt mode or full action sequence. IDs and screenshots stay
+outside Git. The fixture remains synthetic processor evidence, not sensor data.
+
+That same screenshot shows Not registered and the cleanup-uncertain warning.
+The subsequent user-run inspector still showed matching generation 2 active=True
+and the confirmed challenge. Thus cleanup was unresolved; incident display alone
+did not establish cleanup. The original trigger/failure cause is unconfirmed.
+No agent credential read, live Auth/FCM, phone operation, emulator mutation,
+reset, deployment, IAM or billing change occurred in preparing recovery.
+
+### Explicit same-owner recovery
+
+The emergency-only 18273 listener now adds `POST /v1/device-registrations:read`.
+It verifies the same real owner token, reads only the requested fixed installation
+under that UID, and returns bounded binding metadata (generation, active flag and
+document identity). No token, fingerprint, proof, list or mutation is returned.
+This read is for cleanup and can work after profile removal, as can the existing
+owner-authenticated deactivate endpoint. It does not grant clinical access.
+The old enrollment-only listener/target still selects no recovery route/UI.
+
+The recovery app offers **Check this device registration**, followed by explicit
+deactivation of the displayed generation using a fresh same-owner credential.
+Nothing looks up or mutates a binding automatically at startup, and there is no
+new enrollment or send. A generation mismatch requires another explicit check
+and never selects/deactivates the newer binding automatically. Token ownership
+is retained. Exact verified receipts can settle a matching local cleanup warning
+and fence older late failures; unknown confirmation obligations remain unresolved.
+Receipts for unobserved generations cannot suppress their future failures.
+App replacement alone does not establish an inactive server binding.
+
+Verification: **117 distinct Flutter checks passed across focused runs** (12
+cleanup controller/UI/HTTP checks, four new proof reconciliation regressions and
+101 affected existing cases). The unobserved-receipt regression reproduced and
+then verified the fencing fix. **21 Python read/HTTP checks passed**, including
+six new owned-binding/route cases. Uses fake credentials, scripted HTTP and
+in-memory storage. Affected-file analysis clean. Existing unrelated suites
+were reused. New target build passed with the same flags above; copied without
+overwriting the earlier named APK to
+`frontend/build/app/outputs/flutter-apk/app-authenticated-emergency-recovery-debug.apk`
+(166,418,315 bytes), SHA-256:
+`fdfbeeb93f79e9229e2a893920b8854ea90fc75ad6f8c588eb70d842aa14fe74`.
+Offline aapt verified the same package/debug/launcher/min24/target36. Earlier
+named emergency APK hash remains `c3b6efae...d3cd95`. No recovery APK install or
+manual recovery result yet.
+
+### Next manual gate: generation 2 cleanup
+
+1. Keep CMD 1 and emulator 8280 running. Stop **only** the emergency backend
+   process in CMD 2 with Ctrl+C, then rerun its same 18273 startup command from
+   step 1 above with the same selected UID and external credential paths. This
+   loads the new read route; it does not reset emulator state or send FCM.
+2. After the ready line, keep the existing correct 18273 reverse mapping.
+   Manually install the recovery APK over the same package using the current
+   confirmed device target in CMD 3 (no uninstall or data clear):
+
+```cmd
+"%EFRPS_ADB%" -s "%EFRPS_DEMO_SERIAL%" install -r "D:\BAHRIA\SEMESTER #07\Project - 1\EFRPS\frontend\build\app\outputs\flutter-apk\app-authenticated-emergency-recovery-debug.apk"
+```
+
+3. Open with the same caretaker login; do not enroll or prepare/send a new
+   alert. Tap **Check this device registration** and verify the displayed
+   generation is 2. If it is active, tap **Deactivate generation 2** once;
+   if already inactive, **Confirm cleanup for generation 2** verifies that exact
+   binding. Stop and report other generation/missing/failed output.
+4. Rerun the read-only inspector for the existing generation-2 enrollment
+   request retained in CMD 3. Require the matching generation 2 `active=False`
+   before recording manual recovery or changing sessions. New enrollment,
+   independently evidenced background delivery, and ordinary sign-out/reopen
+   verification remain separate later checks. Never resend the existing fixture.

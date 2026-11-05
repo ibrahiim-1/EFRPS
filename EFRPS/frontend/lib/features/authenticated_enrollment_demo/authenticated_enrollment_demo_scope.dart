@@ -9,6 +9,7 @@ import '../../core/auth/auth_service.dart';
 import '../../core/auth/auth_session_controller.dart';
 import '../../core/auth/firebase_auth_service.dart';
 import '../../core/push/authenticated_enrollment_controller.dart';
+import '../../core/push/authenticated_device_cleanup_controller.dart';
 import '../../core/push/authenticated_emergency_alert_controller.dart';
 import '../../core/push/authenticated_emergency_incident_reader.dart';
 import '../../core/push/push_messaging_adapter.dart';
@@ -34,6 +35,7 @@ class AuthenticatedEnrollmentDemoScope {
     required PushBridgeTransport transport,
     EmergencyIncidentReader? emergencyReader,
     PushMessagingAdapter? messaging,
+    OwnedDeviceBindingLookup? cleanupLookup,
   }) : auth = ExistingAccountOnlyAuthService(authService),
        profiles = ReadOnlyEnrollmentProfileService(profileService) {
     if (config.emergencyDemo &&
@@ -45,12 +47,13 @@ class AuthenticatedEnrollmentDemoScope {
       authSession: authSession,
       profileService: profiles,
     );
+    final enrollmentBackend = HttpProofOfReceiptEnrollmentBackend(
+      destination: config.destination,
+      transport: transport,
+    );
     enrollment = AuthenticatedEnrollmentController(
       accountSession: accountSession,
-      backend: HttpProofOfReceiptEnrollmentBackend(
-        destination: config.destination,
-        transport: transport,
-      ),
+      backend: enrollmentBackend,
       credentials: credentials,
       tokens: tokens,
       messages: messages,
@@ -62,6 +65,22 @@ class AuthenticatedEnrollmentDemoScope {
             accountSession: accountSession,
             reader: emergencyReader!,
             messaging: messaging!,
+          )
+        : null;
+    cleanup = config.emergencyDemo
+        ? AuthenticatedDeviceCleanupController(
+            accountSession: accountSession,
+            credentials: credentials,
+            lookup:
+                cleanupLookup ??
+                HttpOwnedDeviceBindingLookup(
+                  base: config.base,
+                  credentials: credentials,
+                  transport: transport,
+                ),
+            backend: enrollmentBackend,
+            enrollment: enrollment,
+            installationId: config.installationId,
           )
         : null;
   }
@@ -114,8 +133,10 @@ class AuthenticatedEnrollmentDemoScope {
   late final AccountSessionController accountSession;
   late final AuthenticatedEnrollmentController enrollment;
   late final AuthenticatedEmergencyAlertController? emergency;
+  late final AuthenticatedDeviceCleanupController? cleanup;
 
   void dispose() {
+    cleanup?.dispose();
     emergency?.dispose();
     enrollment.dispose();
     accountSession.dispose();

@@ -244,6 +244,8 @@ class ProofOfReceiptEnrollmentController extends ChangeNotifier {
   _BoundRegistration? _bound;
   final List<EnrollmentUnresolvedOperation> _operations =
       <EnrollmentUnresolvedOperation>[];
+  final Set<String> _verifiedCleanups = <String>{};
+  final Map<String, int> _inFlightCleanups = <String, int>{};
   final Map<String, _ReconciliationHold> _holds =
       <String, _ReconciliationHold>{};
   int _generation = 0;
@@ -253,6 +255,72 @@ class ProofOfReceiptEnrollmentController extends ChangeNotifier {
 
   ProofOfReceiptEnrollmentState get state => _state;
   int get generation => _generation;
+
+  /// Applies an exact-generation response from a fresh owner-authenticated
+  /// cleanup request. Does not settle unknown confirm outcomes or adopt a
+  /// binding. A late failure from the older cleanup cannot undo this receipt.
+  void reconcileVerifiedCleanup({
+    required String ownerUid,
+    required String projectId,
+    required String androidAppId,
+    required String installationId,
+    required int bindingGeneration,
+    required EnrollmentDeactivateResult result,
+  }) {
+    if (_disposed ||
+        _credentials.currentUid != ownerUid ||
+        _accountSession.currentIdentity?.uid != ownerUid ||
+        projectId != emergencyAlertPushEnvironment ||
+        androidAppId != kEmergencyAlertPushAndroidAppId ||
+        bindingGeneration < 1 ||
+        result.bindingGeneration != bindingGeneration) {
+      return;
+    }
+    final inactive =
+        result.deactivated &&
+        const {'deactivated', 'already_inactive'}.contains(result.outcome);
+    final absent =
+        !result.deactivated &&
+        const {'not_found', 'generation_mismatch'}.contains(result.outcome);
+    if (!inactive && !absent) return;
+    final operationId = _bindingOperationId(
+      ownerUid: ownerUid,
+      installationId: installationId,
+      bindingGeneration: bindingGeneration,
+    );
+    final bound = _bound;
+    final knownBinding =
+        bound != null &&
+        bound.ownerUid == ownerUid &&
+        bound.installationId == installationId &&
+        bound.bindingGeneration == bindingGeneration;
+    if (!knownBinding &&
+        !_inFlightCleanups.containsKey(operationId) &&
+        !_operations.any((operation) => operation.operationId == operationId)) {
+      return;
+    }
+    _verifiedCleanups.add(operationId);
+    _operations.removeWhere(
+      (operation) => operation.operationId == operationId,
+    );
+    if (knownBinding) {
+      bound.credential.release();
+      _bound = null;
+    }
+    final registration = _state.registration;
+    if (registration != null &&
+        registration.ownerUid == ownerUid &&
+        registration.installationId == installationId &&
+        registration.bindingGeneration == bindingGeneration) {
+      _emit(
+        const ProofOfReceiptEnrollmentState(
+          phase: ProofOfReceiptEnrollmentPhase.idle,
+        ),
+      );
+    } else {
+      _emit(_state);
+    }
+  }
 
   /// Starts one enrollment for [registrationToken].
   ///
@@ -849,6 +917,11 @@ class ProofOfReceiptEnrollmentController extends ChangeNotifier {
       installationId: installationId,
       bindingGeneration: bindingGeneration,
     );
+    _inFlightCleanups.update(
+      operationId,
+      (count) => count + 1,
+      ifAbsent: () => 1,
+    );
     void settle(EnrollmentDeactivateResult result) {
       const settled = <String>{
         'deactivated',
@@ -914,6 +987,12 @@ class ProofOfReceiptEnrollmentController extends ChangeNotifier {
         ),
       );
     } finally {
+      final remaining = (_inFlightCleanups[operationId] ?? 1) - 1;
+      if (remaining <= 0) {
+        _inFlightCleanups.remove(operationId);
+      } else {
+        _inFlightCleanups[operationId] = remaining;
+      }
       if (releaseCredential) {
         credential.release();
       }
@@ -1147,7 +1226,13 @@ class ProofOfReceiptEnrollmentController extends ChangeNotifier {
   }
 
   void _addOperation(EnrollmentUnresolvedOperation operation) {
-    _operations.removeWhere((item) => item.operationId == operation.operationId);
+    if (operation.reason == 'cleanup_failed' &&
+        _verifiedCleanups.contains(operation.operationId)) {
+      return;
+    }
+    _operations.removeWhere(
+      (item) => item.operationId == operation.operationId,
+    );
     _operations.add(operation);
     if (!_disposed) {
       _emit(_state);
