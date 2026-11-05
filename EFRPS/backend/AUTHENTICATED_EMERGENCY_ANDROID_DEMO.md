@@ -93,10 +93,35 @@ Offline aapt confirmed package `com.example.efrps_mobile`, debug flag, launcher,
 minimum SDK 24 and target SDK 36. Older named enrollment APK hashes remain
 `fbd13e9c...3356f` and `a8d6e58f...60b64`; neither was overwritten. APKs are ignored.
 
-Manual/live evidence for this new target: **pending**. No agent credential read,
+At the implementation checkpoint, manual/live evidence was pending. No agent credential read,
 OAuth/FCM send, emulator query/write/start/reset, install, phone/browser operation,
 production write, deployment, billing or IAM change occurred. Earlier successful
 enrollment/cleanup/reopen results belong to the old enrollment-only target.
+
+### Manual enrollment gate — 2026-11-05
+
+User-provided resumption output after saved-state import showed the old
+generation 1 still inactive with its matching confirmed challenge. The user
+reported emulator/backend readiness, successful new APK installation and the
+expected emergency banner. The later phone screenshot shows that banner,
+Registered, generation 2, Active true, and Device enrolled for notifications.
+The user's subsequent read-only inspector output reports confirmed challenge,
+deliveryAccepted=True, registration_count=1 and matching generation 2 active=True.
+Account/request identifiers and the screenshot file remain outside this commit.
+
+Evidence is screenshot-supported app state plus user-provided live-emulator
+command output, not an agent query. This supports proof-of-receipt enrollment
+on the new emergency target; actual emergency dispatch, phone alert receipt,
+incident Open, background delivery and generation 2 cleanup remain pending.
+No cause/fix for the historical uncertain attempt is inferred from this result.
+
+Docs-only update: existing automated/mocked tests, analysis and built APK evidence
+are reused without reruns or rebuild. No credential/OAuth/FCM/emulator/device
+operation was performed by the agent. Keep the active session and services
+running. Next is the user's explicit --prepare command for a new unique local
+synthetic processor fixture, followed only after inspecting that output by one
+explicit --send-one command and phone/incident-ID correlation. No emergency
+send or fixture preparation is evidence from this enrollment checkpoint.
 
 ## Manual Windows CMD checklist
 

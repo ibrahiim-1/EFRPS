@@ -1751,3 +1751,22 @@ and inspection, then fresh fixture/one explicit send/phone correlation and exact
 cleanup. Do not infer emergency delivery from the earlier enrollment-only manual
 passes. Active-registration process-death recovery is still separate work.
 See `backend/AUTHENTICATED_EMERGENCY_ANDROID_DEMO.md` for exact CMD instructions.
+
+### Emergency target enrollment manually confirmed — 2026-11-05
+
+The user's pasted post-import inspector output retained the prior matching
+generation 1 inactive. They reported new APK installation/banner and backend
+readiness. A later phone screenshot shows the emergency target banner,
+Registered, generation 2, Active true and successful device enrollment. Their
+next pasted read-only inspector output shows confirmed/deliveryAccepted=True
+challenge, one registration, generation 2 active=True and matching installation.
+This is screenshot-supported app evidence and user-provided live-emulator output,
+not an agent query. Personal UID/request/image data are omitted from Git.
+
+This closes only the new target's enrollment gate. Emergency fixture preparation,
+dispatch, phone receipt, authorized incident Open, background delivery and exact
+generation 2 cleanup are still pending. Next is one user-run --prepare command,
+review its output, then one explicitly opted-in send and matching phone result.
+Keep the app/session/services running. Prior automated/mocked tests, analysis
+and APK evidence are reused; no code/build/test rerun, agent credential/OAuth/
+FCM/emulator/device operation, reset, deployment, billing or IAM change occurred.
