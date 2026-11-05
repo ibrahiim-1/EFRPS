@@ -48,8 +48,8 @@ This is not production caretaker authorization, ingestion or registration.
   separate work. A cold-start tap may authorize a record read without restoring
   the local registration. Do not force-stop an active enrollment in this first
   manual checklist; Android force-stop also blocks background messaging until
-  the user reopens the app. Background and terminated-state physical results
-  remain unverified for this target.
+  the user reopens the app. The background tap result is recorded below.
+  Terminated-state physical delivery remains unverified for this target.
 
 ## Verification evidence (separate layers)
 
@@ -368,3 +368,29 @@ fixture and press Home again. Verify the binding remains active, send the
 fixture once and open its Android notification. Record whether the incident ID
 matches the prepared fixture. Sign-out and reopen are separate checks after
 background delivery.
+
+### Manual result: background alert received and opened — 2026-11-06
+
+The phone screenshot showed generation 4 registered and active on the updated
+demo. The user ran the read-only inspector after pressing Home. Their output
+showed a confirmed challenge with deliveryAccepted=True and exactly one
+registration with bindingGeneration=4, active=True and
+matchesChallengeInstallation=True.
+
+The user prepared a distinct synthetic fixture in the local emulator and ran
+one explicit send for the background test. Their CMD output showed
+`worker_attempts=1 fcm_accepted=1 errors=0`. Separately, the user reported that
+the expected incident ID appeared in the app after opening the notification.
+This closes the user-run background receipt and matching incident check. The
+registration has screenshot support. The incident result is user-reported
+and has no new screenshot. Identifiers and credentials stay outside Git.
+
+The user also observed the incident details alternate with the access-check
+message. This matches the current five-second poll and its intentional
+clearing of details during each authorization request. The view becomes
+unavailable if a check fails. This documentation checkpoint reuses the
+automated and APK checks from the prior build.
+
+Next, sign out normally and inspect the same generation 4 enrollment request
+for active=False and a matching installation. Then reopen the app and verify
+the registration remains inactive until explicitly enrolling again.
