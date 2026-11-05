@@ -52,6 +52,30 @@ then rerun the same read-only inspector to verify generation 1 stays inactive.
 Restart behavior and durable export remain pending; existing mocked test/build
 evidence is reused for this documentation-only checkpoint.
 
+### Reopen-after-cleanup checkpoint — 2026-11-05
+
+Following the manual force-stop/reopen instruction, the user confirmed the
+phone still displayed Not registered. Their subsequent pasted read-only
+inspection for the retained UID/request reports a confirmed challenge with
+deliveryAccepted=True, registration_count=1, and the matching generation 1
+still active=False. This supports the controlled demo's reopen-after-cleanup
+check without re-enrollment. Phone behavior is user-reported, with no new
+screenshot; emulator state is user-provided command output, not an agent query.
+
+The manually exercised sequence now covers foreground confirmation, matching
+active generation, same-generation sign-out deactivation and inactive state
+after reopening. It does not establish recovery after process death while
+active, background receipt, token rotation, durable emulator export/restore,
+or production caretaker authorization/registration. The earlier uncertain
+attempt's cause remains unresolved. No code or configuration changed; existing
+automated/mocked tests, analysis and APK evidence were reused without reruns
+or rebuild. Credentials, tokens, proofs and personal identifiers remain omitted;
+running services, saved data and unrelated local work are preserved.
+
+At the user's request, record and commit/push this checkpoint only, then stop.
+No next development task or additional manual test is started. The remaining
+boundaries above are future work, not completed or scheduled actions.
+
 ## Prepared checkpoint — 2026-10-27
 
 Dedicated target: `frontend/lib/main_authenticated_enrollment_demo.dart`.

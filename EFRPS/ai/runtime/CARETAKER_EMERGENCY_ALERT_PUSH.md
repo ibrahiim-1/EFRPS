@@ -1658,3 +1658,22 @@ the screen and inspect the same generation again for active=False. Restart
 behavior and saved-state export are still unverified. No code/tests/build,
 agent credential/OAuth/FCM/device operations, or service/data resets changed
 for this docs-only checkpoint; prior automated/mocked evidence is reused.
+
+### User-reported reopen after verified cleanup — 2026-11-05
+
+The user confirmed Not registered after the instructed manual force-stop and
+reopen. Their next pasted read-only inspector output retains the confirmed
+challenge with deliveryAccepted=True and exactly one matching registration,
+generation 1, active=False. This closes the controlled demo's manual
+reopen-after-cleanup boundary. The phone result is user-reported, not a
+screenshot; emulator inspection is user-provided command output, not an agent
+query. It remains separate from existing automated/mocked tests and APK evidence.
+
+Foreground confirmation, active binding inspection, same-generation cleanup
+and post-cleanup reopen have now been exercised manually. Active-binding
+process-death recovery, background receipt, token rotation, durable emulator
+export/restore and production role authorization/registration remain unverified.
+No code/configuration, suite rerun, build, agent credential/OAuth/FCM/device
+operation or service/data reset was performed. Identifiers/secrets are omitted.
+The user requested commit/push of this documentation checkpoint and explicitly
+asked not to start the next task; work stops after checkpoint verification.
