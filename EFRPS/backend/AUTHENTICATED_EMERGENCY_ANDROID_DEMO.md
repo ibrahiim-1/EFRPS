@@ -391,6 +391,24 @@ clearing of details during each authorization request. The view becomes
 unavailable if a check fails. This documentation checkpoint reuses the
 automated and APK checks from the prior build.
 
-Next, sign out normally and inspect the same generation 4 enrollment request
-for active=False and a matching installation. Then reopen the app and verify
-the registration remains inactive until explicitly enrolling again.
+### Manual result: sign-out and return to the same account — 2026-11-06
+
+After the normal sign-out step, the user's read-only inspector output for the
+same enrollment request showed one registration with bindingGeneration=4,
+active=False and matchesChallengeInstallation=True. The confirmed challenge
+still had deliveryAccepted=True, preserving the original enrollment result.
+The user then reported signing in again with the same caretaker and seeing
+Local enrollment: Not registered. Their second inspector result again showed
+the matching generation 4 inactive.
+
+This verifies normal sign-out deactivation and return to the same account
+without reactivating that registration in the controlled Android demo. The
+app status is user-reported and the registration status comes from the
+user-run emulator inspector. This documentation checkpoint reuses prior
+automated and APK verification. Terminated-state delivery, token rotation,
+and normal-app production integration remain separate work.
+
+The next project slice is family email delivery. Trace the existing emergency
+event to the alert worker and identify where to resolve an authorized family
+recipient. Verify one synthetic delivery with a fake mail sender before any
+separately authorized live test. Hospital/Admin remains a separate slice.
