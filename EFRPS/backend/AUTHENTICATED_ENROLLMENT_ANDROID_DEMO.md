@@ -1,5 +1,39 @@
 # Controlled Android real-login enrollment demo
 
+## Manual foreground confirmation checkpoint — 2026-11-05
+
+User-performed test, reported in chat: after resuming the dedicated emulator
+and backend, the local fixture command returned `profile_setup=left_existing`
+on Firestore 8280. The user reported backend readiness and the phone browser
+returned the listener's fixed `{"error":"not_found"}` response. This supports
+phone-to-listener reachability, separately from authentication or delivery.
+
+The user then reported local enrollment Registered, no last error, and active
+generation 1. Their pasted read-only inspector output for that request reports
+`challenge present=True status=confirmed deliveryAccepted=True`,
+`registration_count=1`, and `bindingGeneration=1 active=True
+matchesChallengeInstallation=True`. Account and request identifiers are omitted.
+This is user-provided app/command evidence supporting real-login foreground
+proof-of-receipt enrollment with the existing real-Auth/FCM composition and
+local emulator registration. It is not an independent agent query, screenshot,
+production registration, or verification of production caretaker authorization;
+the backend role source remains the operator-provisioned emulator fixture.
+
+The earlier attempt had reported uncertainty and no stored challenge or
+registration at inspection time. Its cause remains unresolved; this successful
+resumed attempt does not establish a code fix. The user clarified that the
+error initially quoted during resumption came from old chat, not the current
+phone screen. No diagnostic code was added.
+
+This documentation-only checkpoint reuses existing automated/mocked tests,
+analysis and APK evidence; no suites or build were repeated. The agent did not
+read credentials, send OAuth/FCM, operate the phone, or reset services/data.
+Next: retain the same UID/request in CMD 3, sign out manually, inspect that
+the same generation 1 becomes inactive, then force-stop/reopen only after
+cleanup is verified. Cleanup, restart behavior, durable emulator export,
+background receipt and token rotation are not established by this checkpoint.
+Earlier dated sections below retain their historical evidence boundaries.
+
 ## Prepared checkpoint — 2026-10-27
 
 Dedicated target: `frontend/lib/main_authenticated_enrollment_demo.dart`.

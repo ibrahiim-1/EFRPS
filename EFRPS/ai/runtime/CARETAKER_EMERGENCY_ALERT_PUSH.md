@@ -1615,3 +1615,30 @@ No attempt/result has yet been reported and no live agent operation or tests/
 APK rerun occurred. Confirmation, sanitized inspection, exact-generation cleanup
 and restart-after-cleanup remain unverified for this composition; prior evidence
 is reused separately.
+
+### User-provided authenticated foreground confirmation — 2026-11-05
+
+This updates the historical pending boundary above. During manual resumption,
+the local fixture output was `left_existing` on emulator 8280; the user reported
+backend readiness and the phone browser's fixed `not_found` response. After
+explicit foreground enrollment, the user reported Registered, no last error,
+and generation 1 active. Their pasted sanitized inspector output reports a
+confirmed challenge with deliveryAccepted=True and exactly one registration,
+bindingGeneration=1, active=True, matchesChallengeInstallation=True.
+
+Evidence is user-provided app text and live-emulator command output, not an
+agent query or screenshot. It supports foreground proof-of-receipt completion
+under the real-Auth/FCM demo composition, with local registration and an
+operator-provisioned emulator role fixture. It does not establish production
+role authorization/registration, background delivery, or cleanup. Personal
+account/request identifiers and all credentials/tokens/proofs remain omitted.
+The earlier uncertain attempt's root cause is unresolved; no code fix or
+diagnostic implementation was made. The user clarified that their initial
+resumption error quotation came from old chat rather than the current screen.
+
+Docs only: existing automated/mocked tests, analysis and APK evidence reused;
+no rebuild or suites repeated, no agent credential/OAuth/FCM/device operations,
+and existing services/data preserved. Next is user-performed sign-out and
+read-only verification that this same generation becomes inactive, followed
+by force-stop/reopen only after confirmed cleanup. Those checks and durable
+emulator export remain pending. See the Android demo's latest checkpoint.
