@@ -2,36 +2,14 @@ import 'package:flutter/material.dart';
 
 import '../../core/push/authenticated_emergency_alert_controller.dart';
 
-class AuthenticatedEmergencyPanel extends StatefulWidget {
+class AuthenticatedEmergencyPanel extends StatelessWidget {
   const AuthenticatedEmergencyPanel({required this.controller, super.key});
   final AuthenticatedEmergencyAlertController controller;
-  @override
-  State<AuthenticatedEmergencyPanel> createState() => _PanelState();
-}
-
-class _PanelState extends State<AuthenticatedEmergencyPanel>
-    with WidgetsBindingObserver {
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) =>
-      widget.controller.setForeground(state == AppLifecycleState.resumed);
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: widget.controller,
+    listenable: controller,
     builder: (context, _) {
-      final controller = widget.controller;
       final incident = controller.incident;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

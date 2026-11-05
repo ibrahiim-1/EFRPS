@@ -13,9 +13,38 @@ import 'authenticated_device_cleanup_panel.dart';
 
 /// A controlled shell: existing login form and enrollment, no write workflows.
 /// The owner disposes [scope]; this widget only borrows it.
-class AuthenticatedEnrollmentDemoApp extends StatelessWidget {
+class AuthenticatedEnrollmentDemoApp extends StatefulWidget {
   const AuthenticatedEnrollmentDemoApp({required this.scope, super.key});
   final AuthenticatedEnrollmentDemoScope scope;
+
+  @override
+  State<AuthenticatedEnrollmentDemoApp> createState() =>
+      _AuthenticatedEnrollmentDemoAppState();
+}
+
+class _AuthenticatedEnrollmentDemoAppState
+    extends State<AuthenticatedEnrollmentDemoApp>
+    with WidgetsBindingObserver {
+  AuthenticatedEnrollmentDemoScope get scope => widget.scope;
+
+  @override
+  void initState() {
+    super.initState();
+    final binding = WidgetsBinding.instance;
+    binding.addObserver(this);
+    final state = binding.lifecycleState;
+    if (state != null) didChangeAppLifecycleState(state);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) =>
+      scope.emergency?.setForeground(state == AppLifecycleState.resumed);
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => MaterialApp(

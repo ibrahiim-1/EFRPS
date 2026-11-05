@@ -59,6 +59,9 @@ class AuthenticatedEnrollmentDemoScope {
       messages: messages,
       pendingLifetime: kProposedEnrollmentPendingLifetime,
       installationStore: FixedPushInstallationStore(config.installationId),
+      unverifiedProfileGrace: config.emergencyDemo
+          ? const Duration(minutes: 1)
+          : Duration.zero,
     );
     emergency = config.emergencyDemo
         ? AuthenticatedEmergencyAlertController(

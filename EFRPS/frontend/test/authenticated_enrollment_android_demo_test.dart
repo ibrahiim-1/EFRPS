@@ -9,6 +9,7 @@ import 'package:efrps_mobile/core/accounts/account_profile_models.dart';
 import 'package:efrps_mobile/core/accounts/account_profile_observation.dart';
 import 'package:efrps_mobile/core/accounts/account_profile_schema.dart';
 import 'package:efrps_mobile/core/auth/auth_models.dart';
+import 'package:efrps_mobile/core/push/authenticated_emergency_incident_reader.dart';
 import 'package:efrps_mobile/core/push/emergency_alert_push_feature.dart';
 import 'package:efrps_mobile/core/push/fcm_token_probe.dart';
 import 'package:efrps_mobile/core/push/proof_of_receipt_enrollment_backend.dart';
@@ -44,6 +45,7 @@ AuthenticatedEnrollmentDemoConfig _config({
   String policy = 'proposed_default',
   String authEmulator = '',
   String firestoreEmulator = '',
+  bool emergencyDemo = false,
 }) => AuthenticatedEnrollmentDemoConfig.parse(
   debugBuild: debug,
   android: android,
@@ -54,6 +56,7 @@ AuthenticatedEnrollmentDemoConfig _config({
   policy: policy,
   authEmulator: authEmulator,
   firestoreEmulator: firestoreEmulator,
+  emergencyDemo: emergencyDemo,
 );
 
 AccountProfile _profile({AccountRole role = AccountRole.caretaker}) =>
@@ -191,11 +194,14 @@ class _Transport implements PushBridgeTransport {
   };
 }
 
+class _UnusedIncidentReader extends Fake implements EmergencyIncidentReader {}
+
 class _Fixture {
   _Fixture({
     bool signedIn = false,
     bool profileExists = true,
     AccountRole role = AccountRole.caretaker,
+    bool emergencyDemo = false,
   }) {
     auth = FakeAuthService(
       initialIdentity: signedIn
@@ -204,13 +210,17 @@ class _Fixture {
     );
     if (profileExists) profiles.profiles[_uid] = _profile(role: role);
     scope = AuthenticatedEnrollmentDemoScope.inject(
-      config: _config(),
+      config: emergencyDemo
+          ? _config(base: 'http://127.0.0.1:18273', emergencyDemo: true)
+          : _config(),
       authService: auth,
       profileService: profiles,
       credentials: SessionPushCredentialProvider(_Session(auth)),
       tokens: tokens,
       messages: messages.stream,
       transport: transport,
+      emergencyReader: emergencyDemo ? _UnusedIncidentReader() : null,
+      messaging: emergencyDemo ? messaging : null,
     );
   }
   late final FakeAuthService auth;
@@ -218,9 +228,11 @@ class _Fixture {
   final profiles = FakeAccountProfileService();
   final tokens = _Tokens();
   final transport = _Transport();
+  final messaging = FakePushMessagingAdapter();
   final messages = StreamController<Map<String, String>>.broadcast();
   Future<void> dispose() async {
     scope.dispose();
+    await messaging.dispose();
     await messages.close();
     await profiles.dispose();
     await auth.dispose();
@@ -567,6 +579,75 @@ void main() {
       expect(f.auth.createAccountCount, 0);
     },
   );
+
+  for (final exit in ['verified', 'timeout', 'sign-out', 'missing-profile']) {
+    testWidgets(
+      'emergency demo holds an enrolled binding during cache-only profile: $exit',
+      (tester) async {
+        final f = _Fixture(signedIn: true, emergencyDemo: true);
+        addTearDown(f.dispose);
+        await tester.pumpWidget(AuthenticatedEnrollmentDemoApp(scope: f.scope));
+        await _pump(tester);
+        await f.scope.enrollment.startEnrollment();
+        f.messages.add(f.transport.challenge());
+        await _pump(tester);
+        expect(f.scope.enrollment.isRegistered, isTrue);
+
+        void emitProfile({required bool fromCache}) {
+          f.profiles.emitObservation(
+            _uid,
+            AccountProfileObservation.present(
+              profile: _profile(),
+              isFromCache: fromCache,
+              hasPendingWrites: false,
+            ),
+          );
+        }
+
+        emitProfile(fromCache: true);
+        await _pump(tester);
+        expect(f.scope.enrollment.canStart, isFalse);
+        expect(f.scope.accountSession.currentProfile, isNull);
+        expect(f.transport.requests, hasLength(2));
+
+        switch (exit) {
+          case 'verified':
+            await tester.pump(const Duration(seconds: 59));
+            emitProfile(fromCache: false);
+            await _pump(tester);
+            await tester.pump(const Duration(seconds: 2));
+            expect(f.scope.enrollment.isRegistered, isTrue);
+            expect(f.transport.requests, hasLength(2));
+          case 'timeout':
+            await tester.pump(const Duration(seconds: 59));
+            emitProfile(fromCache: true);
+            await _pump(tester);
+            expect(f.transport.requests, hasLength(2));
+            await tester.pump(const Duration(seconds: 2));
+          case 'sign-out':
+            await f.scope.authSession.signOut();
+          case 'missing-profile':
+            f.profiles.emitObservation(
+              _uid,
+              AccountProfileObservation.missing(
+                isFromCache: false,
+                hasPendingWrites: false,
+              ),
+            );
+        }
+        await _pump(tester);
+        if (exit != 'verified') {
+          expect(f.scope.enrollment.isRegistered, isFalse);
+          expect(f.transport.requests, hasLength(3));
+          expect(f.transport.requests.last.url.path, endsWith(':deactivate'));
+          expect(f.transport.bodies.last['bindingGeneration'], 1);
+          await tester.pump(const Duration(minutes: 1));
+          expect(f.transport.requests, hasLength(3));
+        }
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+  }
 
   for (final reason in ['missing-profile', 'patient', 'cache-only']) {
     testWidgets('$reason cannot enroll or create a live profile', (

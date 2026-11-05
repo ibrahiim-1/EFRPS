@@ -322,3 +322,49 @@ and inspecting the newly confirmed active binding. Then prepare a fresh
 synthetic fixture, put the app in the background with Home and send that
 fixture once. Open its Android notification and match the new incident ID.
 The existing automated and APK checks cover the same code and build.
+
+### Background registration and resume checkpoint — 2026-11-06
+
+The phone screenshot showed generation 3 registered and active after recovery.
+The user reported a matching active emulator inspection. After pressing Home,
+the user reported `FAIL no_single_active_registration` from `--prepare`.
+Their next read-only inspector output showed the same confirmed challenge and
+matching generation 3 inactive. On opening the app again, they reported
+Not registered without a last error. They reported using Home without retrying
+the profile or signing out. Preparation stopped before creating a fixture.
+The phone's exact profile observation during the transition was not captured.
+
+A focused synthetic test reproduced immediate deactivation when a previously
+verified caretaker profile became cache-only. The emergency target now gives
+an already confirmed binding for the same signed-in UID a one-minute grace
+period while profile verification is pending. Server-confirmed recovery
+cancels the timer. Repeated cache-only events do not extend it. The client
+attempts exact-generation cleanup if the timer expires while the profile is
+still unverified, or immediately on sign-out or a confirmed ineligible
+profile. New enrollment and incident reads still require a verified caretaker.
+The separate enrollment-only target uses its existing immediate cleanup policy.
+
+The emergency shell also observes Android lifecycle changes while the profile
+is being verified. A notification tap can wait for both app resume and a
+verified profile before fetching incident details.
+
+Both failures were reproduced with scripted inputs before the respective
+fixes. Across focused runs, 122 distinct Flutter checks passed, including
+four new binding cases and the notification tap/resume regression. Scoped
+static analysis passed. These tests use fake profile observations, credentials,
+notification messages and HTTP responses.
+
+The dedicated debug build passed and was copied to
+`frontend/build/app/outputs/flutter-apk/app-authenticated-emergency-background-debug.apk`
+(166,419,657 bytes; SHA-256
+`f571bc36484a7e23cee7ea568572f7c5ed78b14736afddcbc50ebe96cc4c8ef2`).
+Offline inspection verified the application ID, debug flag, launcher, and
+minimum and target SDK. The physical phone check is pending.
+
+The next manual check uses the new APK and the existing 18273 backend.
+Enroll once in the foreground, then verify the new generation stays active
+after Home using the read-only inspector. Return to the app, prepare a fresh
+fixture and press Home again. Verify the binding remains active, send the
+fixture once and open its Android notification. Record whether the incident ID
+matches the prepared fixture. Sign-out and reopen are separate checks after
+background delivery.

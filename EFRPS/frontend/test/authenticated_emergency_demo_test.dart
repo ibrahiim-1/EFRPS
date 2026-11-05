@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:efrps_mobile/core/accounts/account_profile_models.dart';
+import 'package:efrps_mobile/core/accounts/account_profile_observation.dart';
 import 'package:efrps_mobile/core/accounts/account_profile_schema.dart';
 import 'package:efrps_mobile/core/auth/auth_models.dart';
 import 'package:efrps_mobile/core/push/authenticated_emergency_alert_controller.dart';
@@ -288,6 +289,59 @@ void main() {
     await tester.ensureVisible(find.text('Emergency incident'));
     await tester.pump();
     expect(tester.takeException(), isNull);
+    h.controller.closeIncident();
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('notification tap survives resume before profile verification', (
+    tester,
+  ) async {
+    final h = _Harness();
+    addTearDown(h.dispose);
+    final binding = tester.binding;
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    addTearDown(() {
+      if (binding.lifecycleState == AppLifecycleState.paused) {
+        binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      }
+      if (binding.lifecycleState == AppLifecycleState.hidden) {
+        binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      }
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    });
+    await tester.pumpWidget(AuthenticatedEnrollmentDemoApp(scope: h.scope));
+    await _pump(tester);
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+
+    void emitProfile({required bool fromCache}) {
+      h.profiles.emitObservation(
+        _uid,
+        AccountProfileObservation.present(
+          profile: h.profiles.profiles[_uid]!,
+          isFromCache: fromCache,
+          hasPendingWrites: false,
+        ),
+      );
+    }
+
+    emitProfile(fromCache: true);
+    await _pump(tester);
+    expect(find.text('Emergency alerts'), findsNothing);
+    h.messaging.openedController.add(_message);
+    await _pump(tester);
+    expect(h.reader.calls, isEmpty);
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await _pump(tester);
+    expect(h.reader.calls, isEmpty);
+
+    emitProfile(fromCache: false);
+    await _pump(tester);
+    expect(h.reader.calls, [_uid]);
+    expect(h.controller.phase, AuthenticatedEmergencyPhase.visible);
     h.controller.closeIncident();
     await tester.pumpWidget(const SizedBox.shrink());
   });

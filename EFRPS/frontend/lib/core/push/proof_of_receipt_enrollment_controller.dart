@@ -198,6 +198,7 @@ class ProofOfReceiptEnrollmentController extends ChangeNotifier {
     String Function()? requestIdFactory,
     String Function(String token)? fingerprint,
     Duration operationTimeout = const Duration(seconds: 3),
+    Duration unverifiedProfileGrace = Duration.zero,
   }) : _accountSession = accountSession,
        _backend = backend,
        _credentials = credentials,
@@ -205,7 +206,8 @@ class ProofOfReceiptEnrollmentController extends ChangeNotifier {
        _installationStore = installationStore ?? MemoryPushInstallationStore(),
        _clock = clock ?? DateTime.now,
        _fingerprint = fingerprint ?? tokenFingerprint,
-       _operationTimeout = operationTimeout {
+       _operationTimeout = operationTimeout,
+       _unverifiedProfileGrace = unverifiedProfileGrace {
     // [kProposedEnrollmentPendingLifetime] is not selected here.
     if (pendingLifetime <= Duration.zero) {
       throw ArgumentError.value(
@@ -234,6 +236,8 @@ class ProofOfReceiptEnrollmentController extends ChangeNotifier {
   final DateTime Function() _clock;
   final String Function(String token) _fingerprint;
   final Duration _operationTimeout;
+  final Duration _unverifiedProfileGrace;
+  Timer? _profileGraceTimer;
   late final String Function() _requestIdFactory;
 
   ProofOfReceiptEnrollmentState _state = const ProofOfReceiptEnrollmentState(
@@ -304,6 +308,7 @@ class ProofOfReceiptEnrollmentController extends ChangeNotifier {
       (operation) => operation.operationId == operationId,
     );
     if (knownBinding) {
+      _cancelProfileGrace();
       bound.credential.release();
       _bound = null;
     }
@@ -650,6 +655,7 @@ class ProofOfReceiptEnrollmentController extends ChangeNotifier {
     }
     _disposed = true;
     _accountSession.removeListener(_onAccountChanged);
+    _cancelProfileGrace();
     _cancelPrep();
     _generation += 1;
     final pending = _pending;
@@ -1134,6 +1140,23 @@ class ProofOfReceiptEnrollmentController extends ChangeNotifier {
       _dropLocalContext(ProofOfReceiptEnrollmentPhase.inactive);
       return;
     }
+    final session = _accountSession.state;
+    final bound = _bound;
+    if (_unverifiedProfileGrace > Duration.zero &&
+        session is AccountSessionProfileUnverified &&
+        bound != null &&
+        session.identity.uid == bound.ownerUid &&
+        _credentials.currentUid == bound.ownerUid) {
+      // An existing binding can survive a brief cache-only snapshot.
+      // Enrollment and incident access still require a verified profile.
+      _profileGraceTimer ??= Timer(_unverifiedProfileGrace, () {
+        if (identical(_bound, bound)) {
+          _dropLocalContext(ProofOfReceiptEnrollmentPhase.idle);
+        }
+      });
+      return;
+    }
+    _cancelProfileGrace();
     final ready = _readyCaretaker();
     if (ready == null) {
       _dropLocalContext(ProofOfReceiptEnrollmentPhase.idle);
@@ -1156,6 +1179,7 @@ class ProofOfReceiptEnrollmentController extends ChangeNotifier {
   }
 
   void _dropLocalContext(ProofOfReceiptEnrollmentPhase phase) {
+    _cancelProfileGrace();
     final previous = _pending;
     final bound = _bound;
     final prepActive = _prep != null && _prep!.open;
@@ -1193,6 +1217,7 @@ class ProofOfReceiptEnrollmentController extends ChangeNotifier {
   }
 
   void _supersede() {
+    _cancelProfileGrace();
     _cancelPrep();
     _generation += 1;
     final previous = _pending;
@@ -1205,6 +1230,11 @@ class ProofOfReceiptEnrollmentController extends ChangeNotifier {
     if (bound != null) {
       unawaited(_deactivateBound(bound));
     }
+  }
+
+  void _cancelProfileGrace() {
+    _profileGraceTimer?.cancel();
+    _profileGraceTimer = null;
   }
 
   void _cancelPrep() {

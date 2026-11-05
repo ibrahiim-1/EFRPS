@@ -43,6 +43,7 @@ class AuthenticatedEnrollmentController extends ChangeNotifier {
     PushInstallationStore? installationStore,
     Duration operationTimeout = const Duration(seconds: 12),
     Duration tokenStepTimeout = const Duration(seconds: 30),
+    Duration unverifiedProfileGrace = Duration.zero,
   }) : _credentials = credentials,
        _tokens = tokens,
        _tokenStepTimeout = tokenStepTimeout {
@@ -56,6 +57,7 @@ class AuthenticatedEnrollmentController extends ChangeNotifier {
       pendingLifetime: pendingLifetime,
       installationStore: installationStore,
       operationTimeout: operationTimeout,
+      unverifiedProfileGrace: unverifiedProfileGrace,
     );
     _enrollment.addListener(_onEnrollmentChanged);
     accountSession.addListener(_onAccountChanged);
