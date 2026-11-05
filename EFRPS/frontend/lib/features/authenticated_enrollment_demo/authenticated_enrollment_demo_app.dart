@@ -8,6 +8,7 @@ import '../auth/presentation/login_screen.dart';
 import '../caretaker/presentation/authenticated_enrollment_panel.dart';
 import 'authenticated_enrollment_demo_config.dart';
 import 'authenticated_enrollment_demo_scope.dart';
+import 'authenticated_emergency_panel.dart';
 
 /// A controlled shell: existing login form and enrollment, no write workflows.
 /// The owner disposes [scope]; this widget only borrows it.
@@ -25,6 +26,7 @@ class AuthenticatedEnrollmentDemoApp extends StatelessWidget {
         scope.authSession,
         scope.accountSession,
         scope.enrollment,
+        if (scope.emergency != null) scope.emergency!,
       ]),
       builder: (context, _) {
         final state = scope.accountSession.state;
@@ -62,6 +64,8 @@ class AuthenticatedEnrollmentDemoApp extends StatelessWidget {
                     AuthenticatedEnrollmentPanel(controller: scope.enrollment)
                   else
                     Text(message),
+                  if (ready && scope.emergency != null)
+                    AuthenticatedEmergencyPanel(controller: scope.emergency!),
                   if (!ready && scope.authSession.currentIdentity != null)
                     TextButton(
                       onPressed: scope.accountSession.retryProfileObservation,
@@ -113,11 +117,17 @@ class _Diagnostics extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          kAuthenticatedEnrollmentDemoBanner,
+          scope.config.emergencyDemo
+              ? kAuthenticatedEmergencyDemoBanner
+              : kAuthenticatedEnrollmentDemoBanner,
           style: Theme.of(context).textTheme.titleLarge,
         ),
         const SizedBox(height: 12),
-        const Text(kAuthenticatedEnrollmentDemoSources),
+        Text(
+          scope.config.emergencyDemo
+              ? kAuthenticatedEmergencyDemoSources
+              : kAuthenticatedEnrollmentDemoSources,
+        ),
         const SizedBox(height: 12),
         Text(
           'Local enrollment: ${scope.enrollment.isRegistered ? 'Registered' : 'Not registered'}',

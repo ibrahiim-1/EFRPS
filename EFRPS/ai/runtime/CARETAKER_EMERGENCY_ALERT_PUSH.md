@@ -1711,3 +1711,43 @@ opted-in user manual test. Earlier enrollment challenge success is not emergency
 delivery evidence. Seven-day software deadline includes Hospital/Admin and actual
 family delivery; free-only email is the planned family channel, not implemented
 here. Preserve existing services/data and the inactive post-cleanup registration.
+
+### Controlled authenticated emergency Android composition — 2026-11-05
+
+Added `main_authenticated_emergency_demo.dart`, reusing the old enrollment shell
+only through explicit emergency mode. New loopback backend 18273 extends the
+same selected real-token enrollment service with one read-only incident route;
+old 18272 retains its four original routes. Both use the existing local 8280
+store; roles and relationships remain operator fixtures, not production grants.
+The new incident route checks verified owner, canonical dispatch identity, active
+profiles/exact relationship, matching alert and validated fall before returning
+a whitelisted projection. No proof-fetch, arbitrary route, write or send HTTP API.
+
+Android intake uses the existing Firebase adapter for foreground, opened and
+initial messages. It never owns registration/permission/token lifecycle. Generic
+foreground Open and background/cold tap IDs lead to fresh authorization and an
+in-page incident view. Views hide on session/profile/lifecycle failure and are
+rechecked with five-second foreground polling, not instantaneous relationship
+revocation. Equal naive clinical times with different fractional precision are
+compared semantically while retaining original strings.
+
+An explicit operator tool prepares unique local synthetic-fall/link fixtures
+through the actual fall-response processor and durable journal. Only --send-one
+may load the selected external FCM key after local preflight and run the bridge,
+with a labelled 300-second/one-target/one-attempt demo policy. Existing planned
+runs and expired/mismatched inputs refuse; no automatic retry or token reset.
+This fixture is not recorded-sensor/model evidence or a real patient's response.
+
+Automated/mocked: 50 distinct Flutter checks passed across focused runs (18 new,
+32 affected enrollment), affected analysis clean; 63 Python checks passed (15
+read/HTTP, eight processor/phone-fixture, 40 affected enrollment-launcher).
+Corrections and evidence boundaries are in the new Android runbook. Build-only:
+dedicated debug APK built and offline aapt inspected; older named APKs preserved.
+No install/live send/agent credential/Auth/emulator/device operation occurred.
+Real foreground/background receipt and authorized tap results remain pending.
+
+Next is gated user-performed startup of 18273, new APK install, proof enrollment
+and inspection, then fresh fixture/one explicit send/phone correlation and exact
+cleanup. Do not infer emergency delivery from the earlier enrollment-only manual
+passes. Active-registration process-death recovery is still separate work.
+See `backend/AUTHENTICATED_EMERGENCY_ANDROID_DEMO.md` for exact CMD instructions.

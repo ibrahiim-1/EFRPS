@@ -1,0 +1,201 @@
+# Controlled authenticated emergency phone demo
+
+## Prepared checkpoint — 2026-11-05
+
+Entry: `frontend/lib/main_authenticated_emergency_demo.dart`. Reuses the tested
+real-login/proof-of-receipt enrollment shell with an explicit emergency mode.
+Only that mode allows HTTP `127.0.0.1:18273`. The older enrollment target still
+requires 18272 and selects no emergency reader/intake. Normal main/emulator and
+old FCM-demo entrypoints are unchanged. Keep the same fixed Android installation
+label `auth-enroll-R5CRC06R39Y-v1`; do not reset token ownership to switch demos.
+
+Real Firebase Auth and the read-only live profile use the existing default
+development app. Registration, role fixtures, incident records and relationships
+remain local to Firestore emulator 8280, project `demo-efrps-accounts`. The new
+backend independently verifies the real ID token (including selected UID,
+revocation/user state), then checks the local fixture and exact relationship.
+This is not production caretaker authorization, ingestion or registration.
+
+## Behavior and limits
+
+- Enrollment alone owns permission/token acquisition and exact-generation
+  cleanup. Emergency intake never requests permission, fetches a token, enables
+  auto-init, re-enrolls or restores a registration automatically.
+- Foreground messages show a generic Open banner. Only the three opaque emergency
+  IDs are accepted; enrollment proofs, malformed IDs, URLs and message title/body
+  are excluded from incident content. Opens are deduplicated within the session.
+- Background tap uses the existing Firebase adapter's `onMessageOpenedApp`;
+  cold-start tap uses `getInitialMessage`. The pending IDs can wait for the
+  real account/live profile, then go through fresh backend authorization.
+  These SDK entrypoints follow [Firebase's interaction documentation](https://firebase.google.com/docs/cloud-messaging/flutter/receive-messages).
+  The existing notification+data message lets Android display a background
+  notification; no custom background isolate navigates or changes clinical data.
+- `POST /v1/emergency-incidents:read` exists only on the new listener. It accepts
+  three IDs, derives owner from verified Auth, checks canonical dispatch identity,
+  active profiles/exact original relationship, matching alert and validated fall,
+  and returns a bounded whitelisted projection. There is no list, send, token,
+  proof-fetch or fixture-write HTTP route. GET is still fixed 404/not_found.
+- The controlled app opens an in-page incident view, not a normal dashboard.
+  Clinical strings keep their original format. Equal millisecond/microsecond
+  timestamps compare by parsed naive time, not string equality; no timezone is
+  invented. Different outcomes/times/owners/relationships are denied.
+- Open views recheck via HTTP every five seconds while foreground. Details hide
+  while checking, on failure, backgrounding, sign-out or unverified account;
+  resume rechecks before restoring. Late results cannot cross a session change.
+  This is polling, not an instantaneous relationship-revocation subscription.
+  Reads are observations, not atomic authorization lasting for the view's life.
+- Registration recovery after active process death and token rotation remain
+  separate work. A cold-start tap may authorize a record read without restoring
+  the local registration. Do not force-stop an active enrollment in this first
+  manual checklist; Android force-stop also blocks background messaging until
+  the user reopens the app. Background and terminated-state physical results
+  remain unverified for this target.
+
+## Verification evidence (separate layers)
+
+Automated/mocked, across focused runs:
+
+- **50 distinct Flutter checks passed**: 18 new emergency/config/HTTP/widget
+  checks plus 32 affected existing Android enrollment-demo regressions. Includes
+  foreground Open, tap dedupe, cold tap waiting for login, no implicit enrollment,
+  malformed/enrollment-message exclusion, role/session/lifecycle gating, periodic
+  denial, credential timeout/release, response bindings, precision equivalence
+  and narrow 360x440 screen with 1.5 text scale.
+- **63 distinct Python checks passed**: 15 read/HTTP authorization checks, eight
+  synthetic phone-fixture/dispatch checks and 40 affected enrollment-launcher
+  checks. The combined fixture uses the actual projector, fall-response processor,
+  publication journal, read service, dispatch worker and FCM bridge with in-memory
+  storage, fake credentials and scripted FCM. It is not a sensor/model run.
+- Affected-file Flutter analysis: **No issues found**. No unchanged broad Flutter
+  or model suite was repeated. Earlier bridge checks remain separate evidence.
+
+Initial test issues were corrected: the startup mock needed its concrete port,
+three widget fixtures needed to close polling before Flutter's timer invariant,
+and synthetic allocation epochs needed the existing `epoch_` prefix. The real
+processor integration exposed equivalent `…996` vs `…996000` resolution strings;
+server/client comparisons now accept equal parsed times and reject differences.
+Only affected/new cases were rerun after those corrections. Dart formatting
+initially completed but its telemetry bookkeeping lacked file permission; the
+later formatter invocation completed successfully.
+
+Build-only: new Android-debug target built successfully with cached dependencies:
+
+```cmd
+cd /d "D:\BAHRIA\SEMESTER #07\Project - 1\EFRPS\frontend"
+flutter --no-version-check --suppress-analytics build apk --debug --no-pub -t lib/main_authenticated_emergency_demo.dart --dart-define=EFRPS_EMERGENCY_ALERT_PUSH=true --dart-define=EFRPS_PUSH_ENVIRONMENT=efrps-development-35b58 --dart-define=EFRPS_AUTH_ENROLLMENT_HTTP_BASE=http://127.0.0.1:18273 --dart-define=EFRPS_AUTH_ENROLLMENT_INSTALLATION_ID=auth-enroll-R5CRC06R39Y-v1 --dart-define=EFRPS_AUTH_ENROLLMENT_POLICY=proposed_default
+```
+
+Saved without overwriting an existing named artifact:
+`frontend/build/app/outputs/flutter-apk/app-authenticated-emergency-debug.apk`
+(166,408,405 bytes), SHA-256:
+`c3b6efaec9435c6b881cfb6d803b4940d499c2cc09ae2fda0b1ead1d67d3cd95`.
+Offline aapt confirmed package `com.example.efrps_mobile`, debug flag, launcher,
+minimum SDK 24 and target SDK 36. Older named enrollment APK hashes remain
+`fbd13e9c...3356f` and `a8d6e58f...60b64`; neither was overwritten. APKs are ignored.
+
+Manual/live evidence for this new target: **pending**. No agent credential read,
+OAuth/FCM send, emulator query/write/start/reset, install, phone/browser operation,
+production write, deployment, billing or IAM change occurred. Earlier successful
+enrollment/cleanup/reopen results belong to the old enrollment-only target.
+
+## Manual Windows CMD checklist
+
+Perform one gate at a time. Keep existing services and saved state. Leave
+Firestore 8280 running in its existing CMD 1. Preserve 18270/18271/18272 and
+old exports. If a required service is absent, use the earlier saved-state-aware
+runbook; never start a fresh blank emulator over retained data.
+
+### 1. New emergency backend — new CMD
+
+Check 18273 is free; stop for an unknown listener. Replace the UID/credential
+placeholders with the existing authorized selections outside the whole checkout.
+
+```cmd
+netstat -ano -p tcp | findstr LISTENING | findstr /C:":18273 "
+cd /d "D:\BAHRIA\SEMESTER #07\Project - 1\EFRPS"
+set "FIRESTORE_EMULATOR_HOST=127.0.0.1:8280"
+set "FIREBASE_AUTH_EMULATOR_HOST="
+set "EFRPS_CARETAKER_UID=REPLACE_WITH_REAL_UID"
+set "EFRPS_AUTH_CREDENTIALS=C:\outside\existing-auth-reader.json"
+set "EFRPS_FCM_CREDENTIALS=C:\outside\existing-fcm-sender.json"
+"C:\Users\muham\AppData\Local\Programs\Python\Python311\python.exe" -m ai.verification.serve_authenticated_emergency_demo --real-auth --real-delivery --auth-credentials "%EFRPS_AUTH_CREDENTIALS%" --fcm-credentials "%EFRPS_FCM_CREDENTIALS%" --caretaker-uid "%EFRPS_CARETAKER_UID%" --policy proposed_default
+```
+
+Expected `authenticated_enrollment_ready port=18273 auth_access=not_yet_verified`.
+Startup reads those two files; it does not verify an ID token or send FCM.
+Keep this CMD open. Existing valid local caretaker fixture is required; no profile
+is created/promoted by the server. New endpoints do not exist on old 18272.
+
+### 2. Connect/install/launch manually — separate CMD
+
+Proceed only after the old enrollment's same generation was inspected inactive
+(the user's prior checkpoint did so). Do not uninstall or clear app data.
+
+```cmd
+set "EFRPS_ADB=C:\Users\muham\AppData\Local\Android\Sdk\platform-tools\adb.exe"
+"%EFRPS_ADB%" devices -l
+set "EFRPS_DEMO_SERIAL=REPLACE_WITH_CURRENT_CONNECTED_TARGET"
+"%EFRPS_ADB%" -s "%EFRPS_DEMO_SERIAL%" reverse --list
+```
+
+Only if phone port 18273 is unused, add its mapping without replacing another:
+
+```cmd
+"%EFRPS_ADB%" -s "%EFRPS_DEMO_SERIAL%" reverse --no-rebind tcp:18273 tcp:18273
+"%EFRPS_ADB%" -s "%EFRPS_DEMO_SERIAL%" install -r "D:\BAHRIA\SEMESTER #07\Project - 1\EFRPS\frontend\build\app\outputs\flutter-apk\app-authenticated-emergency-debug.apk"
+```
+
+Manually open phone browser `http://127.0.0.1:18273/`: fixed
+`{"error":"not_found"}`/404 is expected reachability evidence, not Auth/FCM.
+Open EFRPS and confirm **Authenticated emergency test — real login, real FCM**.
+Sign in if required, enroll once in foreground, retain the new Request and
+Generation, and use the existing read-only enrollment inspector against 8280.
+Require confirmed challenge and matching active generation before preparation.
+Do not continue on uncertainty or substitute installation/token identity.
+
+### 3. Fresh synthetic fixture, then one explicit real send
+
+Separate operator CMD, with 8280 and the selected UID set. This creates unique
+local patient/link fixtures and resolves synthetic CALL_FOR_HELP through the real
+processor. It does not read a key/send, alter the caretaker profile or register
+a device. It is not a recording/model prediction or a patient-authenticated tap.
+
+```cmd
+cd /d "D:\BAHRIA\SEMESTER #07\Project - 1\EFRPS"
+set "FIRESTORE_EMULATOR_HOST=127.0.0.1:8280"
+set "EFRPS_CARETAKER_UID=REPLACE_WITH_REAL_UID"
+"C:\Users\muham\AppData\Local\Programs\Python\Python311\python.exe" -m ai.verification.authenticated_emergency_phone_demo --prepare --caretaker-uid "%EFRPS_CARETAKER_UID%"
+```
+
+Retain printed run_id and fall_document_id. Exactly one active registration is
+required. Within the fresh alert's 300-second demo lifetime, keep app foreground
+for the first test. The following is the explicit real OAuth/FCM operation:
+
+```cmd
+set "EFRPS_EMERGENCY_RUN=REPLACE_WITH_PRINTED_RUN_ID"
+set "EFRPS_FCM_CREDENTIALS=C:\outside\existing-fcm-sender.json"
+"C:\Users\muham\AppData\Local\Programs\Python\Python311\python.exe" -m ai.verification.authenticated_emergency_phone_demo --send-one --caretaker-uid "%EFRPS_CARETAKER_UID%" --run "%EFRPS_EMERGENCY_RUN%" --fcm-credentials "%EFRPS_FCM_CREDENTIALS%"
+```
+
+The selected external FCM JSON is read only in send mode, after local preflight.
+The policy is explicitly `DEMO_SINGLE_ATTEMPT_300S`, one registration, one worker
+attempt; not approved production policy. Duplicate commands for that run refuse
+before credentials if a dispatch plan exists. No hidden retry. An uncertain or
+failed result is a stop/inspect boundary, not permission to make another fixture
+as a retry. Expired fixtures also stop before credentials. No old timestamp edit.
+
+Expected operator output: `worker_attempts=1 fcm_accepted=1 errors=0`. This is
+FCM acceptance only. On phone require a new banner, tap **Open emergency alert**,
+and match the incident ID to the printed fall_document_id. Details should show
+help requested for the synthetic patient. Record phone result separately.
+
+After that succeeds, a separately initiated background check may prepare a new
+distinct fixture, put the app in background with Home (not force-stop), send it
+once, then tap the Android notification and match its fresh incident ID. Do not
+assume the foreground result proves background/cold delivery.
+
+Finally sign out and inspect the same enrollment Request/Generation for inactive
+cleanup. Only then perform the earlier reopen-after-cleanup check. Preserve the
+emulator export directory; graceful export/durability is a separate manual check.
+Family email, Hospital/Admin, recorded-sensor integration, active-binding recovery
+and normal-app production integration remain future work under the seven-day plan.

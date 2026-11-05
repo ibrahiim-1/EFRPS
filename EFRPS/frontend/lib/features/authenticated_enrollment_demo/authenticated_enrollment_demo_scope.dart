@@ -9,6 +9,9 @@ import '../../core/auth/auth_service.dart';
 import '../../core/auth/auth_session_controller.dart';
 import '../../core/auth/firebase_auth_service.dart';
 import '../../core/push/authenticated_enrollment_controller.dart';
+import '../../core/push/authenticated_emergency_alert_controller.dart';
+import '../../core/push/authenticated_emergency_incident_reader.dart';
+import '../../core/push/push_messaging_adapter.dart';
 import '../../core/push/fcm_token_probe.dart';
 import '../../core/push/fixed_push_installation_store.dart';
 import '../../core/push/http_proof_of_receipt_enrollment_backend.dart';
@@ -29,8 +32,14 @@ class AuthenticatedEnrollmentDemoScope {
     required FcmTokenSource tokens,
     required Stream<Map<String, String>> messages,
     required PushBridgeTransport transport,
+    EmergencyIncidentReader? emergencyReader,
+    PushMessagingAdapter? messaging,
   }) : auth = ExistingAccountOnlyAuthService(authService),
        profiles = ReadOnlyEnrollmentProfileService(profileService) {
+    if (config.emergencyDemo &&
+        (emergencyReader == null || messaging == null)) {
+      throw AuthenticatedEnrollmentDemoRefused('startup_unavailable');
+    }
     authSession = AuthSessionController(authService: auth);
     accountSession = AccountSessionController(
       authSession: authSession,
@@ -48,6 +57,13 @@ class AuthenticatedEnrollmentDemoScope {
       pendingLifetime: kProposedEnrollmentPendingLifetime,
       installationStore: FixedPushInstallationStore(config.installationId),
     );
+    emergency = config.emergencyDemo
+        ? AuthenticatedEmergencyAlertController(
+            accountSession: accountSession,
+            reader: emergencyReader!,
+            messaging: messaging!,
+          )
+        : null;
   }
 
   factory AuthenticatedEnrollmentDemoScope.firebase({
@@ -58,6 +74,7 @@ class AuthenticatedEnrollmentDemoScope {
     required FcmTokenSource tokens,
     required Stream<Map<String, String>> messages,
     PushBridgeTransport transport = const IoPushBridgeTransport(),
+    PushMessagingAdapter? messaging,
   }) {
     for (final boundApp in [app, auth.app, firestore.app]) {
       config.requireFirebaseApp(
@@ -70,14 +87,23 @@ class AuthenticatedEnrollmentDemoScope {
       host: firestore.settings.host,
       sslEnabled: firestore.settings.sslEnabled,
     );
+    final credentials = credentialsFromFirebaseAuth(auth);
     return AuthenticatedEnrollmentDemoScope.inject(
       config: config,
       authService: FirebaseAuthService(firebaseAuth: auth),
       profileService: FirestoreAccountProfileService(firestore: firestore),
-      credentials: credentialsFromFirebaseAuth(auth),
+      credentials: credentials,
       tokens: tokens,
       messages: messages,
       transport: transport,
+      messaging: messaging,
+      emergencyReader: config.emergencyDemo
+          ? HttpEmergencyIncidentReader(
+              base: config.base,
+              credentials: credentials,
+              transport: transport,
+            )
+          : null,
     );
   }
 
@@ -87,8 +113,10 @@ class AuthenticatedEnrollmentDemoScope {
   late final AuthSessionController authSession;
   late final AccountSessionController accountSession;
   late final AuthenticatedEnrollmentController enrollment;
+  late final AuthenticatedEmergencyAlertController? emergency;
 
   void dispose() {
+    emergency?.dispose();
     enrollment.dispose();
     accountSession.dispose();
     authSession.dispose();

@@ -1,0 +1,533 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:efrps_mobile/core/accounts/account_profile_models.dart';
+import 'package:efrps_mobile/core/accounts/account_profile_schema.dart';
+import 'package:efrps_mobile/core/auth/auth_models.dart';
+import 'package:efrps_mobile/core/push/authenticated_emergency_alert_controller.dart';
+import 'package:efrps_mobile/core/push/authenticated_emergency_incident_reader.dart';
+import 'package:efrps_mobile/core/push/emergency_alert_push_feature.dart';
+import 'package:efrps_mobile/core/push/fcm_token_probe.dart';
+import 'package:efrps_mobile/core/push/push_bridge_transport.dart';
+import 'package:efrps_mobile/core/push/push_messaging_adapter.dart';
+import 'package:efrps_mobile/core/push/push_notification_payload.dart';
+import 'package:efrps_mobile/core/push/push_registration_credentials.dart';
+import 'package:efrps_mobile/features/authenticated_enrollment_demo/authenticated_enrollment_demo_app.dart';
+import 'package:efrps_mobile/features/authenticated_enrollment_demo/authenticated_enrollment_demo_config.dart';
+import 'package:efrps_mobile/features/authenticated_enrollment_demo/authenticated_enrollment_demo_scope.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'support/fake_account_profile_service.dart';
+import 'support/fake_auth_service.dart';
+
+const _uid = 'uid-signed-in';
+const _payload = EmergencyAlertPushPayload(
+  pushDispatchId: 'dispatch-fixture',
+  linkId: 'link-fixture',
+  fallDocumentId: 'fall-fixture',
+);
+const _message = PushRemoteMessage(
+  messageId: 'synthetic-message',
+  data: {
+    'pushDispatchId': 'dispatch-fixture',
+    'linkId': 'link-fixture',
+    'fallDocumentId': 'fall-fixture',
+  },
+  title: 'UNTRUSTED-MESSAGE-TITLE',
+  body: 'UNTRUSTED-MESSAGE-BODY',
+);
+
+Map<String, dynamic> _body() => {
+  'schemaVersion': 1,
+  'projectId': 'efrps-development-35b58',
+  'ownerUid': _uid,
+  'pushDispatchId': 'dispatch-fixture',
+  'alert': {
+    'schemaVersion': 1,
+    'alertId': 'fall-fixture',
+    'fallDocumentId': 'fall-fixture',
+    'patientId': 'patient-fixture',
+    'caretakerId': _uid,
+    'linkId': 'link-fixture',
+    'resolutionStatus': 'EMERGENCY_USER_REQUESTED',
+    'resolutionAction': 'CALL_FOR_HELP',
+    'clinicalResolvedAt': '2026-03-02T10:00:05.995000',
+    'createdAt': '2026-11-05T12:00:00.000000Z',
+  },
+  'fall': {
+    'schemaVersion': 1,
+    'patientId': 'patient-fixture',
+    'sourceNamespace': 'synthetic:epoch',
+    'sourceRecordKey': 'runtime-fall-fixture',
+    'runtimeEventId': 'runtime-fall-fixture',
+    'startedAt': '2026-03-02T10:00:00.995000',
+    'resolvedAt': '2026-03-02T10:00:05.995000',
+    'status': 'EMERGENCY_USER_REQUESTED',
+    'confirmationResult': 'CALL_FOR_HELP',
+  },
+};
+
+AuthorizedEmergencyIncident _incident() =>
+    parseAuthorizedEmergencyIncident(_body(), uid: _uid, payload: _payload);
+
+class _Reader implements EmergencyIncidentReader {
+  final calls = <String>[];
+  bool fail = false;
+  Completer<AuthorizedEmergencyIncident>? pending;
+  @override
+  Future<AuthorizedEmergencyIncident> read({
+    required String uid,
+    required EmergencyAlertPushPayload payload,
+  }) async {
+    calls.add(uid);
+    final wait = pending;
+    pending = null;
+    if (wait != null) return wait.future;
+    if (fail) throw StateError('synthetic-secret-never-render');
+    return _incident();
+  }
+}
+
+class _Credential implements PushAccountCredential {
+  bool released = false;
+  @override
+  String get uid => _uid;
+  @override
+  Future<String?> bearerToken() async => 'synthetic-id-token-SECRET';
+  @override
+  void release() => released = true;
+}
+
+class _Credentials implements PushRegistrationCredentialProvider {
+  @override
+  String? currentUid = _uid;
+  Completer<PushAccountCredential?>? pending;
+  final credential = _Credential();
+  @override
+  Future<PushAccountCredential?> credentialFor(String uid) async =>
+      pending == null ? credential : pending!.future;
+}
+
+class _Transport implements PushBridgeTransport {
+  final calls = <PushBridgeRequest>[];
+  bool redirected = false;
+  int status = 200;
+  Map<String, dynamic>? response;
+  @override
+  Future<PushBridgeResponse> send(PushBridgeRequest request) async {
+    calls.add(request);
+    return PushBridgeResponse(
+      statusCode: status,
+      redirected: redirected,
+      bodyBytes: utf8.encode(jsonEncode(response ?? _body())),
+    );
+  }
+}
+
+class _Tokens extends Fake implements FcmTokenSource {}
+
+class _Harness {
+  _Harness({
+    bool signedIn = true,
+    bool initialTap = false,
+    AccountRole role = AccountRole.caretaker,
+  }) {
+    auth = FakeAuthService(
+      initialIdentity: signedIn ? const AuthenticatedIdentity(uid: _uid) : null,
+    );
+    profiles.profiles[_uid] = AccountProfile(
+      uid: _uid,
+      email: 'synthetic@example.invalid',
+      displayName: 'Synthetic caretaker',
+      role: role,
+      status: AccountStatus.active,
+    );
+    messaging.initialMessage = initialTap ? _message : null;
+    scope = AuthenticatedEnrollmentDemoScope.inject(
+      config: AuthenticatedEnrollmentDemoConfig.parse(
+        debugBuild: true,
+        android: true,
+        pushEnabled: true,
+        environment: 'efrps-development-35b58',
+        base: 'http://127.0.0.1:18273',
+        installationId: 'auth-enroll-synthetic-v1',
+        policy: 'proposed_default',
+        emergencyDemo: true,
+      ),
+      authService: auth,
+      profileService: profiles,
+      credentials: _Credentials(),
+      tokens: _Tokens(),
+      messages: const Stream.empty(),
+      transport: _Transport(),
+      emergencyReader: reader,
+      messaging: messaging,
+    );
+  }
+  late final FakeAuthService auth;
+  late final AuthenticatedEnrollmentDemoScope scope;
+  final profiles = FakeAccountProfileService();
+  final messaging = FakePushMessagingAdapter();
+  final reader = _Reader();
+  AuthenticatedEmergencyAlertController get controller => scope.emergency!;
+  Future<void> dispose() async {
+    scope.dispose();
+    await messaging.dispose();
+    await profiles.dispose();
+    await auth.dispose();
+  }
+}
+
+Future<void> _pump(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump();
+}
+
+void main() {
+  test(
+    'equivalent clinical timestamp precision retains the original source text',
+    () {
+      final body = _body();
+      (body['fall'] as Map)['resolvedAt'] = '2026-03-02T10:00:05.995';
+      final result = parseAuthorizedEmergencyIncident(
+        body,
+        uid: _uid,
+        payload: _payload,
+      );
+      expect(result.fall.record.resolvedAt, '2026-03-02T10:00:05.995');
+      expect(result.alert.clinicalResolvedAtText, '2026-03-02T10:00:05.995000');
+    },
+  );
+  setUp(() {
+    debugEmergencyAlertPushEnabledOverride = true;
+    debugEmergencyAlertPushEnvironmentOverride = 'efrps-development-35b58';
+    debugEmergencyAlertPushForceAndroidOverride = true;
+  });
+  tearDown(() {
+    debugEmergencyAlertPushEnabledOverride = null;
+    debugEmergencyAlertPushEnvironmentOverride = null;
+    debugEmergencyAlertPushForceAndroidOverride = null;
+  });
+
+  test(
+    'emergency configuration accepts only new port and preserves old-mode isolation',
+    () {
+      for (final emergency in [false, true]) {
+        final wrongPort = emergency ? 18272 : 18273;
+        expect(
+          () => AuthenticatedEnrollmentDemoConfig.parse(
+            debugBuild: true,
+            android: true,
+            pushEnabled: true,
+            environment: 'efrps-development-35b58',
+            base: 'http://127.0.0.1:$wrongPort',
+            installationId: 'auth-enroll-synthetic-v1',
+            policy: 'proposed_default',
+            emergencyDemo: emergency,
+          ),
+          throwsA(isA<AuthenticatedEnrollmentDemoRefused>()),
+        );
+      }
+    },
+  );
+
+  testWidgets(
+    'foreground intake does not register, request permission or fetch details',
+    (tester) async {
+      final h = _Harness();
+      addTearDown(h.dispose);
+      await _pump(tester);
+      h.messaging.foregroundController.add(_message);
+      await _pump(tester);
+      expect(h.controller.banner, isNotNull);
+      expect(h.controller.incident, isNull);
+      expect(h.reader.calls, isEmpty);
+      expect(h.messaging.getTokenCalls, 0);
+      expect(h.messaging.requestPermissionCalls, 0);
+      expect(h.messaging.setAutoInitCalls, 0);
+      expect(h.scope.enrollment.isRegistered, false);
+    },
+  );
+
+  testWidgets(
+    'foreground Open displays only verified incident and discards remote text',
+    (tester) async {
+      final h = _Harness();
+      addTearDown(h.dispose);
+      await tester.pumpWidget(AuthenticatedEnrollmentDemoApp(scope: h.scope));
+      await _pump(tester);
+      h.messaging.foregroundController.add(_message);
+      await _pump(tester);
+      await tester.ensureVisible(find.byKey(const Key('emergency-open')));
+      await tester.tap(find.byKey(const Key('emergency-open')));
+      await _pump(tester);
+      expect(find.text('Emergency incident'), findsOneWidget);
+      expect(find.text('Patient: patient-fixture'), findsOneWidget);
+      expect(find.text('UNTRUSTED-MESSAGE-TITLE'), findsNothing);
+      expect(find.text('UNTRUSTED-MESSAGE-BODY'), findsNothing);
+      expect(h.reader.calls, [_uid]);
+      h.controller.closeIncident();
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets('emergency incident fits a narrow enlarged-text screen', (
+    tester,
+  ) async {
+    final h = _Harness();
+    addTearDown(h.dispose);
+    await tester.binding.setSurfaceSize(const Size(360, 440));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(AuthenticatedEnrollmentDemoApp(scope: h.scope));
+    await _pump(tester);
+    h.messaging.openedController.add(_message);
+    await _pump(tester);
+    await tester.ensureVisible(find.text('Emergency incident'));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    h.controller.closeIncident();
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('background tap is deduplicated', (tester) async {
+    final h = _Harness();
+    addTearDown(h.dispose);
+    await _pump(tester);
+    h.messaging.openedController.add(_message);
+    await _pump(tester);
+    expect(h.controller.phase, AuthenticatedEmergencyPhase.visible);
+    h.messaging.openedController.add(_message);
+    await _pump(tester);
+    expect(h.reader.calls.length, 1);
+    h.controller.closeIncident();
+  });
+
+  testWidgets(
+    'cold-start tap waits for real account readiness without reenrollment',
+    (tester) async {
+      final h = _Harness(signedIn: false, initialTap: true);
+      addTearDown(h.dispose);
+      await _pump(tester);
+      expect(h.reader.calls, isEmpty);
+      expect(h.controller.phase, AuthenticatedEmergencyPhase.waitingForAccount);
+      await h.scope.authSession.signIn(
+        email: 'synthetic@example.invalid',
+        password: 'synthetic-password',
+      );
+      await _pump(tester);
+      expect(h.controller.phase, AuthenticatedEmergencyPhase.visible);
+      expect(h.scope.enrollment.isRegistered, false);
+      expect(h.messaging.getTokenCalls, 0);
+      h.controller.closeIncident();
+    },
+  );
+
+  testWidgets(
+    'malformed and enrollment challenge messages never become emergency opens',
+    (tester) async {
+      final h = _Harness();
+      addTearDown(h.dispose);
+      await _pump(tester);
+      for (final data in [
+        <String, String>{
+          'type': 'efrps_enrollment_challenge',
+          'proof': 'SECRET',
+        },
+        {..._message.data, 'url': 'https://example.invalid'},
+        {..._message.data, 'linkId': '../bad'},
+      ]) {
+        h.messaging.openedController.add(
+          PushRemoteMessage(messageId: null, data: data),
+        );
+      }
+      await _pump(tester);
+      expect(h.reader.calls, isEmpty);
+      expect(h.controller.banner, isNull);
+    },
+  );
+
+  testWidgets('non-caretaker cannot open an alert', (tester) async {
+    final h = _Harness(role: AccountRole.patient);
+    addTearDown(h.dispose);
+    await _pump(tester);
+    h.messaging.openedController.add(_message);
+    await _pump(tester);
+    expect(h.reader.calls, isEmpty);
+    expect(h.controller.incident, isNull);
+  });
+
+  testWidgets('signout immediately clears details and fences a late fetch', (
+    tester,
+  ) async {
+    final h = _Harness();
+    addTearDown(h.dispose);
+    await _pump(tester);
+    final pending = Completer<AuthorizedEmergencyIncident>();
+    h.reader.pending = pending;
+    h.messaging.openedController.add(_message);
+    await _pump(tester);
+    await h.scope.authSession.signOut();
+    await _pump(tester);
+    pending.complete(_incident());
+    await _pump(tester);
+    expect(h.controller.incident, isNull);
+    expect(h.controller.banner, isNull);
+    await h.scope.authSession.signIn(
+      email: 'synthetic@example.invalid',
+      password: 'synthetic-password',
+    );
+    await _pump(tester);
+    expect(h.reader.calls.length, 1);
+  });
+
+  testWidgets('access revocation on periodic read hides details', (
+    tester,
+  ) async {
+    final h = _Harness();
+    addTearDown(h.dispose);
+    await _pump(tester);
+    h.messaging.openedController.add(_message);
+    await _pump(tester);
+    expect(h.controller.incident, isNotNull);
+    h.reader.fail = true;
+    await tester.pump(const Duration(seconds: 5));
+    await _pump(tester);
+    expect(h.controller.incident, isNull);
+    expect(h.controller.phase, AuthenticatedEmergencyPhase.unavailable);
+  });
+
+  testWidgets(
+    'backgrounding hides details and resume rechecks before restoring',
+    (tester) async {
+      final h = _Harness();
+      addTearDown(h.dispose);
+      await _pump(tester);
+      h.messaging.openedController.add(_message);
+      await _pump(tester);
+      h.controller.setForeground(false);
+      expect(h.controller.incident, isNull);
+      h.reader.fail = true;
+      h.controller.setForeground(true);
+      await _pump(tester);
+      expect(h.controller.incident, isNull);
+      expect(h.reader.calls.length, 2);
+    },
+  );
+
+  testWidgets('profile stream failure immediately hides an open incident', (
+    tester,
+  ) async {
+    final h = _Harness();
+    addTearDown(h.dispose);
+    await _pump(tester);
+    h.messaging.openedController.add(_message);
+    await _pump(tester);
+    h.profiles.emitError(_uid, StateError('synthetic-private-error'));
+    await _pump(tester);
+    expect(h.controller.incident, isNull);
+  });
+
+  test(
+    'HTTP reader binds identity and releases credential without mutation fields',
+    () async {
+      final credentials = _Credentials(), transport = _Transport();
+      final reader = HttpEmergencyIncidentReader(
+        base: Uri.parse('http://127.0.0.1:18273'),
+        credentials: credentials,
+        transport: transport,
+      );
+      final result = await reader.read(uid: _uid, payload: _payload);
+      expect(result.alert.patientId, 'patient-fixture');
+      expect(credentials.credential.released, true);
+      expect(transport.calls.single.url.path, '/v1/emergency-incidents:read');
+      final body = jsonDecode(utf8.decode(transport.calls.single.body)) as Map;
+      expect(body.keys.toSet(), {'pushDispatchId', 'linkId', 'fallDocumentId'});
+    },
+  );
+
+  test('HTTP reader refuses redirects and backend denials', () async {
+    for (final status in [200, 401, 403, 500]) {
+      final transport = _Transport()
+        ..status = status
+        ..redirected = status == 200;
+      await expectLater(
+        HttpEmergencyIncidentReader(
+          base: Uri.parse('http://127.0.0.1:18273'),
+          credentials: _Credentials(),
+          transport: transport,
+        ).read(uid: _uid, payload: _payload),
+        throwsA(isA<EmergencyIncidentReadFailure>()),
+      );
+    }
+  });
+
+  test('HTTP reader rejects owner and incident mismatches', () async {
+    for (final change in [
+      (Map<String, dynamic> data) => data['schemaVersion'] = 1.0,
+      (Map<String, dynamic> data) => data['ownerUid'] = 'other-owner',
+      (Map<String, dynamic> data) => data['projectId'] = 'wrong-project',
+      (Map<String, dynamic> data) =>
+          (data['fall'] as Map)['patientId'] = 'other-patient',
+      (Map<String, dynamic> data) =>
+          (data['alert'] as Map)['linkId'] = 'other-link',
+      (Map<String, dynamic> data) =>
+          (data['fall'] as Map)['status'] = 'DISMISSED',
+    ]) {
+      final body = _body();
+      change(body);
+      expect(
+        () => parseAuthorizedEmergencyIncident(
+          body,
+          uid: _uid,
+          payload: _payload,
+        ),
+        throwsA(isA<EmergencyIncidentReadFailure>()),
+      );
+    }
+  });
+
+  test(
+    'late credential after read timeout is released and no HTTP starts',
+    () async {
+      final credentials = _Credentials()
+        ..pending = Completer<PushAccountCredential?>();
+      final transport = _Transport();
+      final reader = HttpEmergencyIncidentReader(
+        base: Uri.parse('http://127.0.0.1:18273'),
+        credentials: credentials,
+        transport: transport,
+        timeout: const Duration(milliseconds: 10),
+      );
+      await expectLater(
+        reader.read(uid: _uid, payload: _payload),
+        throwsA(isA<EmergencyIncidentReadFailure>()),
+      );
+      credentials.pending!.complete(credentials.credential);
+      await Future<void>.delayed(Duration.zero);
+      expect(credentials.credential.released, true);
+      expect(transport.calls, isEmpty);
+    },
+  );
+
+  test(
+    'changed account during credential acquisition does not start HTTP',
+    () async {
+      final credentials = _Credentials()
+        ..pending = Completer<PushAccountCredential?>();
+      final transport = _Transport();
+      final future = HttpEmergencyIncidentReader(
+        base: Uri.parse('http://127.0.0.1:18273'),
+        credentials: credentials,
+        transport: transport,
+      ).read(uid: _uid, payload: _payload);
+      credentials.currentUid = 'other-owner';
+      credentials.pending!.complete(credentials.credential);
+      await expectLater(future, throwsA(isA<EmergencyIncidentReadFailure>()));
+      expect(credentials.credential.released, true);
+      expect(transport.calls, isEmpty);
+    },
+  );
+}

@@ -15,7 +15,7 @@ import sys
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, Callable, Mapping
 
 import firebase_admin
 from firebase_admin import credentials
@@ -168,6 +168,7 @@ def build_delivery(info: dict) -> FcmEnrollmentChallengeDelivery:
 
 class AuthenticatedEnrollmentHandler(BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
+    actions = _ACTIONS
 
     def setup(self) -> None:
         self.request.settimeout(10)
@@ -183,7 +184,7 @@ class AuthenticatedEnrollmentHandler(BaseHTTPRequestHandler):
         self._send(404, {'error': 'not_found'})
 
     def do_POST(self) -> None:
-        action = _ACTIONS.get(self.path)
+        action = self.actions.get(self.path)
         if action is None:
             self._send(404, {'error': 'not_found'})
             return
@@ -262,13 +263,15 @@ def _delete_owned_auth_app() -> None:
 
 def run_authenticated_enrollment(
     plan: AuthenticatedEnrollmentPlan, environment: Mapping[str, str],
+    *, server_factory: Callable[[], Any] | None = None,
+    service_wrapper: Callable[[RegistrationConfirmationService, Any], Any] | None = None,
 ) -> None:
     """Manual operation only. Tests replace every external boundary."""
     plan = validate_plan(plan)
     checked = require_environment(environment)
     _require_fresh_auth_app()
     try:
-        server = AuthenticatedEnrollmentServer()
+        server = (server_factory or AuthenticatedEnrollmentServer)()
     except OSError:
         raise AuthenticatedEnrollmentRefused('port_occupied') from None
     try:
@@ -282,14 +285,17 @@ def run_authenticated_enrollment(
             delivery=build_delivery(fcm_info), caretaker_uid=plan.caretaker_uid,
             policy_name=plan.policy_name,
         )
+        if service_wrapper is not None:
+            server.service = service_wrapper(server.service, storage)
+        http_port = getattr(server, 'server_port', PORT)
         print(
             'evidence_kind=authenticated_enrollment_demo identity=production_token_verifier '
             'role_source=operator_emulator_fixture delivery=fcm storage=firestore_emulator '
-            f'http={HOST}:{PORT} firestore={checked} ownerUid={plan.caretaker_uid}',
+            f'http={HOST}:{http_port} firestore={checked} ownerUid={plan.caretaker_uid}',
             flush=True,
         )
         print('policy=proposed_default lifetime_seconds=300 not_an_approved_production_policy', flush=True)
-        print(f'authenticated_enrollment_ready port={PORT} auth_access=not_yet_verified', flush=True)
+        print(f'authenticated_enrollment_ready port={http_port} auth_access=not_yet_verified', flush=True)
         server.serve_forever()
     finally:
         try:

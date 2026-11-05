@@ -17,6 +17,12 @@ const kAuthenticatedEnrollmentDemoSources =
     'Real Firebase Auth and read-only live account profile. '
     'Backend caretaker role and registration: local emulator 8280. '
     'No emergency dispatch.';
+const kAuthenticatedEmergencyDemoBanner =
+    'Authenticated emergency test — real login, real FCM';
+const kAuthenticatedEmergencyDemoSources =
+    'Real Firebase Auth and read-only live account profile. '
+    'Incident access, caretaker role and registration: local emulator 8280 '
+    'through backend 18273. Notification IDs alone do not grant access.';
 
 class AuthenticatedEnrollmentDemoRefused implements Exception {
   AuthenticatedEnrollmentDemoRefused(String code)
@@ -40,7 +46,11 @@ class AuthenticatedEnrollmentDemoRefused implements Exception {
 
 /// Explicit single-phone configuration; does not access Firebase or a token.
 class AuthenticatedEnrollmentDemoConfig {
-  const AuthenticatedEnrollmentDemoConfig._(this.base, this.installationId);
+  const AuthenticatedEnrollmentDemoConfig._(
+    this.base,
+    this.installationId,
+    this.emergencyDemo,
+  );
 
   factory AuthenticatedEnrollmentDemoConfig.parse({
     required bool debugBuild,
@@ -52,6 +62,7 @@ class AuthenticatedEnrollmentDemoConfig {
     required String policy,
     String authEmulator = '',
     String firestoreEmulator = '',
+    bool emergencyDemo = false,
   }) {
     if (!debugBuild || !android) {
       throw AuthenticatedEnrollmentDemoRefused('android_debug_only');
@@ -69,7 +80,7 @@ class AuthenticatedEnrollmentDemoConfig {
         uri.scheme != 'http' ||
         uri.host != '127.0.0.1' ||
         !uri.hasPort ||
-        uri.port != 18272 ||
+        uri.port != (emergencyDemo ? 18273 : 18272) ||
         uri.userInfo.isNotEmpty ||
         uri.hasQuery ||
         uri.hasFragment ||
@@ -84,13 +95,19 @@ class AuthenticatedEnrollmentDemoConfig {
       throw AuthenticatedEnrollmentDemoRefused('policy_required');
     }
     return AuthenticatedEnrollmentDemoConfig._(
-      Uri(scheme: 'http', host: '127.0.0.1', port: 18272),
+      Uri(
+        scheme: 'http',
+        host: '127.0.0.1',
+        port: emergencyDemo ? 18273 : 18272,
+      ),
       installationId,
+      emergencyDemo,
     );
   }
 
   final Uri base;
   final String installationId;
+  final bool emergencyDemo;
 
   EnrollmentHttpDestination get destination =>
       EnrollmentHttpDestination.parse(base);

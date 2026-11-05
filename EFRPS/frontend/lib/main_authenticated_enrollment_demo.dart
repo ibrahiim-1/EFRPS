@@ -13,12 +13,15 @@ import 'package:flutter/material.dart';
 
 import 'core/push/emergency_alert_push_feature.dart';
 import 'core/push/fcm_token_probe.dart';
+import 'core/push/firebase_push_messaging_adapter.dart';
 import 'features/authenticated_enrollment_demo/authenticated_enrollment_demo_app.dart';
 import 'features/authenticated_enrollment_demo/authenticated_enrollment_demo_config.dart';
 import 'features/authenticated_enrollment_demo/authenticated_enrollment_demo_scope.dart';
 import 'firebase_options.dart';
 
-void main() {
+void main() => startAuthenticatedEnrollmentDemo();
+
+void startAuthenticatedEnrollmentDemo({bool emergencyDemo = false}) {
   WidgetsFlutterBinding.ensureInitialized();
   try {
     final config = AuthenticatedEnrollmentDemoConfig.parse(
@@ -33,6 +36,7 @@ void main() {
       firestoreEmulator: const String.fromEnvironment(
         'EFRPS_FIRESTORE_EMULATOR',
       ),
+      emergencyDemo: emergencyDemo,
     );
     runApp(_Startup(config: config));
   } on AuthenticatedEnrollmentDemoRefused catch (error) {
@@ -91,6 +95,11 @@ class _StartupState extends State<_Startup> {
         messages: FirebaseMessaging.onMessage.map(
           (message) => Map<String, String>.from(message.data),
         ),
+        messaging: config.emergencyDemo ? FirebasePushMessagingAdapter() : null,
+      );
+      final lifecycle = WidgetsBinding.instance.lifecycleState;
+      scope.emergency?.setForeground(
+        lifecycle == null || lifecycle == AppLifecycleState.resumed,
       );
       setState(() => _scope = scope);
     } on AuthenticatedEnrollmentDemoRefused catch (error) {

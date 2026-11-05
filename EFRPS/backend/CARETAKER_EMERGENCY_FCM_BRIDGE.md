@@ -1,5 +1,10 @@
 # Emergency worker to FCM bridge
 
+The next controlled Android composition and opt-in synthetic phone-demo tools are
+now prepared; see [AUTHENTICATED_EMERGENCY_ANDROID_DEMO.md](AUTHENTICATED_EMERGENCY_ANDROID_DEMO.md).
+This updates the earlier next boundary below. Physical emergency receipt/tap
+verification remains pending; no real send is implied by preparation.
+
 ## Implemented checkpoint — 2026-11-05
 
 `ai/runtime/records/fcm_emergency_alert_transport.py` connects the existing

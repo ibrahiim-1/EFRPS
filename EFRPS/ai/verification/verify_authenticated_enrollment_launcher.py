@@ -194,6 +194,7 @@ class StartupTests(_Base):
         self.storage = InMemoryRecordStorage()
         create_missing_emulator_profile(self.storage, _UID)
         self.server = mock.MagicMock()
+        self.server.server_port = PORT
         self.server_factory = self.enterContext(mock.patch(_MODULE + 'AuthenticatedEnrollmentServer', return_value=self.server))
         self.store_factory = self.enterContext(mock.patch(_MODULE + 'EmulatorFirestoreStorage', return_value=self.storage))
         self.load = self.enterContext(mock.patch(_MODULE + 'load_separated_credentials', return_value=(
