@@ -163,6 +163,37 @@ def _request(token: str = _TOKEN):
 
 
 class FcmHttpV1Tests(unittest.TestCase):
+    def test_before_post_consuming_operation_budget_does_not_start_http(self):
+        elapsed = [0.0]
+        transport, provider, http = _transport(monotonic=lambda: elapsed[0])
+
+        def slow_final_check():
+            elapsed[0] = 25.0
+            return b'{"message":{}}'
+
+        result = transport.send_prepared(
+            body=b'{"message":{}}', registration_token=_TOKEN,
+            before_post=slow_final_check,
+        )
+        self.assertEqual(result.kind, TRANSPORT_TRANSIENT)
+        self.assertEqual(provider.calls, 1)
+        self.assertEqual(http.calls, [])
+
+    def test_http_receives_only_budget_left_after_before_post(self):
+        elapsed = [0.0]
+        transport, _, http = _transport(monotonic=lambda: elapsed[0])
+
+        def slow_final_check():
+            elapsed[0] = 23.0
+            return b'{"message":{}}'
+
+        result = transport.send_prepared(
+            body=b'{"message":{}}', registration_token=_TOKEN,
+            before_post=slow_final_check,
+        )
+        self.assertEqual(result.kind, TRANSPORT_ACCEPTED)
+        self.assertEqual(http.calls[0][3], 2.0)
+
     def test_wrong_project_and_endpoint_fail_before_credentials(self) -> None:
         provider = _Provider()
         http = _Http()

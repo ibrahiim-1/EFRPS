@@ -1677,3 +1677,37 @@ No code/configuration, suite rerun, build, agent credential/OAuth/FCM/device
 operation or service/data reset was performed. Identifiers/secrets are omitted.
 The user requested commit/push of this documentation checkpoint and explicitly
 asked not to start the next task; work stops after checkpoint verification.
+
+### Explicit emergency worker / FCM composition — 2026-11-05
+
+After the user resumed development, added `fcm_emergency_alert_transport.py`:
+`FcmEmergencyAlertTransport` implements the existing worker transport contract,
+and `dispatch_fcm_emergency_alerts` explicitly runs a journal-discovered sweep
+with the same policy/claim owner/clock. FCM development project/endpoint are
+pinned. No entrypoint automatically selects it and no credential loading or
+live send occurs on import/construction.
+
+The adapter validates generic content, plan/policy/expiry, current claim,
+profiles/exact relationship, matching emergency alert and locked registration/
+ownership before OAuth and again afterward. TTL is rebuilt from the original
+deadline, and changed/expired authorization prevents the FCM POST. The shared
+HTTP sender now recomputes its remaining HTTP budget after the final callback;
+two new regressions reproduced the old exhausted/stale-budget behavior first.
+Worker uncertainty, generation-specific invalidation and clinical independence
+remain unchanged; remote sends cannot be canceled by a later local revocation.
+
+Automated/mocked: 57 distinct tests passed across focused runs (22 new bridge,
+23 affected HTTP including two deadline regressions, 12 affected enrollment
+delivery). Synthetic temporary journals/in-memory registration fixtures and
+scripted OAuth/HTTP only, including local bounded-HTTP test servers. The journal
+test's environment permission issue and a corrected skipped-alert fixture are
+documented in `backend/CARETAKER_EMERGENCY_FCM_BRIDGE.md`. No Flutter rerun or
+APK rebuild, live emulator query/reset, real credentials/OAuth/FCM, phone action,
+production write, deployment, billing or IAM change occurred.
+
+Next: controlled Android emergency delivery/authorized incident navigation and
+compatible fresh processor-produced local alert fixtures, then a separately
+opted-in user manual test. Earlier enrollment challenge success is not emergency
+delivery evidence. Seven-day software deadline includes Hospital/Admin and actual
+family delivery; free-only email is the planned family channel, not implemented
+here. Preserve existing services/data and the inactive post-cleanup registration.

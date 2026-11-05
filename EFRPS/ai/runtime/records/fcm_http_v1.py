@@ -1,6 +1,8 @@
 """FCM HTTP v1 transport for one development project.
 
-This is not wired to the push worker or any clinical pipeline. One ``send``
+The emergency worker can select this through the explicit
+``fcm_emergency_alert_transport`` composition; no clinical pipeline starts it.
+One ``send``
 performs one OAuth POST (retries disabled) and, only if that finishes inside
 the combined deadline, one FCM POST. A deadline stops local reads and closes
 the socket; it does not cancel work Google or FCM may already have accepted.
@@ -1031,6 +1033,14 @@ class FcmHttpV1Transport:
                     detail='post_declined',
                 )
             body = bytes(refreshed)
+        # Final authorization/storage checks can consume the original budget.
+        # Never begin HTTP after it expires or pass a stale timeout onward.
+        http_budget = min(self._http_timeout_seconds, operation.remaining())
+        if http_budget <= 0:
+            return FakeTransportResult(
+                kind=TRANSPORT_TRANSIENT,
+                detail='pre_post_deadline',
+            )
         headers = {
             'Authorization': f'Bearer {access_token}',
             'Content-Type': 'application/json; charset=UTF-8',
