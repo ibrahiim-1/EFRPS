@@ -12,7 +12,12 @@ import '../../../core/theme/app_theme.dart';
 /// the form reports that submission is not connected — it never invents mock
 /// success.
 class HospitalRegistrationScreen extends StatefulWidget {
-  const HospitalRegistrationScreen({super.key});
+  const HospitalRegistrationScreen({
+    super.key,
+    this.backLabel = 'Back to sign in',
+  });
+
+  final String backLabel;
 
   @override
   State<HospitalRegistrationScreen> createState() =>
@@ -211,6 +216,7 @@ class _HospitalRegistrationScreenState
                     child: receipt != null
                         ? _SubmissionReceipt(
                             request: receipt,
+                            backLabel: widget.backLabel,
                             onSubmitAnother: _prepareAnotherSubmission,
                             onBack: () => Navigator.of(
                               context,
@@ -235,7 +241,7 @@ class _HospitalRegistrationScreenState
                                       tapTargetSize:
                                           MaterialTapTargetSize.shrinkWrap,
                                     ),
-                                    child: const Text('‹  Back to sign in'),
+                                    child: Text('‹  ${widget.backLabel}'),
                                   ),
                                 ),
                                 const SizedBox(height: 24),
@@ -467,11 +473,13 @@ class _DemoBanner extends StatelessWidget {
 class _SubmissionReceipt extends StatelessWidget {
   const _SubmissionReceipt({
     required this.request,
+    required this.backLabel,
     required this.onSubmitAnother,
     required this.onBack,
   });
 
   final HospitalRegistrationRequest request;
+  final String backLabel;
   final VoidCallback onSubmitAnother;
   final VoidCallback onBack;
 
@@ -489,7 +497,7 @@ class _SubmissionReceipt extends StatelessWidget {
               minimumSize: Size.zero,
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
-            child: const Text('‹  Back to sign in'),
+            child: Text('‹  $backLabel'),
           ),
         ),
         const SizedBox(height: 24),

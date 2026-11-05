@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../../core/incidents/demo_hospital_incidents.dart';
 import '../../../core/incidents/incident_models.dart';
 import '../../../core/links/development_link_demo.dart';
 import '../../../core/theme/app_theme.dart';
@@ -13,10 +14,15 @@ import 'emergency_details_screen.dart';
 /// [IncidentService]. The independent sample emergency preview remains
 /// separate and does not populate this list.
 class HospitalDashboardScreen extends StatefulWidget {
-  const HospitalDashboardScreen({super.key, this.isDevelopmentPreview = false});
+  const HospitalDashboardScreen({
+    super.key,
+    this.isDevelopmentPreview = false,
+    this.backLabel = 'Back to sign in',
+  });
 
   /// When true, labels this screen as a development preview entry (not login).
   final bool isDevelopmentPreview;
+  final String backLabel;
 
   @override
   State<HospitalDashboardScreen> createState() =>
@@ -45,6 +51,7 @@ class _HospitalDashboardScreenState extends State<HospitalDashboardScreen> {
   Widget build(BuildContext context) {
     final isDevelopmentPreview = widget.isDevelopmentPreview;
     final scope = DevelopmentHospitalIncidents.maybeOf(context);
+    final assignedHospital = scope?.assignedHospital;
     List<EmergencyIncident> incidents = const [];
     String? loadError;
     if (scope != null && isDevelopmentPreview) {
@@ -96,7 +103,7 @@ class _HospitalDashboardScreenState extends State<HospitalDashboardScreen> {
                                 minimumSize: Size.zero,
                                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                               ),
-                              child: const Text('‹  Back to sign in'),
+                              child: Text('‹  ${widget.backLabel}'),
                             ),
                           ),
                           const SizedBox(height: 16),
@@ -131,6 +138,29 @@ class _HospitalDashboardScreenState extends State<HospitalDashboardScreen> {
                               height: 1.35,
                             ),
                           ),
+                          if (assignedHospital != null) ...[
+                            const SizedBox(height: 12),
+                            const Text('Demo hospital'),
+                            DropdownButton<String>(
+                              isExpanded: true,
+                              value: scope.hospital.hospitalId,
+                              items: [
+                                for (final hospital in [
+                                  kDemoIncidentHospital,
+                                  assignedHospital,
+                                ])
+                                  DropdownMenuItem(
+                                    value: hospital.hospitalId,
+                                    child: Text(hospital.displayName),
+                                  ),
+                              ],
+                              onChanged: (hospitalId) {
+                                if (hospitalId != null) {
+                                  scope.onSelectHospital?.call(hospitalId);
+                                }
+                              },
+                            ),
+                          ],
                         ],
                         const SizedBox(height: 24),
                         const Text(

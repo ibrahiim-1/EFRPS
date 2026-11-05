@@ -4,6 +4,7 @@ import '../hospital_registration/hospital_registration_models.dart';
 import '../hospital_registration/hospital_registration_service.dart';
 import '../hospital_registration/mock_hospital_registration_service.dart';
 import '../incidents/demo_hospital_incidents.dart';
+import '../incidents/hospital_admin_demo.dart';
 import '../incidents/incident_models.dart';
 import '../incidents/incident_service.dart';
 import '../incidents/mock_incident_service.dart';
@@ -50,6 +51,11 @@ class DevelopmentPreviewServices extends ChangeNotifier {
     registrationService = MockHospitalRegistrationService(
       knownAdminIds: [for (final admin in kDemoAdminAccounts) admin.id],
     );
+    hospitalAdminDemo = HospitalAdminDemo(
+      registrations: registrationService,
+      incidents: incidentService,
+    );
+    hospitalAdminDemo.addListener(notifyListeners);
     profileService.addListener(notifyListeners);
   }
 
@@ -58,6 +64,7 @@ class DevelopmentPreviewServices extends ChangeNotifier {
   late final MockIncidentService incidentService;
   late final MockRecordsService recordsService;
   late final MockHospitalRegistrationService registrationService;
+  late final HospitalAdminDemo hospitalAdminDemo;
 
   DemoLinkAccount get patientAccount {
     final profile = profileService.profileFor(kDemoLinkPatient.id);
@@ -80,13 +87,16 @@ class DevelopmentPreviewServices extends ChangeNotifier {
         patientId: kDemoLinkPatient.id,
         child: DevelopmentHospitalIncidents(
           incidentService: incidentService,
-          hospital: kDemoIncidentHospital,
-          staffAccountId: kDemoIncidentStaffAccountId,
+          hospital: hospitalAdminDemo.selectedHospital,
+          staffAccountId: hospitalAdminDemo.selectedStaffAccountId,
+          assignedHospital: hospitalAdminDemo.assignedHospital,
+          onSelectHospital: hospitalAdminDemo.selectHospital,
           child: DevelopmentCaretakerRecords(
             recordsService: recordsService,
             child: DevelopmentHospitalRegistration(
               registrationService: registrationService,
               previewAdmin: kDemoPreviewAdmin,
+              hospitalAdminDemo: hospitalAdminDemo,
               child: child,
             ),
           ),
@@ -98,6 +108,8 @@ class DevelopmentPreviewServices extends ChangeNotifier {
   @override
   void dispose() {
     profileService.removeListener(notifyListeners);
+    hospitalAdminDemo.removeListener(notifyListeners);
+    hospitalAdminDemo.dispose();
     registrationService.dispose();
     recordsService.dispose();
     profileService.dispose();
@@ -251,6 +263,8 @@ class DevelopmentHospitalIncidents extends InheritedNotifier<IncidentService> {
     required IncidentService incidentService,
     required this.hospital,
     required this.staffAccountId,
+    this.assignedHospital,
+    this.onSelectHospital,
     required super.child,
   }) : super(notifier: incidentService);
 
@@ -259,6 +273,8 @@ class DevelopmentHospitalIncidents extends InheritedNotifier<IncidentService> {
 
   /// Staff actor account id for acknowledgement / response updates.
   final String staffAccountId;
+  final HospitalAccount? assignedHospital;
+  final ValueChanged<String>? onSelectHospital;
 
   IncidentService get incidentService => notifier!;
 
@@ -282,7 +298,9 @@ class DevelopmentHospitalIncidents extends InheritedNotifier<IncidentService> {
   bool updateShouldNotify(DevelopmentHospitalIncidents oldWidget) {
     return incidentService != oldWidget.incidentService ||
         hospital != oldWidget.hospital ||
-        staffAccountId != oldWidget.staffAccountId;
+        staffAccountId != oldWidget.staffAccountId ||
+        assignedHospital != oldWidget.assignedHospital ||
+        onSelectHospital != oldWidget.onSelectHospital;
   }
 }
 
@@ -328,11 +346,13 @@ class DevelopmentHospitalRegistration
     super.key,
     required HospitalRegistrationService registrationService,
     required this.previewAdmin,
+    this.hospitalAdminDemo,
     required super.child,
   }) : super(notifier: registrationService);
 
   /// Administrator identity represented by the Admin development preview.
   final DemoAdminAccount previewAdmin;
+  final HospitalAdminDemo? hospitalAdminDemo;
 
   HospitalRegistrationService get registrationService => notifier!;
 
@@ -355,6 +375,7 @@ class DevelopmentHospitalRegistration
   @override
   bool updateShouldNotify(DevelopmentHospitalRegistration oldWidget) {
     return registrationService != oldWidget.registrationService ||
-        previewAdmin.id != oldWidget.previewAdmin.id;
+        previewAdmin.id != oldWidget.previewAdmin.id ||
+        hospitalAdminDemo != oldWidget.hospitalAdminDemo;
   }
 }

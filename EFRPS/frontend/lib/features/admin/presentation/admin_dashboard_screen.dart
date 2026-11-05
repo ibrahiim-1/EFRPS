@@ -13,10 +13,15 @@ import 'hospital_request_review_screen.dart';
 /// [HospitalRegistrationService] for Sara. The independent sample-review entry
 /// remains separate and does not populate these filters.
 class AdminDashboardScreen extends StatefulWidget {
-  const AdminDashboardScreen({super.key, this.isDevelopmentPreview = false});
+  const AdminDashboardScreen({
+    super.key,
+    this.isDevelopmentPreview = false,
+    this.backLabel = 'Sign in',
+  });
 
   /// When true, labels this screen as a development preview entry (not login).
   final bool isDevelopmentPreview;
+  final String backLabel;
 
   @override
   State<AdminDashboardScreen> createState() => _AdminDashboardScreenState();
@@ -117,7 +122,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                                 minimumSize: Size.zero,
                                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                               ),
-                              child: const Text('‹  Sign in'),
+                              child: Text('‹  ${widget.backLabel}'),
                             ),
                           ),
                           const SizedBox(height: 16),
