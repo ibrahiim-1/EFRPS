@@ -28,7 +28,6 @@ The named APK is `frontend/build/app/outputs/flutter-apk/app-hospital-admin-demo
 The local build passed. Offline inspection verified the debug flag, launcher,
 application ID `com.example.efrps_mobile`, minimum SDK 24 and target SDK 36.
 SHA-256 is `4d2a36bc44d14b8d1e2f157a003988b1f93a298702a7f8175294266420db3099`.
-Physical installation and rehearsal are pending.
 It uses the same Android package as the caretaker demos. Installing it with
 `adb install -r` switches the installed build and keeps app data. The
 separately named caretaker APK can be installed again to switch back.
@@ -47,8 +46,17 @@ separately named caretaker APK can be installed again to switch back.
    response history. Notification delivery should still read
    **Delivery not recorded**.
 
-State lasts for one app process. The demo uses a synthetic incident supplied
-by the Admin preview, with no live Firebase authorization, durable hospital
-assignment or connection to the real fall processor. Those are the next
-integration boundary. The normal app and Firestore rules receive no new role
-permissions.
+## Manual result — 2026-11-06
+
+The user reported installing the APK on their Android phone and completing
+the full Hospital/Admin flow. They confirmed acknowledging
+`DEMO-HOSP-201` and saving **Preparing Response**. This is user-reported
+physical-device evidence for the local demo. The prior 18 automated checks,
+scoped analysis and APK verification cover the same build.
+
+State lasts for one app process. This rehearsal uses a synthetic incident
+supplied by the Admin preview. The next integration step is a local emulator
+flow that assigns a completed fall from the processor and stores the
+acknowledgement and response so they survive restart. Verify that only the
+assigned hospital can read and update the incident. Live Firebase
+authorization remains outside this checkpoint.
