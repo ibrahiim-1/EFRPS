@@ -115,11 +115,14 @@ class HospitalEmulatorDemoTest(unittest.TestCase):
             self.assertEqual(exhausted['noResponseHospitals'], ['city', 'riverside'])
             self.assertEqual(self.request(port, 'admin', 'assign', hospital='city')[0], 200)
 
-    def prepare_location_run(self):
+    def prepare_location_run(self, *, registered_hospitals=False):
         if host := os.environ.get('EFRPS_HOSPITAL_LIVE_TEST_HOST'):
             self.storage = EmulatorFirestoreStorage(project_id=EMULATOR_PROJECT, emulator_host=host)
         self.run = uuid.uuid4().hex
-        return prepare_run(self.storage, run_id=self.run, clock=self.clock, patient_location=True)
+        return prepare_run(
+            self.storage, run_id=self.run, clock=self.clock, patient_location=True,
+            registered_hospitals=registered_hospitals,
+        )
 
     def test_device_coordinates_rank_hospitals_for_the_same_incident(self):
         incident = self.prepare_location_run()
@@ -197,6 +200,32 @@ class HospitalEmulatorDemoTest(unittest.TestCase):
             self.assertEqual(self.request(port, 'admin')[1]['noResponseHospitals'], [ids['near']])
             self.assertEqual(self.request(port, ids['near'], 'acknowledge')[0], 403)
             self.assertEqual(self.request(port, ids['next'], 'acknowledge')[0], 200)
+
+    def test_registered_permission_denial_allows_manual_assignment(self):
+        incident = self.prepare_location_run(registered_hospitals=True)
+        hospital = f'hreg-{self.run[:8]}-manual'
+        details = {
+            'name': 'Manual demo hospital', 'email': 'demo@example.invalid', 'contact': '0211234567',
+            'address': 'Demo street', 'latitude': 33.71, 'longitude': 73.05,
+        }
+        with self.server() as port:
+            self.assertEqual(self.request(
+                port, 'registration', 'register', hospital=hospital, details=details,
+            )[0], 200)
+            status, pending = self.request(port, 'patient')
+            self.assertEqual((status, pending['locationStatus']), (200, 'pending'))
+            status, denied = self.request(port, 'patient', 'location', location={'status': 'permission_denied'})
+            self.assertEqual(
+                (status, denied['incidentId'], denied['locationStatus'], denied['assignedHospital']),
+                (200, incident, 'permission_denied', None),
+            )
+            self.assertEqual(self.request(port, 'admin', 'assign', hospital=hospital)[0], 400)
+            self.assertEqual(self.request(port, 'admin', 'review', hospital=hospital, value='approved')[0], 200)
+            status, assigned = self.request(port, 'admin', 'assign', hospital=hospital)
+            self.assertEqual((status, assigned['incidentId'], assigned['assignedHospital']), (200, incident, hospital))
+            status, acknowledged = self.request(port, hospital, 'acknowledge')
+            self.assertEqual((status, acknowledged['incidentId']), (200, incident))
+            self.assertTrue(acknowledged['acknowledgedAt'])
 
     @unittest.skipUnless(os.environ.get('EFRPS_HOSPITAL_LIVE_TEST_HOST'), 'isolated emulator required')
     def test_real_emulator_handoff_without_dashboard_requests(self):

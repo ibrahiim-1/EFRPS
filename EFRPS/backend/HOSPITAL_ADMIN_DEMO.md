@@ -277,11 +277,8 @@ Firestore emulator.
   Riverside showed **Access denied**.
 
 These are user-reported physical-device results. The patient explicitly
-started the location request with the demo button. The next step is to
-trigger that foreground request when the demo incident becomes actionable
-and check that permission denial still allows manual assignment. The
+started the location request with the demo button in that build. The
 registered-directory rehearsal below covers the timed handoff on the phone.
-Location capture while the phone is locked remains unverified.
 
 ## Registered hospital directory
 
@@ -341,7 +338,41 @@ same incident ID and saved its acknowledgement. This is user-reported
 evidence for the foreground demo, separate from the automated emulator and
 widget checks above.
 
-The next milestone is to start the foreground location request automatically
-once per actionable demo incident. Rehearse that trigger with location
-allowed and denied, then verify the registered-hospital handoff and manual
-assignment paths.
+### Automatic foreground location
+
+In the new debug APK, the Patient view starts the location request when it
+first sees an incident waiting for location. It also picks up a new run
+while the view is open. Admin and hospital views never trigger the request.
+The Patient view waits until the app is in the foreground. Polling does not
+start another Android location request for the same incident in the current
+app session. If submission fails and the incident is still pending after
+reload, **Retry location submission** reuses the result already obtained.
+
+Use the same Firestore and backend commands above with a fresh
+`--prepare-location` run for each case. Install
+`app-hospital-auto-location-demo-debug.apk` using the same ADB mapping.
+Keep two approved, active demo hospitals in the directory.
+
+1. **Allow.** Enable Android Location and open **Patient**. If Android asks
+   for permission, select **While using the app**. Check **Device location
+   received**, the closest eligible hospital's assignment, and the incident
+   ID. The assigned hospital should see that incident in its dashboard.
+2. **Deny.** Revoke the app's Location permission in Android Settings,
+   serve a fresh run, and open **Patient**. Select **Don't allow** if
+   prompted. In **Admin**, check that the incident is unassigned and
+   permission is denied. Assign it to an active hospital and confirm that
+   hospital can acknowledge the same incident.
+
+This milestone covers the foreground debug flow. A new physical-device
+rehearsal is pending. Location capture while the phone is locked remains
+unverified.
+
+Scoped Flutter analysis and five focused widget tests passed. Mocked
+Android and HTTP responses verified that a new incident starts one request
+on return to the foreground, that polling does not repeat the request, and
+that denial exposes manual assignment. Two targeted HTTP tests against an
+isolated Firestore emulator used injected location outcomes. They verified
+nearest eligible assignment and handoff after an allowed result, and
+manual assignment and acknowledgement of the same incident after denial.
+The debug APK built successfully. Its SHA-256 is
+`2ba8c7c7dd0b3b3332c4c2833ea6fa0783485a48fb7fc9431fa27c400f288925`.

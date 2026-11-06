@@ -11,6 +11,8 @@ const _fall =
     'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
 
 class _DemoTransport implements PushBridgeTransport {
+  String runId = _run;
+  String incidentId = _fall;
   String? assigned;
   String? acknowledged;
   String? preparing;
@@ -18,17 +20,22 @@ class _DemoTransport implements PushBridgeTransport {
   bool directoryEnabled = false;
   Map<String, dynamic>? registration;
   String? locationStatus;
+  String? locationAssignment;
+  Map<String, dynamic>? submittedLocation;
   List<String> noResponse = [];
   final actions = <String>[];
 
   @override
   Future<PushBridgeResponse> send(PushBridgeRequest request) async {
-    expect(request.url.toString(), 'http://127.0.0.1:18274/v1/hospital-demo');
+    expectSync(
+      request.url.toString(),
+      'http://127.0.0.1:18274/v1/hospital-demo',
+    );
     final body = jsonDecode(utf8.decode(request.body)) as Map<String, dynamic>;
     final actor = body['actor'] as String;
     final action = body['action'] as String;
     actions.add('$actor/$action');
-    if (action != 'view') expect(body['runId'], _run);
+    if (action != 'view') expectSync(body['runId'], runId);
     if (action == 'register') {
       registration = {
         ...body['details'] as Map<String, dynamic>,
@@ -62,13 +69,14 @@ class _DemoTransport implements PushBridgeTransport {
       case 'prepare':
         preparing = '2026-11-06T00:00:01Z';
       case 'location':
-        expect(actor, 'patient');
-        expect(body['location'], {'status': 'permission_denied'});
-        locationStatus = 'permission_denied';
+        expectSync(actor, 'patient');
+        submittedLocation = body['location'] as Map<String, dynamic>;
+        locationStatus = submittedLocation!['status'] as String;
+        if (locationStatus == 'captured') assigned = locationAssignment;
     }
     return _ok({
-      'runId': _run,
-      'incidentId': _fall,
+      'runId': runId,
+      'incidentId': incidentId,
       'emergencyReason': 'EMERGENCY_USER_REQUESTED',
       'assignedHospital': assigned,
       'acknowledgedAt': acknowledged,
@@ -158,13 +166,14 @@ void main() {
     expect(find.text('City Demo Hospital: No response'), findsOneWidget);
   });
 
-  testWidgets('denied Android permission exposes Admin assignment', (
+  testWidgets('automatic permission denial exposes Admin assignment', (
     tester,
   ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     const channel = MethodChannel('efrps/demo_patient_location');
     final messenger = tester.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(channel, (call) async {
-      expect(call.method, 'currentLocation');
+      expectSync(call.method, 'currentLocation');
       return {'status': 'permission_denied'};
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
@@ -172,6 +181,7 @@ void main() {
     await tester.pumpWidget(HospitalEmulatorDemoApp(transport: transport));
     await tester.pumpAndSettle();
     expect(find.text('Assign to City Demo Hospital'), findsNothing);
+    expect(transport.submittedLocation, isNull);
 
     Future<void> tap(String label) async {
       final target = find.text(label);
@@ -181,13 +191,77 @@ void main() {
     }
 
     await tap('Patient');
-    await tap('Use phone location for this demo');
+    expect(transport.submittedLocation, {'status': 'permission_denied'});
     await tap('Admin');
     expect(find.textContaining('Location permission denied'), findsOneWidget);
     await tap('Assign to City Demo Hospital');
     await tap('City Demo Hospital');
     expect(find.textContaining(_fall), findsOneWidget);
   });
+
+  testWidgets(
+    'new incident requests location once when Patient is foreground',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      const channel = MethodChannel('efrps/demo_patient_location');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      const location = {
+        'status': 'captured',
+        'latitude': 33.74,
+        'longitude': 73.08,
+        'accuracyM': 15.0,
+      };
+      var captureCount = 0;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        expectSync(call.method, 'currentLocation');
+        captureCount++;
+        return location;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      addTearDown(
+        () => tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        ),
+      );
+      final transport = _DemoTransport()
+        ..locationStatus = 'captured'
+        ..locationAssignment = 'riverside';
+      await tester.pumpWidget(HospitalEmulatorDemoApp(transport: transport));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Patient'));
+      await tester.pumpAndSettle();
+      expect(captureCount, 0);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      transport
+        ..runId = 'c' * 32
+        ..incidentId = 'd' * 64
+        ..locationStatus = 'pending';
+      await tester.pump(const Duration(seconds: 3));
+      expect(captureCount, 0);
+      expect(find.text('Waiting for patient location.'), findsOneWidget);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(captureCount, 1);
+      expect(transport.submittedLocation, location);
+      expect(find.text('Device location received.'), findsOneWidget);
+      expect(
+        find.text('Assigned hospital: Riverside Care Hospital'),
+        findsOneWidget,
+      );
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      expect(captureCount, 1);
+      expect(
+        transport.actions.where((action) => action == 'patient/location'),
+        hasLength(1),
+      );
+      await tester.tap(find.text('Riverside Care Hospital'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining(transport.incidentId), findsOneWidget);
+    },
+  );
 
   testWidgets(
     'registration coordinates reach the directory and approval exposes its hospital',

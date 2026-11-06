@@ -54,7 +54,8 @@ class _WorkflowPage extends StatefulWidget {
   State<_WorkflowPage> createState() => _WorkflowPageState();
 }
 
-class _WorkflowPageState extends State<_WorkflowPage> {
+class _WorkflowPageState extends State<_WorkflowPage>
+    with WidgetsBindingObserver {
   static final _endpoint = Uri.parse('http://127.0.0.1:18274/v1/hospital-demo');
   static const _locationChannel = MethodChannel('efrps/demo_patient_location');
 
@@ -69,12 +70,14 @@ class _WorkflowPageState extends State<_WorkflowPage> {
     'riverside': 'Riverside Care Hospital',
   };
   Set<String> _eligibleHospitals = const {'city', 'riverside'};
+  final _locationResults = <(String, String), Map<String, Object?>>{};
   int _requestVersion = 0;
   late final Timer _refresh;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _request();
     _refresh = Timer.periodic(
       const Duration(seconds: 3),
@@ -85,7 +88,28 @@ class _WorkflowPageState extends State<_WorkflowPage> {
   @override
   void dispose() {
     _refresh.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _requestPendingLocation();
+  }
+
+  bool get _canRequestLocation =>
+      _actor == 'patient' &&
+      !_busy &&
+      _incident?.locationStatus == 'pending' &&
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+
+  void _requestPendingLocation() {
+    final incident = _incident;
+    if (_canRequestLocation &&
+        incident != null &&
+        !_locationResults.containsKey((incident.runId, incident.id))) {
+      unawaited(_request(action: 'location'));
+    }
   }
 
   Future<PushBridgeResponse> _post(Map<String, Object?> body) =>
@@ -124,8 +148,10 @@ class _WorkflowPageState extends State<_WorkflowPage> {
     bool quiet = false,
   }) async {
     if (_busy || (quiet && _refreshing)) return;
-    final runId = _incident?.runId;
+    final incident = _incident;
+    final runId = incident?.runId;
     if (action != 'view' && runId == null) return;
+    if (action == 'location' && !_canRequestLocation) return;
     if (quiet) {
       _refreshing = true;
     } else {
@@ -143,18 +169,23 @@ class _WorkflowPageState extends State<_WorkflowPage> {
     String? error;
     try {
       Map<String, Object?>? location;
-      if (action == 'location') {
-        try {
-          location = await _locationChannel.invokeMapMethod<String, Object?>(
-            'currentLocation',
-          );
-        } on PlatformException {
-          location = null;
-        } on MissingPluginException {
-          location = null;
+      if (action == 'location' && incident != null) {
+        final key = (incident.runId, incident.id);
+        location = _locationResults[key];
+        if (location == null) {
+          try {
+            location = await _locationChannel.invokeMapMethod<String, Object?>(
+              'currentLocation',
+            );
+          } on PlatformException {
+            location = null;
+          } on MissingPluginException {
+            location = null;
+          }
+          location ??= {'status': 'unavailable'};
+          if (!mounted) return;
+          _locationResults[key] = location;
         }
-        location ??= {'status': 'unavailable'};
-        if (!mounted) return;
       }
       final response = await _post({
         'action': action,
@@ -207,6 +238,7 @@ class _WorkflowPageState extends State<_WorkflowPage> {
       _message = error;
       _busy = false;
     });
+    _requestPendingLocation();
   }
 
   @override
@@ -266,10 +298,12 @@ class _WorkflowPageState extends State<_WorkflowPage> {
                     'Location permission denied. Admin can assign manually.',
                   _ => 'Location unavailable. Admin can assign manually.',
                 }),
-              if (_actor == 'patient' && incident.locationStatus == 'pending')
+              if (_actor == 'patient' &&
+                  incident.locationStatus == 'pending' &&
+                  _locationResults.containsKey((incident.runId, incident.id)))
                 FilledButton(
                   onPressed: () => _request(action: 'location'),
-                  child: const Text('Use phone location for this demo'),
+                  child: const Text('Retry location submission'),
                 ),
               Text(
                 'Assigned hospital: '
