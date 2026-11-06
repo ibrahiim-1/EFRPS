@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'core/push/io_push_bridge_transport.dart';
 import 'core/push/push_bridge_transport.dart';
@@ -10,6 +11,7 @@ import 'core/theme/app_theme.dart';
 
 const _actors = {
   'admin': 'Admin',
+  'patient': 'Patient',
   'city': 'City Demo Hospital',
   'riverside': 'Riverside Care Hospital',
 };
@@ -53,12 +55,14 @@ class _WorkflowPage extends StatefulWidget {
 
 class _WorkflowPageState extends State<_WorkflowPage> {
   static final _endpoint = Uri.parse('http://127.0.0.1:18274/v1/hospital-demo');
+  static const _locationChannel = MethodChannel('efrps/demo_patient_location');
 
   String _actor = 'admin';
   String? _message;
   _Incident? _incident;
   bool _busy = false;
   bool _refreshing = false;
+  bool _showPatient = false;
   int _requestVersion = 0;
   late final Timer _refresh;
 
@@ -103,6 +107,20 @@ class _WorkflowPageState extends State<_WorkflowPage> {
     _Incident? result;
     String? error;
     try {
+      Map<String, Object?>? location;
+      if (action == 'location') {
+        try {
+          location = await _locationChannel.invokeMapMethod<String, Object?>(
+            'currentLocation',
+          );
+        } on PlatformException {
+          location = null;
+        } on MissingPluginException {
+          location = null;
+        }
+        location ??= {'status': 'unavailable'};
+        if (!mounted) return;
+      }
       final response = await widget.transport.send(
         PushBridgeRequest(
           url: _endpoint,
@@ -113,6 +131,7 @@ class _WorkflowPageState extends State<_WorkflowPage> {
               'actor': requestedActor,
               if (action != 'view') 'runId': runId,
               'hospital': ?hospital,
+              'location': ?location,
             }),
           ),
           timeout: const Duration(seconds: 5),
@@ -125,6 +144,7 @@ class _WorkflowPageState extends State<_WorkflowPage> {
           throw const FormatException('Run changed');
         }
         if (requestedActor != 'admin' &&
+            requestedActor != 'patient' &&
             result.assignedHospital != requestedActor) {
           throw const FormatException('Unexpected hospital');
         }
@@ -143,6 +163,7 @@ class _WorkflowPageState extends State<_WorkflowPage> {
     if (!mounted || version != _requestVersion) return;
     setState(() {
       _incident = result;
+      if (result?.locationStatus != null) _showPatient = true;
       _message = error;
       _busy = false;
     });
@@ -166,15 +187,16 @@ class _WorkflowPageState extends State<_WorkflowPage> {
               spacing: 8,
               children: [
                 for (final actor in _actors.entries)
-                  ChoiceChip(
-                    label: Text(actor.value),
-                    selected: _actor == actor.key,
-                    onSelected: _busy
-                        ? null
-                        : (selected) {
-                            if (selected) _request(actor: actor.key);
-                          },
-                  ),
+                  if (actor.key != 'patient' || _showPatient)
+                    ChoiceChip(
+                      label: Text(actor.value),
+                      selected: _actor == actor.key,
+                      onSelected: _busy
+                          ? null
+                          : (selected) {
+                              if (selected) _request(actor: actor.key);
+                            },
+                    ),
               ],
             ),
             const SizedBox(height: 16),
@@ -183,6 +205,19 @@ class _WorkflowPageState extends State<_WorkflowPage> {
             if (incident != null) ...[
               SelectableText('Incident: ${incident.id}'),
               Text('Emergency: ${incident.reason}'),
+              if (incident.locationStatus case final status?)
+                Text(switch (status) {
+                  'pending' => 'Waiting for patient location.',
+                  'captured' => 'Device location received.',
+                  'permission_denied' =>
+                    'Location permission denied. Admin can assign manually.',
+                  _ => 'Location unavailable. Admin can assign manually.',
+                }),
+              if (_actor == 'patient' && incident.locationStatus == 'pending')
+                FilledButton(
+                  onPressed: () => _request(action: 'location'),
+                  child: const Text('Use phone location for this demo'),
+                ),
               Text(
                 'Assigned hospital: '
                 '${_actors[incident.assignedHospital] ?? 'Unassigned'}',
@@ -205,21 +240,24 @@ class _WorkflowPageState extends State<_WorkflowPage> {
                     : 'Preparing Response saved at ${incident.preparingAt}',
               ),
               const SizedBox(height: 12),
-              if (_actor == 'admin' && incident.assignedHospital == null)
+              if (_actor == 'admin' &&
+                  incident.assignedHospital == null &&
+                  incident.locationStatus != 'pending')
                 for (final hospital in _actors.entries.where(
-                  (actor) => actor.key != 'admin',
+                  (actor) => actor.key == 'city' || actor.key == 'riverside',
                 ))
                   FilledButton(
                     onPressed: () =>
                         _request(action: 'assign', hospital: hospital.key),
                     child: Text('Assign to ${hospital.value}'),
                   ),
-              if (_actor != 'admin' && incident.acknowledgedAt == null)
+              if (_actor == incident.assignedHospital &&
+                  incident.acknowledgedAt == null)
                 FilledButton(
                   onPressed: () => _request(action: 'acknowledge'),
                   child: const Text('Acknowledge incident'),
                 ),
-              if (_actor != 'admin' &&
+              if (_actor == incident.assignedHospital &&
                   incident.acknowledgedAt != null &&
                   incident.preparingAt == null)
                 FilledButton(
@@ -250,6 +288,7 @@ class _Incident {
     required this.responseDeadline,
     required this.noResponseHospitals,
     required this.noHospitalAccepted,
+    required this.locationStatus,
   });
 
   static _Incident decode(List<int> bytes) {
@@ -281,6 +320,7 @@ class _Incident {
           (body['noResponseHospitals'] as List<dynamic>?)?.cast<String>() ??
           const [],
       noHospitalAccepted: body['dispatchStatus'] == 'no_hospital_accepted',
+      locationStatus: body['locationStatus'] as String?,
     );
   }
 
@@ -293,4 +333,5 @@ class _Incident {
   final String? responseDeadline;
   final List<String> noResponseHospitals;
   final bool noHospitalAccepted;
+  final String? locationStatus;
 }

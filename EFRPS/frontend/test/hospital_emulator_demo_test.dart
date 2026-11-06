@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:efrps_mobile/core/push/push_bridge_transport.dart';
 import 'package:efrps_mobile/main_hospital_emulator_demo.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -14,6 +15,7 @@ class _DemoTransport implements PushBridgeTransport {
   String? acknowledged;
   String? preparing;
   bool automatic = false;
+  String? locationStatus;
   List<String> noResponse = [];
   final actions = <String>[];
 
@@ -25,7 +27,7 @@ class _DemoTransport implements PushBridgeTransport {
     final action = body['action'] as String;
     actions.add('$actor/$action');
     if (action != 'view') expect(body['runId'], _run);
-    if (actor != 'admin' && actor != assigned) {
+    if (actor != 'admin' && actor != 'patient' && actor != assigned) {
       return const PushBridgeResponse(
         statusCode: 403,
         bodyBytes: [],
@@ -39,6 +41,10 @@ class _DemoTransport implements PushBridgeTransport {
         acknowledged = '2026-11-06T00:00:00Z';
       case 'prepare':
         preparing = '2026-11-06T00:00:01Z';
+      case 'location':
+        expect(actor, 'patient');
+        expect(body['location'], {'status': 'permission_denied'});
+        locationStatus = 'permission_denied';
     }
     return PushBridgeResponse(
       statusCode: 200,
@@ -50,6 +56,7 @@ class _DemoTransport implements PushBridgeTransport {
           'assignedHospital': assigned,
           'acknowledgedAt': acknowledged,
           'preparingAt': preparing,
+          'locationStatus': ?locationStatus,
           if (automatic) ...{
             'dispatchStatus': 'awaiting_response',
             'responseDeadline': '2026-11-06T00:01:00Z',
@@ -120,5 +127,36 @@ void main() {
     await tester.tap(find.text('Admin'));
     await tester.pumpAndSettle();
     expect(find.text('City Demo Hospital: No response'), findsOneWidget);
+  });
+
+  testWidgets('denied Android permission exposes Admin assignment', (
+    tester,
+  ) async {
+    const channel = MethodChannel('efrps/demo_patient_location');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'currentLocation');
+      return {'status': 'permission_denied'};
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final transport = _DemoTransport()..locationStatus = 'pending';
+    await tester.pumpWidget(HospitalEmulatorDemoApp(transport: transport));
+    await tester.pumpAndSettle();
+    expect(find.text('Assign to City Demo Hospital'), findsNothing);
+
+    Future<void> tap(String label) async {
+      final target = find.text(label);
+      await tester.ensureVisible(target);
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    await tap('Patient');
+    await tap('Use phone location for this demo');
+    await tap('Admin');
+    expect(find.textContaining('Location permission denied'), findsOneWidget);
+    await tap('Assign to City Demo Hospital');
+    await tap('City Demo Hospital');
+    expect(find.textContaining(_fall), findsOneWidget);
   });
 }

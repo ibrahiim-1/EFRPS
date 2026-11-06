@@ -188,5 +188,73 @@ Admin showing City's **No response**. Scoped Flutter analysis passed.
 
 This demo uses fictional actors and dashboard updates. Android location
 permissions, real hospital registration, and background hospital push
-delivery are separate work. The next milestone is attaching a location
-from the patient Android app to a demo incident.
+delivery are separate from that synthetic-location rehearsal.
+
+## Patient phone location and permission fallback
+
+The debug APK adds a **Patient** role for a run prepared with
+`--prepare-location`. This run starts with the processor's synthetic incident
+waiting for a foreground Android location request. The Patient button opens
+the Android permission prompt when needed and requests a current fix. It can
+use either precise or approximate location. If no provider returns a fix
+within 12 seconds, the run records location unavailable and enables manual
+assignment, just as it does when permission is denied.
+
+The fix and its reported accuracy are stored on the demo run in the local
+Firestore emulator. The backend uses the coordinates to rank the same two
+fictional hospitals and starts the existing 60-second dispatch. Dashboard
+responses expose location status and exclude the coordinates. The demo
+requires no Maps API, API key, real hospital accounts or hardware.
+
+### Manual Android checks
+
+Use the existing local Firestore emulator on port 8280. Prepare a fresh run
+for each check and keep the printed `run_id` and `incident_id`.
+
+```cmd
+cd /d "D:\BAHRIA\SEMESTER #07\Project - 1\EFRPS"
+set "FIRESTORE_EMULATOR_HOST=127.0.0.1:8280"
+"C:\Users\muham\AppData\Local\Programs\Python\Python311\python.exe" -m ai.verification.hospital_emulator_demo --prepare-location
+set "EFRPS_HOSPITAL_RUN="
+set /p "EFRPS_HOSPITAL_RUN=Paste the new hospital run_id: "
+"C:\Users\muham\AppData\Local\Programs\Python\Python311\python.exe" -m ai.verification.hospital_emulator_demo --serve --run "%EFRPS_HOSPITAL_RUN%"
+```
+
+Install the updated debug build with the same ADB reverse mapping on port
+18274. Run the following in a second CMD with one Android phone connected.
+If ADB lists multiple devices, add `-s SERIAL` before `reverse` and `install`.
+
+```cmd
+cd /d "D:\BAHRIA\SEMESTER #07\Project - 1\EFRPS"
+set "EFRPS_ADB=%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe"
+"%EFRPS_ADB%" devices -l
+"%EFRPS_ADB%" reverse tcp:18274 tcp:18274
+"%EFRPS_ADB%" install -r "frontend\build\app\outputs\flutter-apk\app-hospital-location-demo-debug.apk"
+```
+
+1. Open the demo and choose **Patient → Use phone location for this demo**.
+   Choose **While using the app**. Keep the app open and check **Device
+   location received** and a hospital assignment for the original incident
+   ID. An approximate location can change the distance ranking.
+2. For the denial case, set the app's Location permission to **Don't allow**
+   in Android Settings and serve a fresh run. Choose **Patient → Use phone
+   location for this demo**. If Android prompts again, select **Don't
+   allow**. Switch to **Admin**, confirm the permission-denied message and
+   choose **Assign to City Demo Hospital**. City should see the same
+   incident ID and be able to acknowledge it. Riverside should be denied.
+
+This foreground test is separate from automatic capture while the phone is
+locked. The test coordinates and captured phone location belong to synthetic
+incident runs. Keep emulator data local and exclude it from shared evidence
+and Git.
+
+Two focused loopback HTTP tests passed against an isolated Firestore
+emulator with injected coordinates and permission-denied input. They
+verified ranking, the original incident ID, the denied run's manual
+assignment after a backend restart, and access restricted to the assigned
+hospital. Three Flutter widget tests passed with mocked platform and HTTP
+responses, and scoped analysis passed. Physical phone location and the
+Android system permission dialog still require the manual check above.
+The debug APK built successfully. Offline APK inspection found the expected
+launcher and the two foreground location permissions. The named APK has
+SHA-256 `e95145a66d240bfa5e7caafaed64dd1737afa4424aa05129a3a6a5add91acb8e`.

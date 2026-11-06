@@ -31,7 +31,8 @@ class HospitalEmulatorDemoTest(unittest.TestCase):
     def server(self):
         workflow = HospitalDemoWorkflow(self.storage, self.run, clock=self.clock.now)
         with HospitalDemoServer(workflow, port=0) as server:
-            server.automatic_dispatch = 'dispatchStatus' in workflow.execute(actor='admin', action='view')
+            initial = workflow.execute(actor='admin', action='view')
+            server.automatic_dispatch = 'dispatchStatus' in initial or 'locationStatus' in initial
             thread = Thread(target=server.serve_forever, kwargs={'poll_interval': 0.01})
             thread.start()
             try:
@@ -113,6 +114,42 @@ class HospitalEmulatorDemoTest(unittest.TestCase):
             self.assertEqual(exhausted['dispatchStatus'], 'no_hospital_accepted')
             self.assertEqual(exhausted['noResponseHospitals'], ['city', 'riverside'])
             self.assertEqual(self.request(port, 'admin', 'assign', hospital='city')[0], 200)
+
+    def prepare_location_run(self):
+        if host := os.environ.get('EFRPS_HOSPITAL_LIVE_TEST_HOST'):
+            self.storage = EmulatorFirestoreStorage(project_id=EMULATOR_PROJECT, emulator_host=host)
+        self.run = uuid.uuid4().hex
+        return prepare_run(self.storage, run_id=self.run, clock=self.clock, patient_location=True)
+
+    def test_device_coordinates_rank_hospitals_for_the_same_incident(self):
+        incident = self.prepare_location_run()
+        location = {'status': 'captured', 'latitude': 33.740, 'longitude': 73.080, 'accuracyM': 15}
+        with self.server() as port:
+            self.assertEqual(self.request(port, 'patient')[1]['locationStatus'], 'pending')
+            self.assertEqual(self.request(port, 'admin', 'location', location=location)[0], 403)
+            self.assertEqual(self.request(port, 'patient', 'location', location={**location, 'latitude': 91})[0], 400)
+            status, assigned = self.request(port, 'patient', 'location', location=location)
+            self.assertEqual((status, assigned['assignedHospital']), (200, 'riverside'))
+            self.assertEqual((assigned['incidentId'], assigned['locationStatus']), (incident, 'captured'))
+            self.assertEqual(self.request(port, 'city')[0], 403)
+            self.assertNotIn('latitude', json.dumps(self.request(port, 'riverside')[1]))
+        stored = self.storage.get(f'hospitalDemoRuns/{self.run}').data
+        self.assertEqual(stored['patientLocation'], location)
+
+    def test_permission_denial_allows_admin_to_assign_the_same_incident(self):
+        incident = self.prepare_location_run()
+        with self.server() as port:
+            self.assertEqual(self.request(port, 'admin', 'assign', hospital='city')[0], 409)
+            status, denied = self.request(port, 'patient', 'location', location={'status': 'permission_denied'})
+            self.assertEqual((status, denied['locationStatus'], denied['assignedHospital']), (200, 'permission_denied', None))
+        with self.server() as port:
+            status, assigned = self.request(port, 'admin', 'assign', hospital='city')
+            self.assertEqual((status, assigned['incidentId'], assigned['assignedHospital']), (200, incident, 'city'))
+            self.assertIsNone(assigned.get('responseDeadline'))
+            self.assertEqual(self.request(port, 'riverside')[0], 403)
+            self.assertEqual(self.request(port, 'city', 'acknowledge')[1]['incidentId'], incident)
+        stored = self.storage.get(f'hospitalDemoRuns/{self.run}').data
+        self.assertEqual(stored['patientLocation'], {'status': 'permission_denied'})
 
     @unittest.skipUnless(os.environ.get('EFRPS_HOSPITAL_LIVE_TEST_HOST'), 'isolated emulator required')
     def test_real_emulator_handoff_without_dashboard_requests(self):

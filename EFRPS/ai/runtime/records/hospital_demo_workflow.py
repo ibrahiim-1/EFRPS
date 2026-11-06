@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 from collections.abc import Callable
 from datetime import datetime, timedelta
@@ -12,15 +13,51 @@ from .fall_response import require_safe_document_id
 from .storage import PreconditionFailed, RecordStorage, WriteOp
 
 ADMIN = 'admin'
+PATIENT = 'patient'
 HOSPITALS = ('city', 'riverside')
-DEMO_ACTORS = (ADMIN, *HOSPITALS)
+DEMO_ACTORS = (ADMIN, PATIENT, *HOSPITALS)
 RESPONSE_WINDOW = timedelta(seconds=60)
+# Approved, active fictional registrations for the local demo.
+_HOSPITAL_LOCATIONS = {
+    'riverside': (33.740, 73.080),
+    'city': (33.710, 73.055),
+}
 
 
 class HospitalDemoRefused(ValueError):
     def __init__(self, code: str, status: int = 400):
         super().__init__(code)
         self.status = status
+
+
+def closest_demo_hospitals(latitude: float, longitude: float) -> tuple[str, ...]:
+    patient_lat, patient_lon = map(math.radians, (latitude, longitude))
+
+    def distance_key(hospital: str) -> tuple[float, str]:
+        lat, lon = map(math.radians, _HOSPITAL_LOCATIONS[hospital])
+        distance = (
+            math.sin((lat - patient_lat) / 2) ** 2
+            + math.cos(lat) * math.cos(patient_lat) * math.sin((lon - patient_lon) / 2) ** 2
+        )
+        return distance, hospital
+
+    return tuple(sorted(_HOSPITAL_LOCATIONS, key=distance_key))
+
+
+def _location_submission(location: dict | None) -> dict:
+    if not isinstance(location, dict):
+        raise HospitalDemoRefused('invalid_location')
+    status = location.get('status')
+    if status in ('permission_denied', 'unavailable') and set(location) == {'status'}:
+        return location
+    limits = {'latitude': (-90, 90), 'longitude': (-180, 180), 'accuracyM': (0, 100000)}
+    if status != 'captured' or set(location) != {'status', *limits}:
+        raise HospitalDemoRefused('invalid_location')
+    for field, (minimum, maximum) in limits.items():
+        value = location[field]
+        if type(value) not in (int, float) or not minimum <= value <= maximum:
+            raise HospitalDemoRefused('invalid_location')
+    return location
 
 
 def demo_patient_id(run_id: str, *, shared_emergency: bool = False) -> str:
@@ -43,7 +80,10 @@ class HospitalDemoWorkflow:
         self.storage = storage
         self.clock = clock
 
-    def create(self, fall_document_id: str, *, candidates: tuple[str, ...] | None = None) -> None:
+    def create(
+        self, fall_document_id: str, *, candidates: tuple[str, ...] | None = None,
+        patient_location: bool = False,
+    ) -> None:
         read_completed_emergency(
             self.storage, patient_id=self.patient_id, fall_document_id=fall_document_id,
         )
@@ -62,6 +102,8 @@ class HospitalDemoWorkflow:
                 'noResponse': [],
                 'deadline': None,
             }
+        if patient_location:
+            state['patientLocation'] = {'status': 'pending'}
         self.storage.commit([WriteOp(self.path, state, require_absent=True)])
 
     @staticmethod
@@ -92,19 +134,22 @@ class HospitalDemoWorkflow:
 
     def execute(
         self, *, actor: str, action: str, run_id: str | None = None,
-        hospital: str | None = None,
+        hospital: str | None = None, location: dict | None = None,
     ) -> dict:
-        if actor not in DEMO_ACTORS or action not in ('view', 'assign', 'acknowledge', 'prepare'):
+        if actor not in DEMO_ACTORS or action not in ('view', 'assign', 'acknowledge', 'prepare', 'location'):
             raise HospitalDemoRefused('invalid_request')
         if action != 'view' and run_id != self.run_id:
             raise HospitalDemoRefused('run_changed', 409)
         if action == 'assign' and actor != ADMIN:
             raise HospitalDemoRefused('access_denied', 403)
-        if action in ('acknowledge', 'prepare') and actor == ADMIN:
+        if action in ('acknowledge', 'prepare') and actor not in HOSPITALS:
+            raise HospitalDemoRefused('access_denied', 403)
+        if action == 'location' and actor != PATIENT:
             raise HospitalDemoRefused('access_denied', 403)
         if action == 'assign' and hospital not in HOSPITALS:
             raise HospitalDemoRefused('invalid_hospital')
 
+        submitted = _location_submission(location) if action == 'location' else None
         for _ in range(5):
             stored = self.storage.get(self.path)
             if stored is None:
@@ -115,7 +160,10 @@ class HospitalDemoWorkflow:
             now = self.clock()
             advanced = self._advance(current, now)
             assigned = current['assignedHospital']
-            if advanced == current and actor != ADMIN and actor != assigned:
+            patient_location = current.get('patientLocation')
+            if actor == PATIENT and patient_location is None:
+                raise HospitalDemoRefused('access_denied', 403)
+            if advanced == current and actor in HOSPITALS and actor != assigned:
                 raise HospitalDemoRefused('access_denied', 403)
             fall_id = require_safe_document_id(current['fallDocumentId'], field='fallDocumentId')
             emergency = read_completed_emergency(
@@ -129,7 +177,20 @@ class HospitalDemoWorkflow:
                 continue
 
             updated = dict(current)
-            if action == 'assign':
+            if submitted is not None:
+                if patient_location['status'] == 'pending' and assigned is None:
+                    updated['patientLocation'] = submitted
+                    if submitted['status'] == 'captured':
+                        candidates = closest_demo_hospitals(submitted['latitude'], submitted['longitude'])
+                        updated['dispatch'] = {
+                            'candidates': list(candidates), 'noResponse': [], 'deadline': None,
+                        }
+                        updated = self._advance(updated, now)
+                elif patient_location != submitted:
+                    raise HospitalDemoRefused('location_already_resolved', 409)
+            elif action == 'assign':
+                if patient_location and patient_location['status'] == 'pending':
+                    raise HospitalDemoRefused('location_pending', 409)
                 if assigned is not None and assigned != hospital:
                     raise HospitalDemoRefused('already_assigned', 409)
                 updated['assignedHospital'] = hospital
@@ -168,5 +229,7 @@ class HospitalDemoWorkflow:
                 result['responseDeadline'] = deadline
                 if actor == ADMIN:
                     result['noResponseHospitals'] = dispatch['noResponse']
+            if saved_location := updated.get('patientLocation'):
+                result['locationStatus'] = saved_location['status']
             return result
         raise HospitalDemoRefused('write_conflict', 409)
