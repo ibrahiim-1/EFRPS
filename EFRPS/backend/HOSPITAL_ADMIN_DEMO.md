@@ -363,9 +363,8 @@ Keep two approved, active demo hospitals in the directory.
    permission is denied. Assign it to an active hospital and confirm that
    hospital can acknowledge the same incident.
 
-This milestone covers the foreground debug flow. A new physical-device
-rehearsal is pending. Location capture while the phone is locked remains
-unverified.
+This milestone covers the foreground debug flow. Location capture while
+the phone is locked remains unverified.
 
 Scoped Flutter analysis and five focused widget tests passed. Mocked
 Android and HTTP responses verified that a new incident starts one request
@@ -376,3 +375,18 @@ nearest eligible assignment and handoff after an allowed result, and
 manual assignment and acknowledgement of the same incident after denial.
 The debug APK built successfully. Its SHA-256 is
 `2ba8c7c7dd0b3b3332c4c2833ea6fa0783485a48fb7fc9431fa27c400f288925`.
+
+### Automatic location phone results — 2026-11-06
+
+The user reported that both foreground permission paths passed on a
+physical Android phone with the local emulator. With location allowed, the
+Patient view requested location automatically and a hospital was assigned.
+With permission denied, Admin assigned the incident manually and the
+assigned hospital acknowledged the same incident ID. These are
+user-reported device results, separate from the automated checks above.
+
+The next milestone is to extend the demo to an explicitly started
+monitoring session and rehearse a synthetic incident with the screen
+locked. Check that location can still support hospital assignment and
+that an unavailable location leaves the incident eligible for manual
+assignment. This can be exercised while physical sensor work is paused.
