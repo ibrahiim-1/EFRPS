@@ -120,4 +120,27 @@ Fifteen focused Python tests and the offline dry run passed. These include
 repeat-send and mismatched-ID refusal before transport creation. A separate
 temporary Firestore emulator verified the same ID through all three paths
 with fake push and email senders. The existing Android builds were reused.
-Live shared delivery and phone/inbox receipt are still pending.
+
+## Live rehearsal result — 2026-11-06
+
+The user supplied the shared preparation output for one synthetic fall
+processed against the local Firestore emulator. Before preparation, the
+phone screenshot showed caretaker enrollment at generation 5 and the user
+reported that the emulator inspector confirmed it as active.
+
+The user reported receiving the caretaker notification and family email.
+They opened both and confirmed that the incident IDs matched the prepared
+fall. The send-command acceptance output was not supplied for this run.
+Receipt and the matching IDs are user-reported.
+
+The user also reported starting the shared hospital backend and installing
+the Hospital APK. They confirmed that City opened the same incident ID,
+Riverside was denied, and the acknowledgement and **Preparing Response**
+timestamps were saved. Hospital roles were fictional. Restart persistence
+was verified separately in the Hospital/Admin rehearsal, rather than rerun
+on this shared incident. The prior automated tests cover the same code.
+
+The next integration is to take one existing recorded sensor replay
+through the fall-response processor and use the resulting incident for the
+same three paths. First verify the replay input and matching IDs offline
+with fake senders. Live hardware ingestion remains a separate check.
