@@ -123,14 +123,21 @@ def prepare_fixture(storage, *, uid, clock, state_root=STATE_ROOT, run_id=None):
     return manifest
 
 
-def send_fixture(storage, *, uid, run_id, clock, transport_factory, state_root=STATE_ROOT):
-    uid = require_caretaker_uid(uid)
-    run = _run_path(state_root, run_id)
-    path = run / 'manifest.json'
+def read_fixture_manifest(state_root, run_id):
+    path = _run_path(state_root, run_id) / 'manifest.json'
     if path.stat().st_size > 8192:
         raise DemoRefused('demo_not_ready')
     manifest = json.loads(path.read_text(encoding='utf-8'))
-    if manifest.get('runId') != run_id or manifest.get('caretakerUid') != uid:
+    if not isinstance(manifest, dict) or manifest.get('runId') != run_id:
+        raise DemoRefused('uid_mismatch')
+    return manifest
+
+
+def send_fixture(storage, *, uid, run_id, clock, transport_factory, state_root=STATE_ROOT):
+    uid = require_caretaker_uid(uid)
+    run = _run_path(state_root, run_id)
+    manifest = read_fixture_manifest(state_root, run_id)
+    if manifest.get('caretakerUid') != uid:
         raise DemoRefused('uid_mismatch')
     candidates = list_created_alert_candidates_from_state_dir(run)
     if len(candidates) != 1:

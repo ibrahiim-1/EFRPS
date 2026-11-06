@@ -79,15 +79,16 @@ def send_family_email_once(
     fall_document_id: str,
     clock: Callable[[], datetime],
     send: Callable[[str], None],
+    expected_recipient: str | None = None,
 ) -> str:
     """Claim before invoking mail. Leave an ambiguous attempt locked."""
     path = family_email_attempt_path(patient_id, fall_document_id)
-    if storage.get(path) is not None:
-        raise FamilyEmailRefused('attempt_already_recorded')
     now = clock()
-    recipient = _resolve_recipient(
+    recipient = preflight_family_email(
         storage, patient_id=patient_id, fall_document_id=fall_document_id, now=now,
     )
+    if expected_recipient is not None and expected_recipient != recipient:
+        raise FamilyEmailRefused('recipient_changed')
     attempt = {
         'schemaVersion': 1,
         'status': 'claimed',
@@ -121,3 +122,14 @@ def send_family_email_once(
         path, {**attempt, 'status': status}, expected_version=claimed.version,
     )])
     return status
+
+
+def preflight_family_email(
+    storage: RecordStorage, *, patient_id: str, fall_document_id: str, now: datetime,
+) -> str:
+    """Check the shared run before prompting for mail credentials."""
+    if storage.get(family_email_attempt_path(patient_id, fall_document_id)) is not None:
+        raise FamilyEmailRefused('attempt_already_recorded')
+    return _resolve_recipient(
+        storage, patient_id=patient_id, fall_document_id=fall_document_id, now=now,
+    )

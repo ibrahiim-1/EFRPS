@@ -1,12 +1,19 @@
 """One focused offline integration check for the shared presentation run."""
 
+import json
 import unittest
 from datetime import datetime, timezone
+from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from ai.runtime.records.fall_response import FixedClock
-from ai.verification.shared_emergency_demo import run_dry_demo
+from ai.runtime.records.family_email_alerts import FamilyEmailRefused
+from ai.runtime.records.storage import InMemoryRecordStorage
+from ai.verification.authenticated_emergency_phone_demo import DemoRefused
+from ai.verification.shared_emergency_demo import (
+    _CARETAKER, SharedDemoRefused, run_dry_demo, send_shared_email, send_shared_push,
+)
 
 
 class SharedEmergencyDemoTest(unittest.TestCase):
@@ -24,6 +31,29 @@ class SharedEmergencyDemoTest(unittest.TestCase):
             'hospital_assignment_incident_id',
         ):
             self.assertEqual(ids[path], incident)
+
+    def test_replay_and_mismatched_run_refuse_before_transport_factories(self):
+        clock = FixedClock(datetime(2026, 11, 6, 12, tzinfo=timezone.utc))
+        storage = InMemoryRecordStorage()
+        factory = Mock(side_effect=AssertionError('No transport may be constructed'))
+        with TemporaryDirectory() as root:
+            run_id = 'b' * 32
+            run_dry_demo(clock=clock, state_root=root, run_id=run_id, storage=storage)
+            options = dict(run_id=run_id, clock=clock, state_root=root, transport_factory=factory)
+            with self.assertRaisesRegex(DemoRefused, '^attempt_already_planned$'):
+                send_shared_push(storage, uid=_CARETAKER, **options)
+            with self.assertRaisesRegex(FamilyEmailRefused, '^attempt_already_recorded$'):
+                send_shared_email(storage, **options)
+
+            path = Path(root) / run_id / 'manifest.json'
+            manifest = json.loads(path.read_text(encoding='utf-8'))
+            manifest['fallDocumentId'] = 'c' * 64
+            path.write_text(json.dumps(manifest), encoding='utf-8')
+            with self.assertRaisesRegex(SharedDemoRefused, '^incident_id_mismatch$'):
+                send_shared_push(storage, uid=_CARETAKER, **options)
+            with self.assertRaisesRegex(SharedDemoRefused, '^incident_id_mismatch$'):
+                send_shared_email(storage, **options)
+        factory.assert_not_called()
 
 
 if __name__ == '__main__':

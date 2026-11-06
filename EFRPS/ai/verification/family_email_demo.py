@@ -74,8 +74,10 @@ def build_test_message(
     return message
 
 
-def _gmail_send(sender: str, password: str, recipient: str) -> None:
-    message = build_test_message(sender, recipient)
+def _gmail_send(
+    sender: str, password: str, recipient: str, *, incident_id: str | None = None,
+) -> None:
+    message = build_test_message(sender, recipient, incident_id=incident_id)
     smtp = smtplib.SMTP_SSL('smtp.gmail.com', 465, timeout=12, context=ssl.create_default_context())
     try:
         smtp.login(sender, password)
@@ -83,6 +85,18 @@ def _gmail_send(sender: str, password: str, recipient: str) -> None:
             raise FamilyEmailRefused('smtp_refused')
     finally:
         smtp.close()
+
+
+def prompt_gmail_credentials() -> tuple[str, str]:
+    if not sys.stdin.isatty():
+        raise FamilyEmailRefused('interactive_usage_required')
+    sender = require_email_address(input('Test Gmail sender address: ').strip())
+    if not sender.lower().endswith(('@gmail.com', '@googlemail.com')):
+        raise FamilyEmailRefused('gmail_sender_required')
+    password = getpass.getpass('Google App Password (hidden): ').replace(' ', '')
+    if re.fullmatch(r'[A-Za-z0-9]{16}', password) is None:
+        raise FamilyEmailRefused('invalid_app_password')
+    return sender, password
 
 
 def main() -> None:
@@ -116,12 +130,7 @@ def main() -> None:
             print(f'run_id={run_id}')
             return
 
-        sender = require_email_address(input('Test Gmail sender address: ').strip())
-        if not sender.lower().endswith(('@gmail.com', '@googlemail.com')):
-            raise FamilyEmailRefused('gmail_sender_required')
-        password = getpass.getpass('Google App Password (hidden): ').replace(' ', '')
-        if re.fullmatch(r'[A-Za-z0-9]{16}', password) is None:
-            raise FamilyEmailRefused('invalid_app_password')
+        sender, password = prompt_gmail_credentials()
         status = _send_fixture(
             storage, run_id=args[2], clock=clock,
             send=lambda recipient: _gmail_send(sender, password, recipient),

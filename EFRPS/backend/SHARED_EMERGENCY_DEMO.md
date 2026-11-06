@@ -31,7 +31,93 @@ email checks and three existing Hospital/Admin checks. The latter use
 in-memory data and include a loopback HTTP server. No live delivery,
 shared Firestore run, or phone receipt was tested in this checkpoint.
 
-Next, add a shared emulator preparation and controlled operator commands to
-open the hospital view and explicitly send caretaker push and family email
-for the same ready run. Reuse the existing Android builds where possible.
-Record each live acceptance and actual device or inbox receipt separately.
+## Shared emulator rehearsal on Windows
+
+Use Firestore 8280 with the saved `demo-efrps-accounts` data. Follow the
+[existing startup and enrollment steps](AUTHENTICATED_EMERGENCY_ANDROID_DEMO.md#manual-windows-cmd-checklist)
+for caretaker backend 18273 and the authenticated emergency background APK.
+If 18273 is already running for the same selected caretaker, reuse it.
+If it is stopped, start it in CMD 2 using the two existing external credential
+paths and selected UID as described in that runbook. Use the current serial
+from `adb devices -l`; these commands show the known USB serial:
+
+```cmd
+set "EFRPS_ADB=C:\Users\muham\AppData\Local\Android\Sdk\platform-tools\adb.exe"
+"%EFRPS_ADB%" -s R5CRC06R39Y reverse tcp:18273 tcp:18273
+"%EFRPS_ADB%" -s R5CRC06R39Y install -r "D:\BAHRIA\SEMESTER #07\Project - 1\EFRPS\frontend\build\app\outputs\flutter-apk\app-authenticated-emergency-background-debug.apk"
+```
+
+Sign in as the selected caretaker and verify exactly one active registration
+before preparing. Keep the caretaker build on the phone until the push has
+arrived and the matching incident has opened. Have the dedicated Gmail
+sender's App Password and a test inbox ready.
+
+### CMD 3: prepare and deliver one shared incident
+
+```cmd
+cd /d "D:\BAHRIA\SEMESTER #07\Project - 1\EFRPS"
+set "FIRESTORE_EMULATOR_HOST=127.0.0.1:8280"
+set "EFRPS_PYTHON=C:\Users\muham\AppData\Local\Programs\Python\Python311\python.exe"
+set "EFRPS_CARETAKER_UID=REPLACE_WITH_THE_SAME_SELECTED_CARETAKER_UID"
+set "EFRPS_FCM_CREDENTIALS=C:\outside\existing-fcm-sender.json"
+"%EFRPS_PYTHON%" -m ai.verification.shared_emergency_demo --prepare --caretaker-uid "%EFRPS_CARETAKER_UID%"
+```
+
+Enter the test inbox when prompted. Retain the printed `incident_id` for
+comparison and enter the printed `run_id` using this separate command:
+
+```cmd
+set "EFRPS_SHARED_RUN="
+set /p "EFRPS_SHARED_RUN=Paste the shared run_id: "
+```
+
+Both sends must start within five minutes of preparation. Press Home on the
+phone immediately before the push command if checking background delivery.
+Run each command once. Enter the sender and App Password only at the mail
+prompts.
+
+```cmd
+"%EFRPS_PYTHON%" -m ai.verification.shared_emergency_demo --send-push --run "%EFRPS_SHARED_RUN%" --caretaker-uid "%EFRPS_CARETAKER_UID%" --fcm-credentials "%EFRPS_FCM_CREDENTIALS%"
+"%EFRPS_PYTHON%" -m ai.verification.shared_emergency_demo --send-email --run "%EFRPS_SHARED_RUN%"
+```
+
+The expected send results are `worker_attempts=1 fcm_accepted=1 errors=0`
+and `family_email=accepted`. Verify receipt separately. Tap the Android
+notification and match the incident ID. In the inbox, open **EFRPS test:
+family emergency alert** and match the ID in the body. For an error or an
+uncertain send, stop and record the output before deciding what to do next.
+The existing FCM dispatch and family attempt records block repeat sends.
+
+### Hospital view for the same run
+
+If an older Hospital/Admin demo is running on 18274, stop only that known
+process with Ctrl+C in its own terminal. Leave emulator 8280 and caretaker
+backend 18273 running. From CMD 3, after the two send commands have finished,
+run:
+
+```cmd
+"%EFRPS_PYTHON%" -m ai.verification.shared_emergency_demo --serve-hospital --run "%EFRPS_SHARED_RUN%"
+```
+
+After `hospital_demo_ready`, install the existing
+`app-hospital-emulator-demo-debug.apk` and reverse 18274 using the
+[Hospital/Admin steps](HOSPITAL_ADMIN_DEMO.md#windows-manual-check).
+On a single phone this switches the installed EFRPS build. Confirm the
+original incident ID in Admin, assign it to City, verify Riverside's
+denial, then acknowledge and save Preparing Response as City.
+Hospital assignment can be tested after the send window expires.
+
+## Verification and scope
+
+The shared commands reuse the original processor fixture, push worker,
+family email worker and hospital server. A separate local journal directory
+holds the shared run. Each operator action checks that its local manifest and
+hospital record agree on the incident before proceeding. Family email also
+checks expiry and prior attempts before asking for Gmail credentials, then
+rechecks the recipient before reserving the send.
+
+Fifteen focused Python tests and the offline dry run passed. These include
+repeat-send and mismatched-ID refusal before transport creation. A separate
+temporary Firestore emulator verified the same ID through all three paths
+with fake push and email senders. The existing Android builds were reused.
+Live shared delivery and phone/inbox receipt are still pending.
