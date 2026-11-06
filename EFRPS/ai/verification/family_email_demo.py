@@ -9,23 +9,17 @@ import smtplib
 import ssl
 import sys
 import uuid
-from datetime import datetime, timedelta
 from email.message import EmailMessage
-from tempfile import TemporaryDirectory
 
-from ai.runtime.patient_decision_engine import EFRPSPatientDecisionEngine
-from ai.runtime.records.allocation import NamespaceBinding
 from ai.runtime.records.emulator_storage import EmulatorFirestoreStorage
-from ai.runtime.records.fall_response import (
-    OUTCOME_APPLIED, SystemUtcClock, fall_path, workflows_collection_path,
-)
-from ai.runtime.records.fall_response_processor import FallResponseProcessor, seed_patient_command
+from ai.runtime.records.errors import PublicationValidationError
+from ai.runtime.records.fall_response import SystemUtcClock, workflows_collection_path
 from ai.runtime.records.family_email_alerts import (
     FamilyEmailRefused, family_email_contact_path, require_email_address, send_family_email_once,
 )
-from ai.runtime.records.projection import PatientRecordProjector
 from ai.runtime.records.storage import InMemoryRecordStorage, WriteOp
 from ai.verification.authenticated_enrollment_local import EMULATOR_PROJECT, require_firestore_host
+from ai.verification.synthetic_emergency_fixture import prepare_synthetic_emergency
 
 TEST_SUBJECT = 'EFRPS test: family emergency alert'
 TEST_BODY = (
@@ -43,46 +37,16 @@ def _patient_id(run_id: str) -> str:
 def prepare_fixture(storage, *, recipient: str, clock, run_id: str) -> str:
     recipient = require_email_address(recipient)
     patient_id = _patient_id(run_id)
-    engine = EFRPSPatientDecisionEngine(patient_id)
-    engine.create_possible_fall_event(
-        event_id=f'PFE_{run_id}', started_at=datetime(2026, 3, 2, 10),
-        peak_probability=0.9, positive_window_count=1,
-    )
-    binding = NamespaceBinding(
-        patient_id=patient_id, install_id='family_demo', allocation_epoch=f'epoch_{run_id}',
-    )
-    fall = PatientRecordProjector(binding).project_fall_event(engine.events[0])
-    storage.commit([
-        WriteOp(f'users/{patient_id}', {
-            'role': 'patient', 'status': 'active',
-        }, require_absent=True),
-        WriteOp(family_email_contact_path(patient_id), {
-            'patientId': patient_id, 'email': recipient, 'enabled': True,
-        }, require_absent=True),
-        WriteOp(fall_path(patient_id, fall.document_id), dict(fall.data), require_absent=True),
-    ])
-
-    def profile_lookup(owner: str):
-        stored = storage.get(f'users/{owner}')
-        return stored.data if stored else None
-
-    with TemporaryDirectory(prefix='efrps-family-demo-') as state_dir:
-        processor = FallResponseProcessor(
-            storage, state_dir=state_dir, profile_lookup=profile_lookup, clock=clock,
+    contact = WriteOp(family_email_contact_path(patient_id), {
+        'patientId': patient_id, 'email': recipient, 'enabled': True,
+    }, require_absent=True)
+    try:
+        return prepare_synthetic_emergency(
+            storage, patient_id=patient_id, run_id=run_id, install_id='family_demo',
+            clock=clock, additional_writes=(contact,),
         )
-        processor.arm(
-            patient_id=patient_id, fall_document_id=fall.document_id,
-            engine_state=engine.export_state(), response_window=timedelta(seconds=30),
-        )
-        command_id = f'cmd_{run_id}'
-        seed_patient_command(
-            storage, patient_id=patient_id, command_id=command_id,
-            fall_document_id=fall.document_id, action='CALL_FOR_HELP', submitted_at=clock.now(),
-        )
-        result = processor.process_command(patient_id=patient_id, command_id=command_id)
-        if result.outcome != OUTCOME_APPLIED:
-            raise FamilyEmailRefused('fixture_not_ready')
-    return fall.document_id
+    except PublicationValidationError:
+        raise FamilyEmailRefused('fixture_not_ready') from None
 
 
 def _send_fixture(storage, *, run_id: str, clock, send) -> str:

@@ -54,9 +54,77 @@ the full Hospital/Admin flow. They confirmed acknowledging
 physical-device evidence for the local demo. The prior 18 automated checks,
 scoped analysis and APK verification cover the same build.
 
-State lasts for one app process. This rehearsal uses a synthetic incident
-supplied by the Admin preview. The next integration step is a local emulator
-flow that assigns a completed fall from the processor and stores the
-acknowledgement and response so they survive restart. Verify that only the
-assigned hospital can read and update the incident. Live Firebase
-authorization remains outside this checkpoint.
+State in that original preview lasts for one app process. The separate
+emulator build below exercises assignment and response with durable storage.
+
+## Processor-to-hospital emulator demo
+
+The separate debug entry point `lib/main_hospital_emulator_demo.dart` shows
+one synthetic fall completed by the real fall response processor. A local
+server on loopback port 18274 pins one prepared run. The Admin actor assigns
+the incident to one of two fictional hospitals. Only the assigned hospital
+actor can read the hospital view, acknowledge it, or save **Preparing
+Response**. Admin can review the assignment and response. Assignment and the
+two response steps are idempotent. Firestore version checks prevent a second
+assignment from overwriting the winner.
+
+Each run creates new synthetic records in `demo-efrps-accounts`, including
+a single `hospitalDemoRuns/{runId}` document. Reopening the app or restarting
+the demo backend with the same run reloads its saved state from emulator 8280.
+The actors are chosen through the demo UI. This demonstrates server-side
+assignment checks using fictional actors; Firebase Auth for real users,
+hospital registration persistence, production rules and notification
+delivery are outside this flow.
+
+Focused verification covered three new Python checks, including a real
+loopback HTTP restart against in-memory storage and a competing assignment.
+The five family-email checks also passed after sharing the completed-fall
+reader and synthetic fixture helper. A separate temporary Firestore emulator
+verified real processor publication, denial for the other hospital, and
+readback of the saved response through a fresh storage and workflow instance.
+That check used its own port and synthetic data. The Android screen flow was
+tested with a fake HTTP transport and passed scoped Dart analysis. The debug
+APK built successfully. Offline inspection verified the EFRPS package and
+launcher. The named APK in step 3 has SHA-256
+`b6c19e1eb5bfc102605942d90e9859122344212d620381192d3b8c660077b2b3`.
+Physical phone verification is pending.
+
+### Windows manual check
+
+1. Keep Firestore emulator 8280 running. If it is stopped, use the
+   [saved-state startup procedure](AUTHENTICATED_ENROLLMENT_ANDROID_DEMO.md#2-start-or-reuse-the-separate-emulator--cmd-1).
+   In a new CMD, prepare a synthetic incident and retain the printed
+   `run_id` and `incident_id`.
+
+```cmd
+cd /d "D:\BAHRIA\SEMESTER #07\Project - 1\EFRPS"
+set "FIRESTORE_EMULATOR_HOST=127.0.0.1:8280"
+"C:\Users\muham\AppData\Local\Programs\Python\Python311\python.exe" -m ai.verification.hospital_emulator_demo --prepare
+```
+
+2. In that window, start the demo backend for that run.
+
+```cmd
+set "EFRPS_HOSPITAL_RUN="
+set /p "EFRPS_HOSPITAL_RUN=Paste the new hospital run_id: "
+"C:\Users\muham\AppData\Local\Programs\Python\Python311\python.exe" -m ai.verification.hospital_emulator_demo --serve --run "%EFRPS_HOSPITAL_RUN%"
+```
+
+3. After `hospital_demo_ready` appears, connect the phone. In a second CMD
+   use the current device serial. The example uses the previously seen USB
+   device. This APK shares the EFRPS package and switches the installed build.
+
+```cmd
+"C:\Users\muham\AppData\Local\Android\Sdk\platform-tools\adb.exe" -s R5CRC06R39Y reverse tcp:18274 tcp:18274
+"C:\Users\muham\AppData\Local\Android\Sdk\platform-tools\adb.exe" -s R5CRC06R39Y install -r "D:\BAHRIA\SEMESTER #07\Project - 1\EFRPS\frontend\build\app\outputs\flutter-apk\app-hospital-emulator-demo-debug.apk"
+```
+
+4. Open **Hospital / Admin emulator demo**. Match the printed incident ID.
+   As **Admin**, tap **Assign to City Demo Hospital**. Select **Riverside Care
+   Hospital** and confirm it shows **Access denied for this demo hospital**.
+   Select **City Demo Hospital**, acknowledge the incident and tap **Save
+   Preparing Response**. Note both timestamps.
+5. Fully close and reopen the app. To test backend restart as well, stop
+   only the 18274 process with Ctrl+C and rerun the same `--serve --run`
+   command. Keep emulator 8280 running. Select **City Demo Hospital** and
+   confirm both timestamps and the incident ID still match.

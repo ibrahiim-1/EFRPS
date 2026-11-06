@@ -1,0 +1,142 @@
+"""Prepare or serve an isolated Hospital/Admin fixture in the local emulator."""
+
+import json
+import os
+import sys
+import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from ai.runtime.records.emulator_storage import EmulatorFirestoreStorage
+from ai.runtime.records.errors import PublicationValidationError
+from ai.runtime.records.fall_response import SystemUtcClock
+from ai.runtime.records.hospital_demo_workflow import (
+    ADMIN, HospitalDemoRefused, HospitalDemoWorkflow, demo_patient_id,
+)
+from ai.verification.authenticated_enrollment_local import (
+    EMULATOR_PROJECT, HOST, AuthenticatedEnrollmentRefused, require_firestore_host,
+)
+from ai.verification.synthetic_emergency_fixture import prepare_synthetic_emergency
+
+PORT = 18274
+PATH = '/v1/hospital-demo'
+_FIELDS = {
+    'view': {'actor', 'action'},
+    'assign': {'actor', 'action', 'runId', 'hospital'},
+    'acknowledge': {'actor', 'action', 'runId'},
+    'prepare': {'actor', 'action', 'runId'},
+}
+
+
+def prepare_run(storage, *, run_id, clock):
+    fall_id = prepare_synthetic_emergency(
+        storage, patient_id=demo_patient_id(run_id), run_id=run_id,
+        install_id='hospital_demo', clock=clock,
+    )
+    HospitalDemoWorkflow(storage, run_id, clock=clock.now).create(fall_id)
+    return fall_id
+
+
+class HospitalDemoHandler(BaseHTTPRequestHandler):
+    def setup(self):
+        self.request.settimeout(5)
+        super().setup()
+
+    def log_message(self, *_args):
+        pass
+
+    def do_POST(self):
+        if self.path != PATH:
+            self._send(404, {'error': 'not_found'})
+            return
+        try:
+            payload = self._read_body()
+            result = self.server.workflow.execute(
+                actor=payload['actor'], action=payload['action'],
+                run_id=payload.get('runId'), hospital=payload.get('hospital'),
+            )
+        except HospitalDemoRefused as exc:
+            self._send(exc.status, {'error': str(exc)})
+        except PublicationValidationError:
+            self._send(409, {'error': 'incident_unavailable'})
+        except Exception:
+            self._send(503, {'error': 'demo_unavailable'})
+        else:
+            self._send(200, result)
+
+    def _read_body(self):
+        try:
+            lengths = self.headers.get_all('Content-Length') or []
+            length = int(lengths[0]) if len(lengths) == 1 else 0
+            if (
+                not 0 < length <= 512
+                or self.headers.get('Transfer-Encoding') is not None
+                or self.headers.get_content_type() != 'application/json'
+            ):
+                raise ValueError
+            raw = self.rfile.read(length)
+            payload = json.loads(raw.decode('utf-8'))
+            if (
+                len(raw) != length
+                or not isinstance(payload, dict)
+                or any(not isinstance(value, str) for value in payload.values())
+                or set(payload) != _FIELDS.get(payload.get('action'))
+            ):
+                raise ValueError
+        except (ValueError, OSError, RecursionError):
+            raise HospitalDemoRefused('invalid_request') from None
+        return payload
+
+    def _send(self, status, payload):
+        encoded = json.dumps(payload, separators=(',', ':')).encode('utf-8')
+        self.send_response(status)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(encoded)))
+        self.send_header('Cache-Control', 'no-store')
+        self.end_headers()
+        try:
+            self.wfile.write(encoded)
+        except OSError:
+            pass
+
+
+class HospitalDemoServer(ThreadingHTTPServer):
+    def __init__(self, workflow, *, port=PORT):
+        self.workflow = workflow
+        super().__init__((HOST, port), HospitalDemoHandler)
+
+
+def main():
+    args = sys.argv[1:]
+    preparing = args == ['--prepare']
+    serving = len(args) == 3 and args[:2] == ['--serve', '--run']
+    if not (preparing or serving):
+        print('usage: --prepare | --serve --run RUN_ID', file=sys.stderr)
+        raise SystemExit(2)
+    try:
+        host = require_firestore_host(os.environ.get('FIRESTORE_EMULATOR_HOST', ''))
+        storage = EmulatorFirestoreStorage(project_id=EMULATOR_PROJECT, emulator_host=host)
+        clock = SystemUtcClock()
+        if preparing:
+            run_id = uuid.uuid4().hex
+            fall_id = prepare_run(storage, run_id=run_id, clock=clock)
+            print('fixture=synthetic_fall processor=real storage=local_emulator')
+            print(f'run_id={run_id}')
+            print(f'incident_id={fall_id}')
+            return
+        workflow = HospitalDemoWorkflow(storage, args[2], clock=clock.now)
+        workflow.execute(actor=ADMIN, action='view')
+        with HospitalDemoServer(workflow) as server:
+            print(f'hospital_demo_ready host={HOST} port={PORT} run_id={workflow.run_id}', flush=True)
+            server.serve_forever()
+    except (AuthenticatedEnrollmentRefused, HospitalDemoRefused) as exc:
+        print(f'FAIL {exc}', file=sys.stderr)
+        raise SystemExit(2) from None
+    except KeyboardInterrupt:
+        pass
+    except Exception:
+        print('FAIL hospital_demo_unavailable', file=sys.stderr)
+        raise SystemExit(2) from None
+
+
+if __name__ == '__main__':
+    main()

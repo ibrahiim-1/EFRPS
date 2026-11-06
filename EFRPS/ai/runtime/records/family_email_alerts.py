@@ -7,20 +7,11 @@ import re
 from collections.abc import Callable
 from datetime import datetime, timedelta
 
-from .caretaker_emergency_alerts import ACTION_TO_RESOLUTION_STATUS, format_alert_created_at
+from .caretaker_emergency_alerts import format_alert_created_at
+from .completed_emergency import read_completed_emergency
 from .errors import PublicationValidationError
-from .fall_response import (
-    OUTCOME_APPLIED,
-    OUTCOME_TIMEOUT_APPLIED,
-    PROCESSOR_ONLY_ACTION,
-    PROJECTION_SCHEMA_VERSION,
-    PROJECTION_STATUS_COMPLETED,
-    fall_path,
-    parse_workflow_timestamp,
-    workflow_projection_path,
-)
+from .fall_response import fall_path
 from .storage import PreconditionFailed, RecordStorage, WriteOp
-from .timestamps import parse_naive_timestamp_text
 from .validation import require_safe_patient_id
 
 _EMAIL = re.compile(
@@ -57,37 +48,13 @@ def family_email_attempt_path(patient_id: str, fall_document_id: str) -> str:
 def _resolve_recipient(
     storage: RecordStorage, *, patient_id: str, fall_document_id: str, now: datetime,
 ) -> str:
-    workflow_doc = storage.get(workflow_projection_path(patient_id, fall_document_id))
-    fall_doc = storage.get(fall_path(patient_id, fall_document_id))
-    if workflow_doc is None or fall_doc is None:
-        raise FamilyEmailRefused('emergency_not_ready')
-    workflow, fall = workflow_doc.data, fall_doc.data
-    action = workflow.get('action')
-    if not isinstance(action, str) or action not in ACTION_TO_RESOLUTION_STATUS:
-        raise FamilyEmailRefused('emergency_not_ready')
-    outcome = OUTCOME_TIMEOUT_APPLIED if action == PROCESSOR_ONLY_ACTION else OUTCOME_APPLIED
-    if (
-        workflow.get('schemaVersion') != PROJECTION_SCHEMA_VERSION
-        or workflow.get('status') != PROJECTION_STATUS_COMPLETED
-        or workflow.get('patientId') != patient_id
-        or workflow.get('fallDocumentId') != fall_document_id
-        or workflow.get('outcome') != outcome
-        or fall.get('patientId') != patient_id
-        or fall.get('status') != ACTION_TO_RESOLUTION_STATUS[action]
-        or fall.get('confirmationResult') != action
-    ):
-        raise FamilyEmailRefused('emergency_not_ready')
-    updated_at = workflow.get('updatedAt')
-    if not isinstance(updated_at, str) or not updated_at.endswith('Z'):
-        raise FamilyEmailRefused('emergency_not_ready')
     try:
-        fall_resolved = parse_naive_timestamp_text(fall.get('resolvedAt'))
-        workflow_resolved = parse_naive_timestamp_text(workflow.get('clinicalResolvedAt'))
-        age = now - parse_workflow_timestamp(updated_at)
+        emergency = read_completed_emergency(
+            storage, patient_id=patient_id, fall_document_id=fall_document_id,
+        )
+        age = now - emergency.completed_at
     except (PublicationValidationError, ValueError, TypeError):
         raise FamilyEmailRefused('emergency_not_ready') from None
-    if fall_resolved != workflow_resolved:
-        raise FamilyEmailRefused('emergency_not_ready')
     if not timedelta(0) <= age < FAMILY_EMAIL_MAX_AGE:
         raise FamilyEmailRefused('emergency_expired')
 
