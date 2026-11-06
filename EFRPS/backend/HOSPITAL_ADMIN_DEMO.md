@@ -87,7 +87,7 @@ tested with a fake HTTP transport and passed scoped Dart analysis. The debug
 APK built successfully. Offline inspection verified the EFRPS package and
 launcher. The named APK in step 3 has SHA-256
 `b6c19e1eb5bfc102605942d90e9859122344212d620381192d3b8c660077b2b3`.
-Physical phone verification is pending.
+The separate Android result is recorded below.
 
 ### Windows manual check
 
@@ -128,3 +128,23 @@ set /p "EFRPS_HOSPITAL_RUN=Paste the new hospital run_id: "
    only the 18274 process with Ctrl+C and rerun the same `--serve --run`
    command. Keep emulator 8280 running. Select **City Demo Hospital** and
    confirm both timestamps and the incident ID still match.
+
+### Android and emulator result — 2026-11-06
+
+The user supplied local emulator preparation and backend readiness output.
+They reported installing the emulator-connected APK and seeing the prepared
+incident in the Admin view as unassigned. After assignment, Riverside showed
+access denied and City showed the saved acknowledgement and **Preparing
+Response** timestamps. The user restarted the Android app and the demo
+backend with Firestore still running and reported that the incident ID and
+both timestamps matched afterward.
+
+This is user-reported physical-device evidence for the emulator workflow
+with fictional roles. It verifies persistence across app and backend
+restarts with Firestore running. The prior automated checks, isolated
+Firestore check, and APK build cover the same code and build.
+
+The next presentation integration is one shared synthetic emergency for
+caretaker push, family email, and hospital assignment. Start by preparing
+one fall through the processor and matching its ID across all three paths
+using fake senders before any separate live delivery rehearsal.
