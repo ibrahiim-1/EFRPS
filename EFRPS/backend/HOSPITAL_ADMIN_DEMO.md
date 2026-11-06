@@ -442,7 +442,7 @@ set /p "EFRPS_HOSPITAL_RUN=Paste the monitoring run_id: "
 The inspect command prints the source, outcome and assignment without
 printing coordinates. The service stops after resolution, on a user stop,
 or at the session limit. This demo uses an operator-triggered release of
-a synthetic fall. A physical locked-phone rehearsal is pending.
+a synthetic fall.
 
 One focused HTTP test against an isolated Firestore emulator passed with
 three injected outcomes: captured location, unavailable location, and no
@@ -453,3 +453,18 @@ Scoped analysis and the Android debug build passed. Offline inspection
 confirmed the non-exported location foreground service in the APK.
 The APK SHA-256 is
 `decdac10ca5f90bac70fff3767934273f2dbca1d0f579adc74581d0f5d236134`.
+
+### Locked-phone results — 2026-11-06
+
+For Location ON, the user supplied inspect output showing a triggered
+incident, `monitoringLocationSource=locked_phone`,
+`locationStatus=captured`, and an assigned registered hospital. That
+snapshot was taken before acknowledgement was recorded. The user later
+reported completing both the Location ON and Location OFF rehearsals.
+The OFF source and final acknowledgement state were not included in the
+reported output. These results are separate from the automated emulator
+and Flutter checks above.
+
+The next milestone is to reuse the locked-phone hospital path in the shared
+emergency demo, with one incident ID across the hospital assignment,
+caretaker notification and family email.
