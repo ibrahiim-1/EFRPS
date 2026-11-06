@@ -60,12 +60,22 @@ def _send_fixture(storage, *, run_id: str, clock, send) -> str:
     )
 
 
-def _gmail_send(sender: str, password: str, recipient: str) -> None:
+def build_test_message(
+    sender: str, recipient: str, *, incident_id: str | None = None,
+) -> EmailMessage:
+    if incident_id is not None and re.fullmatch(r'[0-9a-f]{64}', incident_id) is None:
+        raise FamilyEmailRefused('invalid_incident_id')
     message = EmailMessage()
     message['From'] = sender
     message['To'] = recipient
     message['Subject'] = TEST_SUBJECT
-    message.set_content(TEST_BODY)
+    body = TEST_BODY if incident_id is None else f'{TEST_BODY}\n\nIncident ID: {incident_id}'
+    message.set_content(body)
+    return message
+
+
+def _gmail_send(sender: str, password: str, recipient: str) -> None:
+    message = build_test_message(sender, recipient)
     smtp = smtplib.SMTP_SSL('smtp.gmail.com', 465, timeout=12, context=ssl.create_default_context())
     try:
         smtp.login(sender, password)

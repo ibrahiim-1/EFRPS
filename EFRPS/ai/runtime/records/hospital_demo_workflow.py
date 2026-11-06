@@ -22,10 +22,11 @@ class HospitalDemoRefused(ValueError):
         self.status = status
 
 
-def demo_patient_id(run_id: str) -> str:
+def demo_patient_id(run_id: str, *, shared_emergency: bool = False) -> str:
     if not isinstance(run_id, str) or re.fullmatch(r'[0-9a-f]{32}', run_id) is None:
         raise HospitalDemoRefused('invalid_run')
-    return f'emu_hospital_{run_id}'
+    prefix = 'emu_emergency' if shared_emergency else 'emu_hospital'
+    return f'{prefix}_{run_id}'
 
 
 class HospitalDemoWorkflow:
@@ -33,8 +34,9 @@ class HospitalDemoWorkflow:
 
     def __init__(
         self, storage: RecordStorage, run_id: str, *, clock: Callable[[], datetime],
+        shared_emergency: bool = False,
     ):
-        self.patient_id = demo_patient_id(run_id)
+        self.patient_id = demo_patient_id(run_id, shared_emergency=shared_emergency)
         self.run_id = run_id
         self.path = f'hospitalDemoRuns/{run_id}'
         self.storage = storage

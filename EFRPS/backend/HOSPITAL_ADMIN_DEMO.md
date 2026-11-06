@@ -144,7 +144,6 @@ with fictional roles. It verifies persistence across app and backend
 restarts with Firestore running. The prior automated checks, isolated
 Firestore check, and APK build cover the same code and build.
 
-The next presentation integration is one shared synthetic emergency for
-caretaker push, family email, and hospital assignment. Start by preparing
-one fall through the processor and matching its ID across all three paths
-using fake senders before any separate live delivery rehearsal.
+The [shared emergency dry run](SHARED_EMERGENCY_DEMO.md) now matches one
+processor incident across caretaker push, family email and hospital
+assignment with fake senders. The live shared rehearsal remains separate.
