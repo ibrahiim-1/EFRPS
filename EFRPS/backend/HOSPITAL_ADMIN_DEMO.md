@@ -208,6 +208,11 @@ requires no Maps API, API key, real hospital accounts or hardware.
 
 ### Manual Android checks
 
+The original location rehearsal below used fixed demo hospitals. For a
+new run on the current backend, use the
+[registered hospital directory rehearsal](#registered-hospital-directory).
+The CMD startup and ADB reverse commands below apply to both builds.
+
 Use the existing local Firestore emulator on port 8280. Prepare a fresh run
 for each check and keep the printed `run_id` and `incident_id`.
 
@@ -277,3 +282,53 @@ trigger that foreground request when the demo incident becomes actionable
 and check that permission denial still allows manual assignment. A timed
 handoff using phone location and capture while the phone is locked remain
 unverified on the device.
+
+## Registered hospital directory
+
+New runs prepared with `--prepare-location` use hospital records from
+`hospitalDemoRegistrations` in the local Firestore emulator. Registration
+saves the hospital name, contact details, address, latitude and longitude.
+The Admin review starts each submission as pending. Approval activates the
+registration, and Admin can later deactivate or reactivate it. The directory
+persists across backend restarts and new incident runs. Fresh directories
+start empty. The earlier manual and fixed-location demo runs remain
+available for their original rehearsals.
+
+Dispatch uses straight-line distance from the reported patient location.
+Only approved and active registrations with valid coordinates qualify.
+The backend stores the order for that incident and checks eligibility
+again before each new offer. Manual assignment uses the same eligibility
+rules. Approval, activation and hospital access use fictional roles in this
+loopback debug demo. The coordinates are entered as numbers in the form.
+
+### Manual rehearsal
+
+1. Use the Firestore 8280 and Hospital backend 18274 commands in
+   [Manual Android checks](#manual-android-checks). In the ADB install
+   command, use `app-hospital-directory-demo-debug.apk` as the filename.
+2. Open **Admin → Manage hospital registrations → Register a hospital**.
+   Enter fictional details and the latitude and longitude. Repeat for a
+   second hospital. Use different coordinates so the two straight-line
+   distances from the patient differ.
+3. Approve both and return to the dashboard. Optionally leave a third
+   registration pending or deactivate it to check that it is skipped.
+4. Open **Patient → Use phone location for this demo** and allow location.
+   Check that the closest eligible registered hospital sees the incident.
+   Leave it unacknowledged. After 60 seconds, the second eligible hospital
+   should see the same incident ID. Admin shows the first attempt as
+   **No response**.
+
+The focused isolated Firestore check submitted coordinates over loopback
+HTTP, restarted the backend, and read back the stored coordinates. It
+verified that closer pending, rejected and inactive hospitals were skipped.
+With an injected clock, the same incident passed to the next eligible
+registration at the 60-second boundary. The old fixed-fixture timeout and
+manual fallback check passed separately with in-memory storage. The
+registered-directory flow has yet to be manually rehearsed on Android.
+
+Scoped Flutter analysis and 12 widget checks across the two affected demo
+suites passed. The directory widget check used mocked HTTP and verified that
+the form submitted both coordinates and that approval exposed the new
+hospital in the incident dashboard. The debug APK built successfully.
+The named APK has SHA-256
+`cf9094de0be3b017c7700b794fcd22f9088e0bb93c1dc782a7ae2eca9e8f99bc`.

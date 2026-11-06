@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'core/push/io_push_bridge_transport.dart';
 import 'core/push/push_bridge_transport.dart';
 import 'core/theme/app_theme.dart';
+import 'features/admin/presentation/hospital_emulator_directory_page.dart';
 
 const _actors = {
   'admin': 'Admin',
@@ -63,6 +64,11 @@ class _WorkflowPageState extends State<_WorkflowPage> {
   bool _busy = false;
   bool _refreshing = false;
   bool _showPatient = false;
+  Map<String, String> _hospitalNames = const {
+    'city': 'City Demo Hospital',
+    'riverside': 'Riverside Care Hospital',
+  };
+  Set<String> _eligibleHospitals = const {'city', 'riverside'};
   int _requestVersion = 0;
   late final Timer _refresh;
 
@@ -80,6 +86,35 @@ class _WorkflowPageState extends State<_WorkflowPage> {
   void dispose() {
     _refresh.cancel();
     super.dispose();
+  }
+
+  Future<PushBridgeResponse> _post(Map<String, Object?> body) =>
+      widget.transport.send(
+        PushBridgeRequest(
+          url: _endpoint,
+          headers: const {'Content-Type': 'application/json'},
+          body: utf8.encode(jsonEncode(body)),
+          timeout: const Duration(seconds: 5),
+          maxResponseBytes: 65536,
+        ),
+      );
+
+  Future<void> _openDirectory(String runId) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => HospitalEmulatorDirectoryPage(
+          send: (body) async {
+            final response = await _post({...body, 'runId': runId});
+            if (response.redirected || response.statusCode != 200) {
+              throw StateError('Directory request refused');
+            }
+            return jsonDecode(utf8.decode(response.bodyBytes))
+                as Map<String, dynamic>;
+          },
+        ),
+      ),
+    );
+    if (mounted) await _request();
   }
 
   Future<void> _request({
@@ -121,23 +156,13 @@ class _WorkflowPageState extends State<_WorkflowPage> {
         location ??= {'status': 'unavailable'};
         if (!mounted) return;
       }
-      final response = await widget.transport.send(
-        PushBridgeRequest(
-          url: _endpoint,
-          headers: const {'Content-Type': 'application/json'},
-          body: utf8.encode(
-            jsonEncode({
-              'action': action,
-              'actor': requestedActor,
-              if (action != 'view') 'runId': runId,
-              'hospital': ?hospital,
-              'location': ?location,
-            }),
-          ),
-          timeout: const Duration(seconds: 5),
-          maxResponseBytes: 2048,
-        ),
-      );
+      final response = await _post({
+        'action': action,
+        'actor': requestedActor,
+        if (action != 'view') 'runId': runId,
+        'hospital': ?hospital,
+        'location': ?location,
+      });
       if (!response.redirected && response.statusCode == 200) {
         result = _Incident.decode(response.bodyBytes);
         if (action != 'view' && result.runId != runId) {
@@ -164,6 +189,21 @@ class _WorkflowPageState extends State<_WorkflowPage> {
     setState(() {
       _incident = result;
       if (result?.locationStatus != null) _showPatient = true;
+      if (result != null) {
+        final options = result.hospitalOptions;
+        _hospitalNames = options == null
+            ? {'city': _actors['city']!, 'riverside': _actors['riverside']!}
+            : {
+                for (final option in options)
+                  option['id'] as String: option['name'] as String,
+              };
+        _eligibleHospitals = options == null
+            ? {'city', 'riverside'}
+            : {
+                for (final option in options)
+                  if (option['eligible'] == true) option['id'] as String,
+              };
+      }
       _message = error;
       _busy = false;
     });
@@ -172,6 +212,15 @@ class _WorkflowPageState extends State<_WorkflowPage> {
   @override
   Widget build(BuildContext context) {
     final incident = _incident;
+    final actors = {
+      'admin': _actors['admin']!,
+      if (_showPatient) 'patient': _actors['patient']!,
+      for (final hospital in _hospitalNames.entries)
+        if (_eligibleHospitals.contains(hospital.key) ||
+            hospital.key == incident?.assignedHospital ||
+            hospital.key == _actor)
+          hospital.key: hospital.value,
+    };
     return Scaffold(
       appBar: AppBar(title: const Text('Hospital / Admin emulator demo')),
       body: SafeArea(
@@ -186,23 +235,27 @@ class _WorkflowPageState extends State<_WorkflowPage> {
             Wrap(
               spacing: 8,
               children: [
-                for (final actor in _actors.entries)
-                  if (actor.key != 'patient' || _showPatient)
-                    ChoiceChip(
-                      label: Text(actor.value),
-                      selected: _actor == actor.key,
-                      onSelected: _busy
-                          ? null
-                          : (selected) {
-                              if (selected) _request(actor: actor.key);
-                            },
-                    ),
+                for (final actor in actors.entries)
+                  ChoiceChip(
+                    label: Text(actor.value),
+                    selected: _actor == actor.key,
+                    onSelected: _busy
+                        ? null
+                        : (selected) {
+                            if (selected) _request(actor: actor.key);
+                          },
+                  ),
               ],
             ),
             const SizedBox(height: 16),
             if (_busy) const LinearProgressIndicator(),
             if (_message case final message?) Text(message),
             if (incident != null) ...[
+              if (_actor == 'admin' && incident.hospitalOptions != null)
+                OutlinedButton(
+                  onPressed: () => _openDirectory(incident.runId),
+                  child: const Text('Manage hospital registrations'),
+                ),
               SelectableText('Incident: ${incident.id}'),
               Text('Emergency: ${incident.reason}'),
               if (incident.locationStatus case final status?)
@@ -220,14 +273,14 @@ class _WorkflowPageState extends State<_WorkflowPage> {
                 ),
               Text(
                 'Assigned hospital: '
-                '${_actors[incident.assignedHospital] ?? 'Unassigned'}',
+                '${_hospitalNames[incident.assignedHospital] ?? incident.assignedHospital ?? 'Unassigned'}',
               ),
               if (incident.responseDeadline case final deadline?)
                 Text('Response deadline (UTC): $deadline'),
               if (incident.noHospitalAccepted)
                 const Text('No hospital accepted. Admin can assign manually.'),
               for (final hospital in incident.noResponseHospitals)
-                Text('${_actors[hospital]}: No response'),
+                Text('${_hospitalNames[hospital] ?? hospital}: No response'),
               const SizedBox(height: 12),
               Text(
                 incident.acknowledgedAt == null
@@ -243,8 +296,8 @@ class _WorkflowPageState extends State<_WorkflowPage> {
               if (_actor == 'admin' &&
                   incident.assignedHospital == null &&
                   incident.locationStatus != 'pending')
-                for (final hospital in _actors.entries.where(
-                  (actor) => actor.key == 'city' || actor.key == 'riverside',
+                for (final hospital in _hospitalNames.entries.where(
+                  (hospital) => _eligibleHospitals.contains(hospital.key),
                 ))
                   FilledButton(
                     onPressed: () =>
@@ -289,6 +342,7 @@ class _Incident {
     required this.noResponseHospitals,
     required this.noHospitalAccepted,
     required this.locationStatus,
+    required this.hospitalOptions,
   });
 
   static _Incident decode(List<int> bytes) {
@@ -300,7 +354,10 @@ class _Incident {
     final preparingAt = body['preparingAt'] as String?;
     if (!RegExp(r'^[0-9a-f]{32}$').hasMatch(runId) ||
         !RegExp(r'^[0-9a-f]{64}$').hasMatch(id) ||
-        (hospital != null && hospital != 'city' && hospital != 'riverside') ||
+        (hospital != null &&
+            !RegExp(
+              r'^(city|riverside|hreg-[a-z0-9-]{1,80})$',
+            ).hasMatch(hospital)) ||
         (preparingAt != null && acknowledgedAt == null)) {
       throw const FormatException('Invalid demo incident');
     }
@@ -321,6 +378,8 @@ class _Incident {
           const [],
       noHospitalAccepted: body['dispatchStatus'] == 'no_hospital_accepted',
       locationStatus: body['locationStatus'] as String?,
+      hospitalOptions: (body['hospitalOptions'] as List<dynamic>?)
+          ?.cast<Map<String, dynamic>>(),
     );
   }
 
@@ -334,4 +393,5 @@ class _Incident {
   final List<String> noResponseHospitals;
   final bool noHospitalAccepted;
   final String? locationStatus;
+  final List<Map<String, dynamic>>? hospitalOptions;
 }

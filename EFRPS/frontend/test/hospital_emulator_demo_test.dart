@@ -2,8 +2,8 @@ import 'dart:convert';
 
 import 'package:efrps_mobile/core/push/push_bridge_transport.dart';
 import 'package:efrps_mobile/main_hospital_emulator_demo.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _run = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
@@ -15,6 +15,8 @@ class _DemoTransport implements PushBridgeTransport {
   String? acknowledged;
   String? preparing;
   bool automatic = false;
+  bool directoryEnabled = false;
+  Map<String, dynamic>? registration;
   String? locationStatus;
   List<String> noResponse = [];
   final actions = <String>[];
@@ -27,6 +29,24 @@ class _DemoTransport implements PushBridgeTransport {
     final action = body['action'] as String;
     actions.add('$actor/$action');
     if (action != 'view') expect(body['runId'], _run);
+    if (action == 'register') {
+      registration = {
+        ...body['details'] as Map<String, dynamic>,
+        'id': body['hospital'],
+        'status': 'pending',
+        'active': false,
+      };
+      return _ok({'registrationId': body['hospital']});
+    }
+    if (action == 'review') {
+      registration!['status'] = body['value'];
+      registration!['active'] = true;
+    }
+    if (action == 'registrations' || action == 'review') {
+      return _ok({
+        'registrations': [?registration],
+      });
+    }
     if (actor != 'admin' && actor != 'patient' && actor != assigned) {
       return const PushBridgeResponse(
         statusCode: 403,
@@ -46,27 +66,36 @@ class _DemoTransport implements PushBridgeTransport {
         expect(body['location'], {'status': 'permission_denied'});
         locationStatus = 'permission_denied';
     }
-    return PushBridgeResponse(
-      statusCode: 200,
-      bodyBytes: utf8.encode(
-        jsonEncode({
-          'runId': _run,
-          'incidentId': _fall,
-          'emergencyReason': 'EMERGENCY_USER_REQUESTED',
-          'assignedHospital': assigned,
-          'acknowledgedAt': acknowledged,
-          'preparingAt': preparing,
-          'locationStatus': ?locationStatus,
-          if (automatic) ...{
-            'dispatchStatus': 'awaiting_response',
-            'responseDeadline': '2026-11-06T00:01:00Z',
-            if (actor == 'admin') 'noResponseHospitals': noResponse,
-          },
-        }),
-      ),
-      redirected: false,
-    );
+    return _ok({
+      'runId': _run,
+      'incidentId': _fall,
+      'emergencyReason': 'EMERGENCY_USER_REQUESTED',
+      'assignedHospital': assigned,
+      'acknowledgedAt': acknowledged,
+      'preparingAt': preparing,
+      'locationStatus': ?locationStatus,
+      if (directoryEnabled)
+        'hospitalOptions': [
+          if (registration?['status'] == 'approved')
+            {
+              'id': registration!['id'],
+              'name': registration!['name'],
+              'eligible': true,
+            },
+        ],
+      if (automatic) ...{
+        'dispatchStatus': 'awaiting_response',
+        'responseDeadline': '2026-11-06T00:01:00Z',
+        if (actor == 'admin') 'noResponseHospitals': noResponse,
+      },
+    });
   }
+
+  PushBridgeResponse _ok(Map<String, Object?> body) => PushBridgeResponse(
+    statusCode: 200,
+    bodyBytes: utf8.encode(jsonEncode(body)),
+    redirected: false,
+  );
 }
 
 void main() {
@@ -159,4 +188,47 @@ void main() {
     await tap('City Demo Hospital');
     expect(find.textContaining(_fall), findsOneWidget);
   });
+
+  testWidgets(
+    'registration coordinates reach the directory and approval exposes its hospital',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(400, 1600));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final transport = _DemoTransport()..directoryEnabled = true;
+      await tester.pumpWidget(HospitalEmulatorDemoApp(transport: transport));
+      await tester.pumpAndSettle();
+      Future<void> tap(String label) async {
+        final target = find.text(label);
+        await tester.ensureVisible(target);
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+
+      expect(find.text('City Demo Hospital'), findsNothing);
+      await tap('Manage hospital registrations');
+      await tap('Register a hospital');
+      for (final entry in {
+        'Enter hospital name': 'Registered Demo Hospital',
+        'Enter official email address': 'demo@example.invalid',
+        'Enter hospital contact number': '0211234567',
+        'Enter address and city': 'Demo Street',
+        'Latitude': '33.71',
+        'Longitude': '73.05',
+      }.entries) {
+        await tester.enterText(
+          find.widgetWithText(TextFormField, entry.key),
+          entry.value,
+        );
+      }
+      await tap('Submit request');
+      expect(transport.registration?['latitude'], 33.71);
+      expect(transport.registration?['longitude'], 73.05);
+      await tap('‹  Back to hospital directory');
+      await tap('Approve');
+      expect(find.text('Approved and active'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('Registered Demo Hospital'), findsOneWidget);
+    },
+  );
 }

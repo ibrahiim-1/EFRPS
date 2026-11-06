@@ -5,6 +5,14 @@ import '../../../core/hospital_registration/hospital_registration_models.dart';
 import '../../../core/links/development_link_demo.dart';
 import '../../../core/theme/app_theme.dart';
 
+typedef SubmitHospitalWithCoordinates =
+    Future<HospitalRegistrationRequest> Function(
+      String operationId,
+      HospitalRegistrationDetails details,
+      double latitude,
+      double longitude,
+    );
+
 /// Hospital registration request matching Figure 4.8(c).
 ///
 /// When [DevelopmentHospitalRegistration] is available, submissions go to the
@@ -15,9 +23,11 @@ class HospitalRegistrationScreen extends StatefulWidget {
   const HospitalRegistrationScreen({
     super.key,
     this.backLabel = 'Back to sign in',
+    this.submitWithCoordinates,
   });
 
   final String backLabel;
+  final SubmitHospitalWithCoordinates? submitWithCoordinates;
 
   @override
   State<HospitalRegistrationScreen> createState() =>
@@ -31,6 +41,8 @@ class _HospitalRegistrationScreenState
   final _emailController = TextEditingController();
   final _contactController = TextEditingController();
   final _addressController = TextEditingController();
+  final _latitudeController = TextEditingController();
+  final _longitudeController = TextEditingController();
 
   static final RegExp _emailPattern = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
   static final RegExp _contactAllowed = RegExp(r'^\+?[\d\s()\-]+$');
@@ -41,6 +53,8 @@ class _HospitalRegistrationScreenState
   String? _operationEmail;
   String? _operationContact;
   String? _operationAddress;
+  double? _operationLatitude;
+  double? _operationLongitude;
   String? _errorMessage;
   HospitalRegistrationRequest? _receipt;
 
@@ -50,6 +64,8 @@ class _HospitalRegistrationScreenState
     _emailController.dispose();
     _contactController.dispose();
     _addressController.dispose();
+    _latitudeController.dispose();
+    _longitudeController.dispose();
     super.dispose();
   }
 
@@ -74,10 +90,14 @@ class _HospitalRegistrationScreenState
       _operationEmail = null;
       _operationContact = null;
       _operationAddress = null;
+      _operationLatitude = null;
+      _operationLongitude = null;
       _hospitalNameController.clear();
       _emailController.clear();
       _contactController.clear();
       _addressController.clear();
+      _latitudeController.clear();
+      _longitudeController.clear();
     });
   }
 
@@ -90,7 +110,8 @@ class _HospitalRegistrationScreenState
     }
 
     final scope = DevelopmentHospitalRegistration.maybeOf(context);
-    if (scope == null) {
+    final submitWithCoordinates = widget.submitWithCoordinates;
+    if (scope == null && submitWithCoordinates == null) {
       // Outside the debug host — never invent a successful mock submission.
       _showMessage(
         'Details validated. Hospital request submission is not connected yet.',
@@ -102,18 +123,24 @@ class _HospitalRegistrationScreenState
     final email = _emailController.text.trim();
     final contact = _contactController.text.trim();
     final address = _addressController.text.trim();
+    final latitude = double.tryParse(_latitudeController.text.trim());
+    final longitude = double.tryParse(_longitudeController.text.trim());
 
     // One operation ID per logical submission; preserve it for identical retries.
     if (_operationId == null ||
         _operationHospitalName != hospitalName ||
         _operationEmail != email ||
         _operationContact != contact ||
-        _operationAddress != address) {
+        _operationAddress != address ||
+        _operationLatitude != latitude ||
+        _operationLongitude != longitude) {
       _operationId = _newOperationId();
       _operationHospitalName = hospitalName;
       _operationEmail = email;
       _operationContact = contact;
       _operationAddress = address;
+      _operationLatitude = latitude;
+      _operationLongitude = longitude;
     }
 
     setState(() {
@@ -122,13 +149,25 @@ class _HospitalRegistrationScreenState
     });
 
     try {
-      final request = scope.registrationService.submitRegistrationRequest(
-        operationId: _operationId!,
-        hospitalName: hospitalName,
-        officialEmail: email,
-        contactNumber: contact,
-        address: address,
-      );
+      final request = submitWithCoordinates != null
+          ? await submitWithCoordinates(
+              _operationId!,
+              HospitalRegistrationDetails(
+                hospitalName: hospitalName,
+                officialEmail: email,
+                contactNumber: contact,
+                address: address,
+              ),
+              latitude!,
+              longitude!,
+            )
+          : scope!.registrationService.submitRegistrationRequest(
+              operationId: _operationId!,
+              hospitalName: hospitalName,
+              officialEmail: email,
+              contactNumber: contact,
+              address: address,
+            );
       if (!mounted) {
         return;
       }
@@ -147,6 +186,25 @@ class _HospitalRegistrationScreenState
       _showMessage(error.message);
     }
   }
+
+  Widget _coordinateField(
+    String label,
+    TextEditingController controller,
+    int limit,
+  ) => TextFormField(
+    controller: controller,
+    decoration: InputDecoration(labelText: label),
+    keyboardType: const TextInputType.numberWithOptions(
+      decimal: true,
+      signed: true,
+    ),
+    validator: (input) {
+      final number = double.tryParse(input?.trim() ?? '');
+      return number != null && number.isFinite && number.abs() <= limit
+          ? null
+          : 'Enter a value between -$limit and $limit.';
+    },
+  );
 
   String? _validateHospitalName(String? value) {
     final name = value?.trim() ?? '';
@@ -386,6 +444,20 @@ class _HospitalRegistrationScreenState
                                   ),
                                   validator: _validateAddress,
                                 ),
+                                if (widget.submitWithCoordinates != null) ...[
+                                  const SizedBox(height: 16),
+                                  _coordinateField(
+                                    'Latitude',
+                                    _latitudeController,
+                                    90,
+                                  ),
+                                  const SizedBox(height: 12),
+                                  _coordinateField(
+                                    'Longitude',
+                                    _longitudeController,
+                                    180,
+                                  ),
+                                ],
                                 const SizedBox(height: 20),
                                 Container(
                                   width: double.infinity,

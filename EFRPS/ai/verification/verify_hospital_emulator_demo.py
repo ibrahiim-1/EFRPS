@@ -151,6 +151,53 @@ class HospitalEmulatorDemoTest(unittest.TestCase):
         stored = self.storage.get(f'hospitalDemoRuns/{self.run}').data
         self.assertEqual(stored['patientLocation'], {'status': 'permission_denied'})
 
+    def test_registered_coordinates_drive_assignment_and_handoff(self):
+        if host := os.environ.get('EFRPS_HOSPITAL_LIVE_TEST_HOST'):
+            self.storage = EmulatorFirestoreStorage(project_id=EMULATOR_PROJECT, emulator_host=host)
+        self.clock = FixedClock(self.clock.now())
+        self.run = uuid.uuid4().hex
+        incident = prepare_run(
+            self.storage, run_id=self.run, clock=self.clock,
+            patient_location=True, registered_hospitals=True,
+        )
+        prefix = f'hreg-{self.run[:8]}'
+        ids = {name: f'{prefix}-{name}' for name in ('near', 'next', 'pending', 'rejected', 'inactive')}
+        with self.server() as port:
+            details = {'name': 'Demo hospital', 'email': 'demo@example.invalid', 'contact': '0211234567',
+                       'address': 'Demo street', 'latitude': 33.7, 'longitude': 73.05}
+            self.assertEqual(self.request(
+                port, 'registration', 'register', hospital=ids['near'],
+                details={**details, 'latitude': 91},
+            )[0], 400)
+            for name, latitude in zip(ids, (33.71, 33.73, 33.701, 33.702, 33.703)):
+                registration = {**details, 'name': name, 'latitude': latitude}
+                args = {'hospital': ids[name], 'details': registration}
+                self.assertEqual(self.request(port, 'registration', 'register', **args)[0], 200)
+                if name != 'pending':
+                    decision = 'rejected' if name == 'rejected' else 'approved'
+                    self.assertEqual(self.request(
+                        port, 'admin', 'review', hospital=ids[name], value=decision,
+                    )[0], 200)
+            self.assertEqual(self.request(
+                port, 'patient', 'review', hospital=ids['pending'], value='approved',
+            )[0], 403)
+            self.assertEqual(self.request(
+                port, 'admin', 'availability', hospital=ids['inactive'], value='inactive',
+            )[0], 200)
+        with self.server() as port:
+            registrations = self.request(port, 'admin', 'registrations')[1]['registrations']
+            near = next(item for item in registrations if item['id'] == ids['near'])
+            self.assertEqual((near['latitude'], near['longitude']), (33.71, 73.05))
+            location = {'status': 'captured', 'latitude': 33.7, 'longitude': 73.05, 'accuracyM': 15}
+            status, first = self.request(port, 'patient', 'location', location=location)
+            self.assertEqual((status, first['assignedHospital'], first['incidentId']), (200, ids['near'], incident))
+            self.clock.advance(timedelta(seconds=60))
+            status, second = self.request(port, ids['next'])
+            self.assertEqual((status, second['incidentId']), (200, incident))
+            self.assertEqual(self.request(port, 'admin')[1]['noResponseHospitals'], [ids['near']])
+            self.assertEqual(self.request(port, ids['near'], 'acknowledge')[0], 403)
+            self.assertEqual(self.request(port, ids['next'], 'acknowledge')[0], 200)
+
     @unittest.skipUnless(os.environ.get('EFRPS_HOSPITAL_LIVE_TEST_HOST'), 'isolated emulator required')
     def test_real_emulator_handoff_without_dashboard_requests(self):
         self.storage = EmulatorFirestoreStorage(

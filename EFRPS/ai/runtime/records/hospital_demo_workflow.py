@@ -10,12 +10,12 @@ from datetime import datetime, timedelta
 from .caretaker_emergency_alerts import format_alert_created_at
 from .completed_emergency import read_completed_emergency
 from .fall_response import require_safe_document_id
+from .hospital_demo_directory import HospitalDemoDirectory, HospitalDemoRefused, valid_coordinates
 from .storage import PreconditionFailed, RecordStorage, WriteOp
 
 ADMIN = 'admin'
 PATIENT = 'patient'
 HOSPITALS = ('city', 'riverside')
-DEMO_ACTORS = (ADMIN, PATIENT, *HOSPITALS)
 RESPONSE_WINDOW = timedelta(seconds=60)
 # Approved, active fictional registrations for the local demo.
 _HOSPITAL_LOCATIONS = {
@@ -24,24 +24,21 @@ _HOSPITAL_LOCATIONS = {
 }
 
 
-class HospitalDemoRefused(ValueError):
-    def __init__(self, code: str, status: int = 400):
-        super().__init__(code)
-        self.status = status
-
-
-def closest_demo_hospitals(latitude: float, longitude: float) -> tuple[str, ...]:
+def closest_demo_hospitals(
+    latitude: float, longitude: float, hospitals: dict | None = None,
+) -> tuple[str, ...]:
+    hospitals = _HOSPITAL_LOCATIONS if hospitals is None else hospitals
     patient_lat, patient_lon = map(math.radians, (latitude, longitude))
 
     def distance_key(hospital: str) -> tuple[float, str]:
-        lat, lon = map(math.radians, _HOSPITAL_LOCATIONS[hospital])
+        lat, lon = map(math.radians, hospitals[hospital])
         distance = (
             math.sin((lat - patient_lat) / 2) ** 2
             + math.cos(lat) * math.cos(patient_lat) * math.sin((lon - patient_lon) / 2) ** 2
         )
         return distance, hospital
 
-    return tuple(sorted(_HOSPITAL_LOCATIONS, key=distance_key))
+    return tuple(sorted(hospitals, key=distance_key))
 
 
 def _location_submission(location: dict | None) -> dict:
@@ -79,10 +76,11 @@ class HospitalDemoWorkflow:
         self.path = f'hospitalDemoRuns/{run_id}'
         self.storage = storage
         self.clock = clock
+        self.directory = HospitalDemoDirectory(storage)
 
     def create(
         self, fall_document_id: str, *, candidates: tuple[str, ...] | None = None,
-        patient_location: bool = False,
+        patient_location: bool = False, registered_hospitals: bool = False,
     ) -> None:
         read_completed_emergency(
             self.storage, patient_id=self.patient_id, fall_document_id=fall_document_id,
@@ -104,22 +102,34 @@ class HospitalDemoWorkflow:
             }
         if patient_location:
             state['patientLocation'] = {'status': 'pending'}
+        if registered_hospitals:
+            state['registeredHospitals'] = True
         self.storage.commit([WriteOp(self.path, state, require_absent=True)])
 
     @staticmethod
-    def _advance(current: dict, now: datetime) -> dict:
+    def _advance(current: dict, now: datetime, eligible: dict | None = None) -> dict:
         dispatch = current.get('dispatch')
         if dispatch is None or current['acknowledgedAt'] is not None:
             return current
         assigned, deadline = current['assignedHospital'], dispatch['deadline']
-        if assigned is not None and (
+        if assigned is not None and (eligible is None or assigned in eligible) and (
             deadline is None or format_alert_created_at(now) < deadline
         ):
             return current
         expired = dispatch['noResponse']
-        if assigned is not None:
+        skipped = dispatch.get('skipped', [])
+        if assigned is not None and deadline is not None and format_alert_created_at(now) >= deadline:
             expired = [*expired, assigned]
-        remaining = dispatch['candidates'][len(expired):]
+        elif assigned is not None:
+            skipped = [*skipped, assigned]
+        remaining = []
+        for candidate in dispatch['candidates']:
+            if candidate in expired or candidate in skipped:
+                continue
+            if eligible is not None and candidate not in eligible:
+                skipped = [*skipped, candidate]
+            else:
+                remaining.append(candidate)
         if not remaining and assigned is None:
             return current
         return {
@@ -128,26 +138,48 @@ class HospitalDemoWorkflow:
             'dispatch': {
                 **dispatch,
                 'noResponse': expired,
+                **({'skipped': skipped} if eligible is not None else {}),
                 'deadline': format_alert_created_at(now + RESPONSE_WINDOW) if remaining else None,
             },
         }
+
+    def registration_action(self, *, actor, action, run_id, hospital=None, details=None, value=None):
+        if run_id != self.run_id:
+            raise HospitalDemoRefused('run_changed', 409)
+        run = self.storage.get(self.path)
+        if run is None or not run.data.get('registeredHospitals'):
+            raise HospitalDemoRefused('directory_unavailable', 409)
+        if action == 'register' and actor == 'registration':
+            self.directory.submit(hospital, details)
+            return {'registrationId': hospital}
+        if actor != ADMIN:
+            raise HospitalDemoRefused('access_denied', 403)
+        if action != 'registrations':
+            self.directory.update(hospital, action, value)
+        return {'registrations': self.directory.registrations()}
+
+    def _save(self, stored, updated, registrations):
+        ops = [WriteOp(self.path, updated, expected_version=stored.version)]
+        assigned = updated['assignedHospital']
+        if registrations is not None and assigned is not None and assigned != stored.data['assignedHospital']:
+            # Make the offer conditional on the registration version used to select it.
+            ops.append(self.directory.eligibility_guard(assigned, registrations[assigned]))
+        self.storage.commit(ops)
 
     def execute(
         self, *, actor: str, action: str, run_id: str | None = None,
         hospital: str | None = None, location: dict | None = None,
     ) -> dict:
-        if actor not in DEMO_ACTORS or action not in ('view', 'assign', 'acknowledge', 'prepare', 'location'):
+        if action not in ('view', 'assign', 'acknowledge', 'prepare', 'location'):
             raise HospitalDemoRefused('invalid_request')
         if action != 'view' and run_id != self.run_id:
             raise HospitalDemoRefused('run_changed', 409)
         if action == 'assign' and actor != ADMIN:
             raise HospitalDemoRefused('access_denied', 403)
-        if action in ('acknowledge', 'prepare') and actor not in HOSPITALS:
+        if action in ('acknowledge', 'prepare') and actor in (ADMIN, PATIENT):
             raise HospitalDemoRefused('access_denied', 403)
         if action == 'location' and actor != PATIENT:
             raise HospitalDemoRefused('access_denied', 403)
-        if action == 'assign' and hospital not in HOSPITALS:
-            raise HospitalDemoRefused('invalid_hospital')
 
         submitted = _location_submission(location) if action == 'location' else None
         for _ in range(5):
@@ -157,13 +189,26 @@ class HospitalDemoWorkflow:
             current = stored.data
             if current.get('patientId') != self.patient_id or current.get('runId') != self.run_id:
                 raise HospitalDemoRefused('invalid_run_state', 409)
+            registrations = self.directory.records() if current.get('registeredHospitals') else None
+            approved = {
+                hospital_id: record.data for hospital_id, record in (registrations or {}).items()
+                if record.data.get('status') == 'approved'
+            }
+            eligible = {
+                hospital_id: (item.get('latitude'), item.get('longitude'))
+                for hospital_id, item in approved.items()
+                if item.get('active') is True and valid_coordinates(item.get('latitude'), item.get('longitude'))
+            } if registrations is not None else None
+            hospitals = HOSPITALS if eligible is None else eligible
+            if action == 'assign' and hospital not in hospitals:
+                raise HospitalDemoRefused('invalid_hospital')
             now = self.clock()
-            advanced = self._advance(current, now)
+            advanced = self._advance(current, now, eligible)
             assigned = current['assignedHospital']
             patient_location = current.get('patientLocation')
             if actor == PATIENT and patient_location is None:
                 raise HospitalDemoRefused('access_denied', 403)
-            if advanced == current and actor in HOSPITALS and actor != assigned:
+            if advanced == current and actor not in (ADMIN, PATIENT) and actor != assigned:
                 raise HospitalDemoRefused('access_denied', 403)
             fall_id = require_safe_document_id(current['fallDocumentId'], field='fallDocumentId')
             emergency = read_completed_emergency(
@@ -171,7 +216,7 @@ class HospitalDemoWorkflow:
             )
             if advanced != current:
                 try:
-                    self.storage.commit([WriteOp(self.path, advanced, expected_version=stored.version)])
+                    self._save(stored, advanced, registrations)
                 except PreconditionFailed:
                     pass
                 continue
@@ -181,11 +226,13 @@ class HospitalDemoWorkflow:
                 if patient_location['status'] == 'pending' and assigned is None:
                     updated['patientLocation'] = submitted
                     if submitted['status'] == 'captured':
-                        candidates = closest_demo_hospitals(submitted['latitude'], submitted['longitude'])
+                        candidates = closest_demo_hospitals(
+                            submitted['latitude'], submitted['longitude'], eligible,
+                        )
                         updated['dispatch'] = {
                             'candidates': list(candidates), 'noResponse': [], 'deadline': None,
                         }
-                        updated = self._advance(updated, now)
+                        updated = self._advance(updated, now, eligible)
                 elif patient_location != submitted:
                     raise HospitalDemoRefused('location_already_resolved', 409)
             elif action == 'assign':
@@ -204,7 +251,7 @@ class HospitalDemoWorkflow:
 
             if updated != current:
                 try:
-                    self.storage.commit([WriteOp(self.path, updated, expected_version=stored.version)])
+                    self._save(stored, updated, registrations)
                 except PreconditionFailed:
                     continue
             result = {
@@ -231,5 +278,10 @@ class HospitalDemoWorkflow:
                     result['noResponseHospitals'] = dispatch['noResponse']
             if saved_location := updated.get('patientLocation'):
                 result['locationStatus'] = saved_location['status']
+            if registrations is not None:
+                result['hospitalOptions'] = [
+                    {'id': hospital_id, 'name': item['name'], 'eligible': hospital_id in eligible}
+                    for hospital_id, item in approved.items()
+                ]
             return result
         raise HospitalDemoRefused('write_conflict', 409)

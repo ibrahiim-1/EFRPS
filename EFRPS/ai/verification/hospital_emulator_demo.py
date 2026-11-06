@@ -27,10 +27,17 @@ _FIELDS = {
     'acknowledge': {'actor', 'action', 'runId'},
     'prepare': {'actor', 'action', 'runId'},
     'location': {'actor', 'action', 'runId', 'location'},
+    'registrations': {'actor', 'action', 'runId'},
+    'register': {'actor', 'action', 'runId', 'hospital', 'details'},
+    'review': {'actor', 'action', 'runId', 'hospital', 'value'},
+    'availability': {'actor', 'action', 'runId', 'hospital', 'value'},
 }
+_REGISTRATION_ACTIONS = ('registrations', 'register', 'review', 'availability')
 
 
-def prepare_run(storage, *, run_id, clock, automatic=False, patient_location=False):
+def prepare_run(
+    storage, *, run_id, clock, automatic=False, patient_location=False, registered_hospitals=False,
+):
     fall_id = prepare_synthetic_emergency(
         storage, patient_id=demo_patient_id(run_id), run_id=run_id,
         install_id='hospital_demo', clock=clock,
@@ -39,6 +46,7 @@ def prepare_run(storage, *, run_id, clock, automatic=False, patient_location=Fal
         fall_id,
         candidates=closest_demo_hospitals(*_FAKE_PATIENT_LOCATION) if automatic else None,
         patient_location=patient_location,
+        registered_hospitals=registered_hospitals,
     )
     return fall_id
 
@@ -57,11 +65,16 @@ class HospitalDemoHandler(BaseHTTPRequestHandler):
             return
         try:
             payload = self._read_body()
-            result = self.server.workflow.execute(
+            fields = dict(
                 actor=payload['actor'], action=payload['action'],
                 run_id=payload.get('runId'), hospital=payload.get('hospital'),
-                location=payload.get('location'),
             )
+            if payload['action'] in _REGISTRATION_ACTIONS:
+                result = self.server.workflow.registration_action(
+                    **fields, details=payload.get('details'), value=payload.get('value'),
+                )
+            else:
+                result = self.server.workflow.execute(**fields, location=payload.get('location'))
         except HospitalDemoRefused as exc:
             self._send(exc.status, {'error': str(exc)})
         except PublicationValidationError:
@@ -76,7 +89,7 @@ class HospitalDemoHandler(BaseHTTPRequestHandler):
             lengths = self.headers.get_all('Content-Length') or []
             length = int(lengths[0]) if len(lengths) == 1 else 0
             if (
-                not 0 < length <= 512
+                not 0 < length <= 4096
                 or self.headers.get('Transfer-Encoding') is not None
                 or self.headers.get_content_type() != 'application/json'
             ):
@@ -86,7 +99,10 @@ class HospitalDemoHandler(BaseHTTPRequestHandler):
             if (
                 len(raw) != length
                 or not isinstance(payload, dict)
-                or any(not isinstance(value, str) for key, value in payload.items() if key != 'location')
+                or any(
+                    not isinstance(value, str) for key, value in payload.items()
+                    if key not in ('location', 'details')
+                )
                 or set(payload) != _FIELDS.get(payload.get('action'))
             ):
                 raise ValueError
@@ -143,6 +159,7 @@ def main():
             fall_id = prepare_run(
                 storage, run_id=run_id, clock=clock,
                 automatic=automatic, patient_location=patient_location,
+                registered_hospitals=patient_location,
             )
             print('fixture=synthetic_fall processor=real storage=local_emulator')
             if automatic:

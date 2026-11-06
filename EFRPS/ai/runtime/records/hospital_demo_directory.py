@@ -1,0 +1,99 @@
+"""Local-emulator hospital registrations for the dispatch demo."""
+
+import re
+
+from .storage import PreconditionFailed, RecordStorage, WriteOp
+
+COLLECTION = 'hospitalDemoRegistrations'
+_ID = re.compile(r'hreg-[a-z0-9-]{1,80}')
+
+
+class HospitalDemoRefused(ValueError):
+    def __init__(self, code: str, status: int = 400):
+        super().__init__(code)
+        self.status = status
+
+
+def valid_coordinates(latitude, longitude):
+    return (
+        type(latitude) in (int, float) and -90 <= latitude <= 90
+        and type(longitude) in (int, float) and -180 <= longitude <= 180
+    )
+
+
+class HospitalDemoDirectory:
+    def __init__(self, storage: RecordStorage):
+        self.storage = storage
+
+    def registrations(self):
+        return [
+            {**record.data, 'id': hospital_id}
+            for hospital_id, record in self.records().items()
+        ]
+
+    def records(self):
+        return dict(self.storage.list_documents(COLLECTION))
+
+    def eligibility_guard(self, hospital_id, stored):
+        return WriteOp(self._path(hospital_id), stored.data, expected_version=stored.version)
+
+    def submit(self, hospital_id, details):
+        limits = {'name': 100, 'email': 150, 'contact': 40, 'address': 250}
+        if not isinstance(details, dict) or set(details) != {*limits, 'latitude', 'longitude'}:
+            raise HospitalDemoRefused('invalid_registration')
+        normalized = {}
+        for field, limit in limits.items():
+            value = details[field]
+            if not isinstance(value, str) or not 0 < len(value.strip()) <= limit:
+                raise HospitalDemoRefused('invalid_registration')
+            normalized[field] = value.strip()
+        if not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+', normalized['email']):
+            raise HospitalDemoRefused('invalid_registration')
+        latitude, longitude = details['latitude'], details['longitude']
+        if not valid_coordinates(latitude, longitude):
+            raise HospitalDemoRefused('invalid_coordinates')
+        normalized.update(latitude=latitude, longitude=longitude)
+        path = self._path(hospital_id)
+        try:
+            self.storage.commit([WriteOp(
+                path, {**normalized, 'status': 'pending', 'active': False}, require_absent=True,
+            )])
+        except PreconditionFailed:
+            existing = self.storage.get(path)
+            if existing is None or any(existing.data.get(key) != value for key, value in normalized.items()):
+                raise HospitalDemoRefused('registration_conflict', 409) from None
+
+    def update(self, hospital_id, action, value):
+        path = self._path(hospital_id)
+        for _ in range(3):
+            stored = self.storage.get(path)
+            if stored is None:
+                raise HospitalDemoRefused('registration_not_found', 404)
+            current = stored.data
+            status = current['status']
+            if action == 'review' and value in ('approved', 'rejected'):
+                if status == value:
+                    return
+                if status != 'pending':
+                    raise HospitalDemoRefused('registration_reviewed', 409)
+                updated = {**current, 'status': value, 'active': value == 'approved'}
+            elif action == 'availability' and value in ('active', 'inactive'):
+                if status != 'approved':
+                    raise HospitalDemoRefused('registration_not_approved', 409)
+                updated = {**current, 'active': value == 'active'}
+            else:
+                raise HospitalDemoRefused('invalid_registration_action')
+            if updated == current:
+                return
+            try:
+                self.storage.commit([WriteOp(path, updated, expected_version=stored.version)])
+                return
+            except PreconditionFailed:
+                continue
+        raise HospitalDemoRefused('registration_conflict', 409)
+
+    @staticmethod
+    def _path(hospital_id):
+        if not isinstance(hospital_id, str) or not _ID.fullmatch(hospital_id):
+            raise HospitalDemoRefused('invalid_hospital')
+        return f'{COLLECTION}/{hospital_id}'
