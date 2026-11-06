@@ -181,8 +181,8 @@ assigned and City recorded as **No response**. Loopback HTTP verified the
 same incident ID for both hospitals, refusal of City's late acknowledgement,
 and Riverside's successful acknowledgement. The other Python checks used
 in-memory storage and covered the deadline boundary, restart, exhaustion,
-manual assignment and competing writes. The updated phone flow has not
-been manually rehearsed. Two focused Flutter widget checks passed with
+manual assignment and competing writes. The timed handoff was verified
+in the emulator. Two focused Flutter widget checks passed with
 mocked HTTP, including Riverside picking up the incident on refresh and
 Admin showing City's **No response**. Scoped Flutter analysis passed.
 
@@ -253,8 +253,27 @@ emulator with injected coordinates and permission-denied input. They
 verified ranking, the original incident ID, the denied run's manual
 assignment after a backend restart, and access restricted to the assigned
 hospital. Three Flutter widget tests passed with mocked platform and HTTP
-responses, and scoped analysis passed. Physical phone location and the
-Android system permission dialog still require the manual check above.
+responses, and scoped analysis passed.
 The debug APK built successfully. Offline APK inspection found the expected
 launcher and the two foreground location permissions. The named APK has
 SHA-256 `e95145a66d240bfa5e7caafaed64dd1737afa4424aa05129a3a6a5add91acb8e`.
+
+### Manual phone results
+
+The user reported installing the debug APK on a physical Android phone and
+running the two location checks against separate incidents in the local
+Firestore emulator.
+
+- **Allow:** The Patient view showed **Device location received**. The
+  backend assigned a hospital and the displayed incident ID matched the
+  prepared run.
+- **Deny:** Admin manually assigned the fresh run to City Demo Hospital.
+  The incident ID matched in City's view and the acknowledgement was saved.
+  Riverside showed **Access denied**.
+
+These are user-reported physical-device results. The patient explicitly
+started the location request with the demo button. The next step is to
+trigger that foreground request when the demo incident becomes actionable
+and check that permission denial still allows manual assignment. A timed
+handoff using phone location and capture while the phone is locked remain
+unverified on the device.
