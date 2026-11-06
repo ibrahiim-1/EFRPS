@@ -115,13 +115,14 @@ class HospitalEmulatorDemoTest(unittest.TestCase):
             self.assertEqual(exhausted['noResponseHospitals'], ['city', 'riverside'])
             self.assertEqual(self.request(port, 'admin', 'assign', hospital='city')[0], 200)
 
-    def prepare_location_run(self, *, registered_hospitals=False):
+    def prepare_location_run(self, *, registered_hospitals=False, locked_monitoring=False):
         if host := os.environ.get('EFRPS_HOSPITAL_LIVE_TEST_HOST'):
             self.storage = EmulatorFirestoreStorage(project_id=EMULATOR_PROJECT, emulator_host=host)
         self.run = uuid.uuid4().hex
         return prepare_run(
             self.storage, run_id=self.run, clock=self.clock, patient_location=True,
             registered_hospitals=registered_hospitals,
+            locked_monitoring=locked_monitoring,
         )
 
     def test_device_coordinates_rank_hospitals_for_the_same_incident(self):
@@ -226,6 +227,54 @@ class HospitalEmulatorDemoTest(unittest.TestCase):
             status, acknowledged = self.request(port, hospital, 'acknowledge')
             self.assertEqual((status, acknowledged['incidentId']), (200, incident))
             self.assertTrue(acknowledged['acknowledgedAt'])
+
+    def test_monitoring_release_locked_result_and_timeout_fallback(self):
+        self.clock = FixedClock(self.clock.now())
+        hospital = f'hreg-{uuid.uuid4().hex}-locked'
+        details = {
+            'name': 'Locked demo hospital', 'email': 'demo@example.invalid', 'contact': '0211234567',
+            'address': 'Demo street', 'latitude': 33.71, 'longitude': 73.05,
+        }
+        captured = {'status': 'captured', 'latitude': 33.71, 'longitude': 73.05, 'accuracyM': 15}
+        for outcome in ('captured', 'unavailable', 'timeout'):
+            with self.subTest(outcome=outcome):
+                incident = self.prepare_location_run(registered_hospitals=True, locked_monitoring=True)
+                workflow = HospitalDemoWorkflow(self.storage, self.run, clock=self.clock.now)
+                with self.server() as port:
+                    if outcome == 'captured':
+                        self.assertEqual(self.request(
+                            port, 'registration', 'register', hospital=hospital, details=details,
+                        )[0], 200)
+                        self.assertEqual(self.request(
+                            port, 'admin', 'review', hospital=hospital, value='approved',
+                        )[0], 200)
+                    with self.assertRaisesRegex(HospitalDemoRefused, 'monitoring_not_ready'):
+                        workflow.trigger_monitoring_fall()
+                    self.assertEqual(self.request(port, 'patient', 'monitoring_ready')[1]['monitoringStatus'], 'ready')
+                    self.assertEqual(self.request(port, 'patient', 'location', location=captured)[0], 409)
+                    self.assertEqual(self.request(port, 'patient', 'monitoring_location', location=captured)[0], 409)
+                    self.assertEqual(workflow.trigger_monitoring_fall(), incident)
+                    self.assertEqual(workflow.trigger_monitoring_fall(), incident)
+                    if outcome == 'timeout':
+                        self.clock.advance(timedelta(seconds=45))
+                        self.assertEqual(self.request(port, 'patient', 'monitoring_location', location=captured)[0], 409)
+                        status, saved = self.request(port, 'admin')
+                    else:
+                        status, saved = self.request(
+                            port, 'patient', 'monitoring_location',
+                            location=captured if outcome == 'captured' else {'status': 'unavailable'},
+                        )
+                    self.assertEqual((status, saved['incidentId']), (200, incident))
+                    self.assertEqual(saved['monitoringLocationSource'], 'timeout' if outcome == 'timeout' else 'locked_phone')
+                    if outcome == 'captured':
+                        self.assertEqual(saved['assignedHospital'], hospital)
+                    else:
+                        self.assertEqual(saved['locationStatus'], 'unavailable')
+                        self.assertIsNone(saved['assignedHospital'])
+                        status, assigned = self.request(port, 'admin', 'assign', hospital=hospital)
+                        self.assertEqual((status, assigned['incidentId']), (200, incident))
+                    status, acknowledged = self.request(port, hospital, 'acknowledge')
+                    self.assertEqual((status, acknowledged['incidentId']), (200, incident))
 
     @unittest.skipUnless(os.environ.get('EFRPS_HOSPITAL_LIVE_TEST_HOST'), 'isolated emulator required')
     def test_real_emulator_handoff_without_dashboard_requests(self):

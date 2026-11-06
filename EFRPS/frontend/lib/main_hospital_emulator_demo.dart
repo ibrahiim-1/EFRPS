@@ -65,6 +65,8 @@ class _WorkflowPageState extends State<_WorkflowPage>
   bool _busy = false;
   bool _refreshing = false;
   bool _showPatient = false;
+  bool _startingMonitoring = false;
+  String? _monitoringMessage;
   Map<String, String> _hospitalNames = const {
     'city': 'City Demo Hospital',
     'riverside': 'Riverside Care Hospital',
@@ -101,6 +103,7 @@ class _WorkflowPageState extends State<_WorkflowPage>
       _actor == 'patient' &&
       !_busy &&
       _incident?.locationStatus == 'pending' &&
+      _incident?.monitoringStatus == null &&
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
 
   void _requestPendingLocation() {
@@ -110,6 +113,30 @@ class _WorkflowPageState extends State<_WorkflowPage>
         !_locationResults.containsKey((incident.runId, incident.id))) {
       unawaited(_request(action: 'location'));
     }
+  }
+
+  Future<void> _setMonitoring(String runId, {required bool start}) async {
+    setState(() {
+      _startingMonitoring = true;
+      _monitoringMessage = null;
+    });
+    String? message;
+    try {
+      await _locationChannel.invokeMethod<void>(
+        start ? 'startMonitoring' : 'stopMonitoring',
+        {'runId': runId},
+      );
+      message = start ? null : 'Monitoring stopped on this phone.';
+    } on PlatformException catch (error) {
+      message = error.message ?? 'Android could not change monitoring.';
+    } on MissingPluginException {
+      message = 'Monitoring is available in the Android demo APK.';
+    }
+    if (!mounted) return;
+    setState(() {
+      _startingMonitoring = false;
+      _monitoringMessage = message;
+    });
   }
 
   Future<PushBridgeResponse> _post(Map<String, Object?> body) =>
@@ -289,7 +316,39 @@ class _WorkflowPageState extends State<_WorkflowPage>
                   child: const Text('Manage hospital registrations'),
                 ),
               SelectableText('Incident: ${incident.id}'),
-              Text('Emergency: ${incident.reason}'),
+              if (incident.monitoringStatus == null ||
+                  incident.monitoringStatus == 'triggered')
+                Text('Emergency: ${incident.reason}'),
+              if (incident.monitoringStatus case final status?)
+                Text(switch (status) {
+                  'waiting' => 'Waiting for monitoring to start.',
+                  'ready' =>
+                    'Monitoring ready. Lock the phone, then trigger the demo fall.',
+                  _ => 'Demo fall triggered.',
+                }),
+              if (_actor == 'patient' && incident.monitoringStatus != null) ...[
+                if (_monitoringMessage case final message?) Text(message),
+                if (incident.monitoringStatus != 'triggered')
+                  FilledButton(
+                    onPressed: _startingMonitoring
+                        ? null
+                        : () => _setMonitoring(incident.runId, start: true),
+                    child: const Text('Start monitoring'),
+                  ),
+                if (incident.locationStatus == 'pending')
+                  OutlinedButton(
+                    onPressed: _startingMonitoring
+                        ? null
+                        : () => _setMonitoring(incident.runId, start: false),
+                    child: const Text('Stop monitoring'),
+                  ),
+              ],
+              if (incident.monitoringLocationSource case final source?)
+                Text(
+                  source == 'locked_phone'
+                      ? 'Location result received from the locked phone.'
+                      : 'No location result received before the timeout.',
+                ),
               if (incident.locationStatus case final status?)
                 Text(switch (status) {
                   'pending' => 'Waiting for patient location.',
@@ -377,6 +436,8 @@ class _Incident {
     required this.noHospitalAccepted,
     required this.locationStatus,
     required this.hospitalOptions,
+    required this.monitoringStatus,
+    required this.monitoringLocationSource,
   });
 
   static _Incident decode(List<int> bytes) {
@@ -414,6 +475,8 @@ class _Incident {
       locationStatus: body['locationStatus'] as String?,
       hospitalOptions: (body['hospitalOptions'] as List<dynamic>?)
           ?.cast<Map<String, dynamic>>(),
+      monitoringStatus: body['monitoringStatus'] as String?,
+      monitoringLocationSource: body['monitoringLocationSource'] as String?,
     );
   }
 
@@ -428,4 +491,6 @@ class _Incident {
   final bool noHospitalAccepted;
   final String? locationStatus;
   final List<Map<String, dynamic>>? hospitalOptions;
+  final String? monitoringStatus;
+  final String? monitoringLocationSource;
 }

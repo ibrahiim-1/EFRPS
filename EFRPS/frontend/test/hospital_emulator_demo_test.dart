@@ -20,6 +20,7 @@ class _DemoTransport implements PushBridgeTransport {
   bool directoryEnabled = false;
   Map<String, dynamic>? registration;
   String? locationStatus;
+  String? monitoringStatus;
   String? locationAssignment;
   Map<String, dynamic>? submittedLocation;
   List<String> noResponse = [];
@@ -82,6 +83,7 @@ class _DemoTransport implements PushBridgeTransport {
       'acknowledgedAt': acknowledged,
       'preparingAt': preparing,
       'locationStatus': ?locationStatus,
+      'monitoringStatus': ?monitoringStatus,
       if (directoryEnabled)
         'hospitalOptions': [
           if (registration?['status'] == 'approved')
@@ -260,6 +262,45 @@ void main() {
       await tester.tap(find.text('Riverside Care Hospital'));
       await tester.pumpAndSettle();
       expect(find.textContaining(transport.incidentId), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'locked-screen run starts monitoring explicitly and leaves capture to Android',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      const channel = MethodChannel('efrps/demo_patient_location');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final methods = <String>[];
+      final transport = _DemoTransport()
+        ..locationStatus = 'pending'
+        ..monitoringStatus = 'waiting';
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        methods.add(call.method);
+        expectSync(call.arguments, {'runId': _run});
+        transport.monitoringStatus = 'ready';
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await tester.pumpWidget(HospitalEmulatorDemoApp(transport: transport));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Patient'));
+      await tester.pumpAndSettle();
+      expect(methods, isEmpty);
+      await tester.tap(find.text('Start monitoring'));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Monitoring ready'), findsOneWidget);
+      transport.monitoringStatus = 'triggered';
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      expect(find.text('Demo fall triggered.'), findsOneWidget);
+      expect(methods, ['startMonitoring']);
+      expect(
+        transport.actions.where((action) => action == 'patient/location'),
+        isEmpty,
+      );
     },
   );
 

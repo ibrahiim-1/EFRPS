@@ -27,6 +27,8 @@ _FIELDS = {
     'acknowledge': {'actor', 'action', 'runId'},
     'prepare': {'actor', 'action', 'runId'},
     'location': {'actor', 'action', 'runId', 'location'},
+    'monitoring_ready': {'actor', 'action', 'runId'},
+    'monitoring_location': {'actor', 'action', 'runId', 'location'},
     'registrations': {'actor', 'action', 'runId'},
     'register': {'actor', 'action', 'runId', 'hospital', 'details'},
     'review': {'actor', 'action', 'runId', 'hospital', 'value'},
@@ -37,6 +39,7 @@ _REGISTRATION_ACTIONS = ('registrations', 'register', 'review', 'availability')
 
 def prepare_run(
     storage, *, run_id, clock, automatic=False, patient_location=False, registered_hospitals=False,
+    locked_monitoring=False,
 ):
     fall_id = prepare_synthetic_emergency(
         storage, patient_id=demo_patient_id(run_id), run_id=run_id,
@@ -47,6 +50,7 @@ def prepare_run(
         candidates=closest_demo_hospitals(*_FAKE_PATIENT_LOCATION) if automatic else None,
         patient_location=patient_location,
         registered_hospitals=registered_hospitals,
+        locked_monitoring=locked_monitoring,
     )
     return fall_id
 
@@ -143,10 +147,16 @@ class HospitalDemoServer(ThreadingHTTPServer):
 
 def main():
     args = sys.argv[1:]
-    preparing = args in (['--prepare'], ['--prepare-auto'], ['--prepare-location'])
-    serving = len(args) == 3 and args[:2] == ['--serve', '--run']
-    if not (preparing or serving):
-        print('usage: --prepare | --prepare-auto | --prepare-location | --serve --run RUN_ID', file=sys.stderr)
+    preparing = args in (['--prepare'], ['--prepare-auto'], ['--prepare-location'], ['--prepare-monitoring'])
+    run_action = len(args) == 3 and args[1] == '--run' and args[0] in (
+        '--serve', '--trigger-monitoring', '--inspect-monitoring',
+    )
+    if not (preparing or run_action):
+        print(
+            'usage: --prepare | --prepare-auto | --prepare-location | --prepare-monitoring'
+            ' | (--serve | --trigger-monitoring | --inspect-monitoring) --run RUN_ID',
+            file=sys.stderr,
+        )
         raise SystemExit(2)
     try:
         host = require_firestore_host(os.environ.get('FIRESTORE_EMULATOR_HOST', ''))
@@ -155,21 +165,39 @@ def main():
         if preparing:
             run_id = uuid.uuid4().hex
             automatic = args == ['--prepare-auto']
-            patient_location = args == ['--prepare-location']
+            locked_monitoring = args == ['--prepare-monitoring']
+            patient_location = args == ['--prepare-location'] or locked_monitoring
             fall_id = prepare_run(
                 storage, run_id=run_id, clock=clock,
                 automatic=automatic, patient_location=patient_location,
                 registered_hospitals=patient_location,
+                locked_monitoring=locked_monitoring,
             )
             print('fixture=synthetic_fall processor=real storage=local_emulator')
             if automatic:
                 print('dispatch=automatic location=fake response_window_seconds=60')
-            if patient_location:
+            if locked_monitoring:
+                print('monitoring=waiting_for_phone release=operator_trigger')
+            elif patient_location:
                 print('dispatch=awaiting_patient_location storage=local_emulator')
             print(f'run_id={run_id}')
             print(f'incident_id={fall_id}')
             return
         workflow = HospitalDemoWorkflow(storage, args[2], clock=clock.now)
+        if args[0] == '--trigger-monitoring':
+            fall_id = workflow.trigger_monitoring_fall()
+            print(f'monitoring=triggered incident_id={fall_id}')
+            return
+        if args[0] == '--inspect-monitoring':
+            snapshot = workflow.execute(actor=ADMIN, action='view')
+            if 'monitoringStatus' not in snapshot:
+                raise HospitalDemoRefused('not_a_monitoring_run', 409)
+            for field in (
+                'incidentId', 'monitoringStatus', 'monitoringLocationSource',
+                'locationStatus', 'assignedHospital', 'acknowledgedAt',
+            ):
+                print(f'{field}={snapshot.get(field)}')
+            return
         with HospitalDemoServer(workflow) as server:
             initial = workflow.execute(actor=ADMIN, action='view')
             server.automatic_dispatch = 'dispatchStatus' in initial or 'locationStatus' in initial

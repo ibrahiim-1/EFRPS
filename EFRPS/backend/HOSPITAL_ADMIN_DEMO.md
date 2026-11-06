@@ -385,8 +385,71 @@ With permission denied, Admin assigned the incident manually and the
 assigned hospital acknowledged the same incident ID. These are
 user-reported device results, separate from the automated checks above.
 
-The next milestone is to extend the demo to an explicitly started
-monitoring session and rehearse a synthetic incident with the screen
-locked. Check that location can still support hospital assignment and
-that an unavailable location leaves the incident eligible for manual
-assignment. This can be exercised while physical sensor work is paused.
+### Locked-screen monitoring demo
+
+The debug APK adds a Patient **Start monitoring** action. Enable Android
+Location and grant the app location permission while in use before starting.
+Android runs a location foreground service for this single demo run, for at
+most three minutes. The service reports readiness before the operator can
+release the prepared synthetic fall. It attempts a location fix once the
+fall is released and Android reports the device is locked. The existing
+hospital dispatch handles a valid fix. If the phone reports location
+unavailable, or the backend receives no usable result within 45 seconds
+of release, the incident becomes available for Admin manual assignment.
+The three-minute session and the 45-second fallback are demo settings.
+No physical sensor is required.
+
+Use the existing saved-state Firestore emulator on 8280 and the same ADB
+reverse mapping for port 18274. Install
+`app-hospital-monitoring-demo-debug.apk`. Keep approved active demo
+hospitals in the directory. In the Hospital backend CMD, run:
+
+```cmd
+cd /d "D:\BAHRIA\SEMESTER #07\Project - 1\EFRPS"
+set "FIRESTORE_EMULATOR_HOST=127.0.0.1:8280"
+"C:\Users\muham\AppData\Local\Programs\Python\Python311\python.exe" -m ai.verification.hospital_emulator_demo --prepare-monitoring
+set "EFRPS_HOSPITAL_RUN="
+set /p "EFRPS_HOSPITAL_RUN=Paste the monitoring run_id: "
+"C:\Users\muham\AppData\Local\Programs\Python\Python311\python.exe" -m ai.verification.hospital_emulator_demo --serve --run "%EFRPS_HOSPITAL_RUN%"
+```
+
+Open **Patient → Start monitoring** and wait for **Monitoring ready**.
+Lock the phone. While it is locked, use a second CMD to release the fall.
+Paste the same `run_id` when prompted.
+
+```cmd
+cd /d "D:\BAHRIA\SEMESTER #07\Project - 1\EFRPS"
+set "FIRESTORE_EMULATOR_HOST=127.0.0.1:8280"
+set "EFRPS_HOSPITAL_RUN="
+set /p "EFRPS_HOSPITAL_RUN=Paste the monitoring run_id: "
+"C:\Users\muham\AppData\Local\Programs\Python\Python311\python.exe" -m ai.verification.hospital_emulator_demo --trigger-monitoring --run "%EFRPS_HOSPITAL_RUN%"
+"C:\Users\muham\AppData\Local\Programs\Python\Python311\python.exe" -m ai.verification.hospital_emulator_demo --inspect-monitoring --run "%EFRPS_HOSPITAL_RUN%"
+```
+
+1. **Location available.** Keep the phone locked and repeat the inspect
+   command until it prints `monitoringLocationSource=locked_phone`,
+   `locationStatus=captured`, and an assigned hospital. Then unlock it.
+   In the assigned hospital view, check the same incident ID and
+   acknowledge it before the 60-second hospital deadline.
+2. **Location unavailable.** Serve a fresh monitoring run. Start monitoring
+   with Location enabled and wait for readiness. Turn the phone's Location
+   setting off, lock the phone, and release that run. Wait for
+   `locationStatus=unavailable` and an unassigned incident. The source
+   may be `locked_phone` if the service reports no fix or `timeout` if the
+   backend reaches its 45-second deadline. Unlock, open **Admin**, assign
+   the incident, and acknowledge the same ID from the assigned hospital.
+
+The inspect command prints the source, outcome and assignment without
+printing coordinates. The service stops after resolution, on a user stop,
+or at the session limit. This demo uses an operator-triggered release of
+a synthetic fall. A physical locked-phone rehearsal is pending.
+
+One focused HTTP test against an isolated Firestore emulator passed with
+three injected outcomes: captured location, unavailable location, and no
+phone result before the 45-second deadline. It verified the readiness gate,
+the stable incident ID, assignment or manual fallback, and acknowledgement.
+Six Flutter widget tests passed with mocked transport and Android calls.
+Scoped analysis and the Android debug build passed. Offline inspection
+confirmed the non-exported location foreground service in the APK.
+The APK SHA-256 is
+`decdac10ca5f90bac70fff3767934273f2dbca1d0f579adc74581d0f5d236134`.
