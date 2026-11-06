@@ -145,6 +145,16 @@ class HospitalDemoServer(ThreadingHTTPServer):
             print(f'hospital_dispatch_tick_failed error={type(exc).__name__}', file=sys.stderr)
 
 
+def print_monitoring_snapshot(snapshot):
+    if 'monitoringStatus' not in snapshot:
+        raise HospitalDemoRefused('not_a_monitoring_run', 409)
+    for field in (
+        'incidentId', 'monitoringStatus', 'monitoringLocationSource',
+        'locationStatus', 'assignedHospital', 'acknowledgedAt',
+    ):
+        print(f'{field}={snapshot.get(field)}')
+
+
 def main():
     args = sys.argv[1:]
     preparing = args in (['--prepare'], ['--prepare-auto'], ['--prepare-location'], ['--prepare-monitoring'])
@@ -189,14 +199,7 @@ def main():
             print(f'monitoring=triggered incident_id={fall_id}')
             return
         if args[0] == '--inspect-monitoring':
-            snapshot = workflow.execute(actor=ADMIN, action='view')
-            if 'monitoringStatus' not in snapshot:
-                raise HospitalDemoRefused('not_a_monitoring_run', 409)
-            for field in (
-                'incidentId', 'monitoringStatus', 'monitoringLocationSource',
-                'locationStatus', 'assignedHospital', 'acknowledgedAt',
-            ):
-                print(f'{field}={snapshot.get(field)}')
+            print_monitoring_snapshot(workflow.execute(actor=ADMIN, action='view'))
             return
         with HospitalDemoServer(workflow) as server:
             initial = workflow.execute(actor=ADMIN, action='view')

@@ -21,7 +21,7 @@ from ai.verification.authenticated_enrollment_local import (
     EMULATOR_PROJECT, AuthenticatedEnrollmentRefused, parse_options, require_firestore_host,
 )
 from ai.verification.family_email_demo import _gmail_send, build_test_message, prompt_gmail_credentials
-from ai.verification.hospital_emulator_demo import HospitalDemoServer
+from ai.verification.hospital_emulator_demo import HospitalDemoServer, print_monitoring_snapshot
 
 _CARETAKER = 'synthetic-shared-caretaker'
 _FAMILY_INBOX = 'family@example.invalid'
@@ -29,6 +29,9 @@ _EMAIL_SENDER = 'efrps@example.invalid'
 STATE_ROOT = phone.STATE_ROOT.with_name('shared_emergency_demo')
 _OPTIONS = {
     '--prepare': {'--caretaker-uid'},
+    '--prepare-monitoring': {'--caretaker-uid'},
+    '--trigger-monitoring': {'--run'},
+    '--inspect-monitoring': {'--run'},
     '--send-push': {'--run', '--caretaker-uid', '--fcm-credentials'},
     '--send-email': {'--run'},
     '--serve-hospital': {'--run'},
@@ -39,7 +42,10 @@ class SharedDemoRefused(RuntimeError):
     pass
 
 
-def prepare_shared_run(storage, *, uid, recipient, clock, state_root, run_id, engine_for_patient=None):
+def prepare_shared_run(
+    storage, *, uid, recipient, clock, state_root, run_id,
+    engine_for_patient=None, locked_monitoring=False,
+):
     recipient = require_email_address(recipient)
     manifest = phone.prepare_fixture(
         storage, uid=uid, clock=clock, state_root=state_root, run_id=run_id,
@@ -53,11 +59,13 @@ def prepare_shared_run(storage, *, uid, recipient, clock, state_root, run_id, en
     )])
     HospitalDemoWorkflow(storage, run_id, clock=clock.now, shared_emergency=True).create(
         manifest['fallDocumentId'],
+        locked_monitoring=locked_monitoring,
+        registered_hospitals=locked_monitoring,
     )
     return manifest
 
 
-def _ready_run(storage, *, run_id, clock, state_root):
+def _ready_run(storage, *, run_id, clock, state_root, require_release=False):
     manifest = phone.read_fixture_manifest(state_root, run_id)
     hospital = HospitalDemoWorkflow(storage, run_id, clock=clock.now, shared_emergency=True)
     snapshot = hospital.execute(actor='admin', action='view')
@@ -67,11 +75,13 @@ def _ready_run(storage, *, run_id, clock, state_root):
         or manifest.get('fallDocumentId') != snapshot['incidentId']
     ):
         raise SharedDemoRefused('incident_id_mismatch')
-    return manifest, hospital
+    if require_release and snapshot.get('monitoringStatus') in ('waiting', 'ready'):
+        raise SharedDemoRefused('monitoring_fall_not_triggered')
+    return manifest, hospital, snapshot
 
 
 def send_shared_push(storage, *, uid, run_id, clock, transport_factory, state_root):
-    _ready_run(storage, run_id=run_id, clock=clock, state_root=state_root)
+    _ready_run(storage, run_id=run_id, clock=clock, state_root=state_root, require_release=True)
     return phone.send_fixture(
         storage, uid=uid, run_id=run_id, clock=clock,
         transport_factory=transport_factory, state_root=state_root,
@@ -79,7 +89,9 @@ def send_shared_push(storage, *, uid, run_id, clock, transport_factory, state_ro
 
 
 def send_shared_email(storage, *, run_id, clock, transport_factory, state_root):
-    manifest, _ = _ready_run(storage, run_id=run_id, clock=clock, state_root=state_root)
+    manifest, _, _ = _ready_run(
+        storage, run_id=run_id, clock=clock, state_root=state_root, require_release=True,
+    )
     patient, incident = manifest['patientId'], manifest['fallDocumentId']
     recipient = preflight_family_email(
         storage, patient_id=patient, fall_document_id=incident, now=clock.now(),
@@ -112,7 +124,9 @@ class _FakeFcm:
         )
 
 
-def run_dry_demo(*, clock, state_root, run_id, storage=None, engine_for_patient=None):
+def run_dry_demo(
+    *, clock, state_root, run_id, storage=None, engine_for_patient=None, locked_monitoring=False,
+):
     storage = InMemoryRecordStorage() if storage is None else storage
     storage.commit([WriteOp(
         f'users/{_CARETAKER}', {'role': 'caretaker', 'status': 'active'}, require_absent=True,
@@ -125,8 +139,25 @@ def run_dry_demo(*, clock, state_root, run_id, storage=None, engine_for_patient=
     manifest = prepare_shared_run(
         storage, uid=_CARETAKER, recipient=_FAMILY_INBOX, clock=clock,
         state_root=state_root, run_id=run_id, engine_for_patient=engine_for_patient,
+        locked_monitoring=locked_monitoring,
     )
     incident_id = manifest['fallDocumentId']
+    _, hospital, _ = _ready_run(storage, run_id=run_id, clock=clock, state_root=state_root)
+    assigned_actor, other_actor = 'city', 'riverside'
+    if locked_monitoring:
+        assigned_actor, other_actor = 'hreg-shared-near', 'hreg-shared-far'
+        for hospital_id, latitude in ((assigned_actor, 33.71), (other_actor, 33.74)):
+            hospital.directory.submit(hospital_id, {
+                'name': hospital_id, 'email': _FAMILY_INBOX, 'contact': '0211234567',
+                'address': 'Synthetic demo address', 'latitude': latitude, 'longitude': 73.05,
+            })
+            hospital.directory.update(hospital_id, 'review', 'approved')
+        hospital.execute(actor='patient', action='monitoring_ready', run_id=run_id)
+        if hospital.trigger_monitoring_fall() != incident_id:
+            raise SharedDemoRefused('incident_id_mismatch')
+        hospital.execute(actor='patient', action='monitoring_location', run_id=run_id, location={
+            'status': 'captured', 'latitude': 33.71, 'longitude': 73.05, 'accuracyM': 15,
+        })
 
     push = _FakeFcm()
     summary = send_shared_push(
@@ -152,16 +183,16 @@ def run_dry_demo(*, clock, state_root, run_id, storage=None, engine_for_patient=
         if line.startswith('Incident ID: ')
     ]
 
-    _, hospital = _ready_run(storage, run_id=run_id, clock=clock, state_root=state_root)
-    hospital.execute(actor='admin', action='assign', run_id=run_id, hospital='city')
+    if not locked_monitoring:
+        hospital.execute(actor='admin', action='assign', run_id=run_id, hospital=assigned_actor)
     try:
-        hospital.execute(actor='riverside', action='view')
+        hospital.execute(actor=other_actor, action='view')
     except HospitalDemoRefused as exc:
         if exc.status != 403:
             raise
     else:
         raise SharedDemoRefused('unexpected_hospital_access')
-    assigned = hospital.execute(actor='city', action='view')
+    assigned = hospital.execute(actor=assigned_actor, action='view')
 
     ids = {
         'incident_id': incident_id,
@@ -176,10 +207,14 @@ def run_dry_demo(*, clock, state_root, run_id, storage=None, engine_for_patient=
     return ids
 
 
-def _dry_run(clock):
+def _dry_run(clock, *, locked_monitoring=False):
     with TemporaryDirectory(prefix='efrps-shared-demo-') as state_root:
-        ids = run_dry_demo(clock=clock, state_root=state_root, run_id=uuid.uuid4().hex)
+        ids = run_dry_demo(
+            clock=clock, state_root=state_root, run_id=uuid.uuid4().hex, locked_monitoring=locked_monitoring,
+        )
     print('fixture=synthetic_fall processor=real storage=in_memory push=fake email=fake')
+    if locked_monitoring:
+        print('hospital=registered location=injected locked_phone_outcome=simulated')
     for label, value in ids.items():
         print(f'{label}={value}')
     print('shared_incident_ids=match other_hospital=denied')
@@ -189,8 +224,8 @@ def main(argv=None):
     args = list(sys.argv[1:] if argv is None else argv)
     clock = SystemUtcClock()
     try:
-        if args in ([], ['--dry-run']):
-            _dry_run(clock)
+        if args in ([], ['--dry-run'], ['--dry-run-monitoring']):
+            _dry_run(clock, locked_monitoring=args == ['--dry-run-monitoring'])
             return
         mode = args[0]
         if mode not in _OPTIONS:
@@ -198,7 +233,7 @@ def main(argv=None):
         options = parse_options(args, switches={mode}, values=_OPTIONS[mode])
         host = require_firestore_host(os.environ.get('FIRESTORE_EMULATOR_HOST', ''))
         storage = EmulatorFirestoreStorage(project_id=EMULATOR_PROJECT, emulator_host=host)
-        if mode == '--prepare':
+        if mode in ('--prepare', '--prepare-monitoring'):
             if not sys.stdin.isatty():
                 raise SharedDemoRefused('interactive_usage_required')
             recipient = input('Test inbox you control (email): ').strip()
@@ -206,8 +241,11 @@ def main(argv=None):
             result = prepare_shared_run(
                 storage, uid=options['--caretaker-uid'], recipient=recipient,
                 clock=clock, state_root=STATE_ROOT, run_id=run_id,
+                locked_monitoring=mode == '--prepare-monitoring',
             )
             print('fixture=shared_synthetic_fall storage=local_emulator no_send')
+            if mode == '--prepare-monitoring':
+                print('monitoring=waiting_for_phone release=operator_trigger')
             print(f'run_id={run_id}')
             print(f"incident_id={result['fallDocumentId']}")
             return
@@ -234,8 +272,15 @@ def main(argv=None):
                 raise SystemExit(2)
             print('smtp_acceptance_is_not_inbox_receipt')
         else:
-            manifest, hospital = _ready_run(storage, run_id=run_id, clock=clock, state_root=STATE_ROOT)
+            manifest, hospital, snapshot = _ready_run(storage, run_id=run_id, clock=clock, state_root=STATE_ROOT)
+            if mode == '--trigger-monitoring':
+                print(f'monitoring=triggered incident_id={hospital.trigger_monitoring_fall()}')
+                return
+            if mode == '--inspect-monitoring':
+                print_monitoring_snapshot(snapshot)
+                return
             with HospitalDemoServer(hospital) as server:
+                server.automatic_dispatch = 'monitoringStatus' in snapshot
                 print(f'hospital_demo_ready host=127.0.0.1 port={server.server_port} run_id={run_id}', flush=True)
                 print(f"incident_id={manifest['fallDocumentId']}", flush=True)
                 server.serve_forever()

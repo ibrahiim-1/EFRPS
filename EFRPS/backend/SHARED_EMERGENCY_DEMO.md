@@ -167,3 +167,51 @@ streaming, onset accuracy and live delivery for a recorded incident remain
 separate checks. Next, bring up the live sensor stream and compare incoming
 axes, units, timestamps and sample rate with the preprocessing contract
 before enabling any notification path.
+## Shared locked-phone monitoring run
+
+The shared run can use the registered hospital directory and locked-phone
+location path. One processor incident ID is reused by the caretaker push,
+family email and hospital dashboard. The shared send commands refuse before
+the operator releases the fall. After release, both sends remain explicit
+operator actions and use the original single-attempt and five-minute limits.
+
+For an offline rehearsal from `EFRPS`, run:
+
+```cmd
+python -m ai.verification.shared_emergency_demo --dry-run-monitoring
+```
+
+The dry run uses a synthetic fall, injected location, and fake push and
+email transports. It should print four matching incident IDs. Four focused
+offline tests passed, including that both send paths refuse before the
+transport factory is called if the monitoring fall is still waiting for
+release. An isolated Firestore smoke run also matched the incident IDs
+with injected location and fake delivery.
+
+For a future physical-device rehearsal, prepare the caretaker enrollment
+and sender setup in the earlier shared procedure before starting the
+five-minute window. Use approved, active hospital records and the existing
+`app-hospital-monitoring-demo-debug.apk`.
+
+1. In the shared setup commands above, use `--prepare-monitoring` in place
+   of `--prepare`. Retain the new `run_id` and `incident_id`. Start
+   `--serve-hospital --run` for that shared run on port 18274.
+2. In **Patient**, start monitoring, wait for **Monitoring ready**, and
+   lock the phone. In another CMD with the same Firestore settings and
+   run ID, trigger and inspect the shared run:
+
+   ```cmd
+   "%EFRPS_PYTHON%" -m ai.verification.shared_emergency_demo --trigger-monitoring --run "%EFRPS_SHARED_RUN%"
+   "%EFRPS_PYTHON%" -m ai.verification.shared_emergency_demo --inspect-monitoring --run "%EFRPS_SHARED_RUN%"
+   ```
+
+3. Confirm the locked-phone location and hospital assignment for the same
+   incident ID, then acknowledge from the assigned hospital. Use the
+   existing shared `--send-push` and `--send-email` commands for this run
+   within five minutes of preparation. Compare the received incident IDs.
+   If using one phone, switch back to the caretaker APK after the hospital
+   check. Have both APKs and the active caretaker registration ready before
+   preparing the run.
+
+The shared locked-phone flow still needs a physical rehearsal with actual
+push and inbox receipt.
