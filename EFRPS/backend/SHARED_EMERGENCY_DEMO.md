@@ -140,7 +140,30 @@ timestamps were saved. Hospital roles were fictional. Restart persistence
 was verified separately in the Hospital/Admin rehearsal, rather than rerun
 on this shared incident. The prior automated tests cover the same code.
 
-The next integration is to take one existing recorded sensor replay
-through the fall-response processor and use the resulting incident for the
-same three paths. First verify the replay input and matching IDs offline
-with fake senders. Live hardware ingestion remains a separate check.
+## Recorded sensor rehearsal — 2026-11-06
+
+The offline recorded command loads the existing catalogued SisFall training
+trial `sisfall_F01_SE06_R01_complete`. It runs the existing preprocessing
+pipeline and on-disk TFLite model. The detected event is projected once under
+the replay source namespace and armed using the engine state from inference.
+The fall-response processor applies a scripted **Call for Help** to that
+document. If the input engine has no fall, multiple falls, or a fall that is
+already resolved, preparation refuses instead of creating a synthetic fall.
+
+```cmd
+cd /d "D:\BAHRIA\SEMESTER #07\Project - 1\EFRPS"
+"C:\Users\muham\AppData\Local\Programs\Python\Python311\python.exe" -m ai.verification.recorded_shared_emergency_demo
+```
+
+The run processed 3,000 samples and 29 SisFall windows, producing one
+`PFE_0001` event. The processor incident ID matched the fake FCM payload,
+the composed fake family email and City Hospital's assigned view. Riverside
+was denied. Eleven focused tests also passed, including the no-fall refusal
+and the existing synthetic shared and caretaker preparation paths.
+
+Evidence comes from real model inference on a training recording, with a
+scripted patient response, in-memory storage and fake delivery. Hardware
+streaming, onset accuracy and live delivery for a recorded incident remain
+separate checks. Next, bring up the live sensor stream and compare incoming
+axes, units, timestamps and sample rate with the preprocessing contract
+before enabling any notification path.

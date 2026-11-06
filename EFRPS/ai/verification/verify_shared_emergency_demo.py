@@ -7,6 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
+from ai.runtime.patient_decision_engine import EFRPSPatientDecisionEngine
 from ai.runtime.records.fall_response import FixedClock
 from ai.runtime.records.family_email_alerts import FamilyEmailRefused
 from ai.runtime.records.storage import InMemoryRecordStorage
@@ -17,6 +18,20 @@ from ai.verification.shared_emergency_demo import (
 
 
 class SharedEmergencyDemoTest(unittest.TestCase):
+    def test_supplied_engine_without_a_fall_does_not_fall_back_to_synthetic(self):
+        clock = FixedClock(datetime(2026, 11, 6, 12, tzinfo=timezone.utc))
+        storage = InMemoryRecordStorage()
+        with TemporaryDirectory() as root, self.assertRaisesRegex(
+            DemoRefused, '^demo_not_ready$',
+        ):
+            run_dry_demo(
+                clock=clock, state_root=root, run_id='e' * 32, storage=storage,
+                engine_for_patient=EFRPSPatientDecisionEngine,
+            )
+        self.assertEqual(storage.list_documents('hospitalDemoRuns'), [])
+        self.assertEqual(storage.list_documents('pushDispatches'), [])
+        self.assertEqual(storage.list_documents('familyEmailAttempts'), [])
+
     def test_one_incident_reaches_all_three_paths_without_network(self):
         clock = FixedClock(datetime(2026, 11, 6, 12, tzinfo=timezone.utc))
         with TemporaryDirectory() as root, patch(

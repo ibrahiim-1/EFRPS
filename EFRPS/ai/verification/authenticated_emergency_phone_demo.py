@@ -17,6 +17,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from ai.runtime.patient_decision_engine import EFRPSPatientDecisionEngine
+from ai.runtime.fall_events import STATUS_POSSIBLE_FALL
 from ai.runtime.records.allocation import AllocationState, NamespaceBinding
 from ai.runtime.records.caretaker_emergency_alert_push import (
     PushDispatchPolicy, list_active_android_registrations_for_owner,
@@ -72,13 +73,32 @@ def _run_path(root, run_id):
     return Path(root) / run_id
 
 
-def prepare_fixture(storage, *, uid, clock, state_root=STATE_ROOT, run_id=None):
+def _synthetic_engine(patient, run_id):
+    engine = EFRPSPatientDecisionEngine(patient)
+    engine.create_possible_fall_event(
+        event_id=f'PFE_{run_id}', started_at=datetime(2026, 3, 2, 10, 0, 0, 995000),
+        peak_probability=0.9, positive_window_count=1,
+    )
+    return engine
+
+
+def prepare_fixture(storage, *, uid, clock, state_root=STATE_ROOT, run_id=None, engine_for_patient=None):
     uid = require_caretaker_uid(uid)
     _single_registration(storage, uid)
     run_id = uuid.uuid4().hex if run_id is None else run_id
     run = _run_path(state_root, run_id)
     run.mkdir(parents=True, exist_ok=False)
     patient, link = f'emu_emergency_{run_id}', f'rel_emergency_{run_id}'
+    engine = (
+        _synthetic_engine(patient, run_id)
+        if engine_for_patient is None else engine_for_patient(patient)
+    )
+    if (
+        engine.patient_id != patient
+        or len(engine.events) != 1
+        or engine.events[0].status != STATUS_POSSIBLE_FALL
+    ):
+        raise DemoRefused('demo_not_ready')
     # Create-only, unique per run. Existing caretaker/profile/bindings are borrowed.
     storage.commit([
         WriteOp(f'users/{patient}', {'role': 'patient', 'status': 'active',
@@ -91,12 +111,10 @@ def prepare_fixture(storage, *, uid, clock, state_root=STATE_ROOT, run_id=None):
                 'activeLinkId': link, 'activeCaretakerId': uid,
                 'pendingLinkRequestId': None, 'pendingUnlinkRequestId': None}, require_absent=True),
     ])
-    engine = EFRPSPatientDecisionEngine(patient)
-    engine.create_possible_fall_event(
-        event_id=f'PFE_{run_id}', started_at=datetime(2026, 3, 2, 10, 0, 0, 995000),
-        peak_probability=0.9, positive_window_count=1,
+    install_id = 'synthetic_emergency' if engine_for_patient is None else 'replay_emergency'
+    binding = NamespaceBinding(
+        patient_id=patient, install_id=install_id, allocation_epoch=f'epoch_{run_id}',
     )
-    binding = NamespaceBinding(patient_id=patient, install_id='synthetic_emergency', allocation_epoch=f'epoch_{run_id}')
     allocation = AllocationState(patient_id=patient, install_id=binding.install_id,
                                  allocation_epoch=binding.allocation_epoch, risk_sequence=0)
     projected = PatientRecordProjector(binding, allocation=allocation).project_fall_event(engine.events[0])

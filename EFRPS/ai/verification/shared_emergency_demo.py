@@ -39,10 +39,11 @@ class SharedDemoRefused(RuntimeError):
     pass
 
 
-def prepare_shared_run(storage, *, uid, recipient, clock, state_root, run_id):
+def prepare_shared_run(storage, *, uid, recipient, clock, state_root, run_id, engine_for_patient=None):
     recipient = require_email_address(recipient)
     manifest = phone.prepare_fixture(
         storage, uid=uid, clock=clock, state_root=state_root, run_id=run_id,
+        engine_for_patient=engine_for_patient,
     )
     patient = manifest['patientId']
     storage.commit([WriteOp(
@@ -111,7 +112,7 @@ class _FakeFcm:
         )
 
 
-def run_dry_demo(*, clock, state_root, run_id, storage=None):
+def run_dry_demo(*, clock, state_root, run_id, storage=None, engine_for_patient=None):
     storage = InMemoryRecordStorage() if storage is None else storage
     storage.commit([WriteOp(
         f'users/{_CARETAKER}', {'role': 'caretaker', 'status': 'active'}, require_absent=True,
@@ -123,7 +124,7 @@ def run_dry_demo(*, clock, state_root, run_id, storage=None):
     )
     manifest = prepare_shared_run(
         storage, uid=_CARETAKER, recipient=_FAMILY_INBOX, clock=clock,
-        state_root=state_root, run_id=run_id,
+        state_root=state_root, run_id=run_id, engine_for_patient=engine_for_patient,
     )
     incident_id = manifest['fallDocumentId']
 
