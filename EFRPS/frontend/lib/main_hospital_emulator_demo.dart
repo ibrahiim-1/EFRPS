@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -57,27 +58,48 @@ class _WorkflowPageState extends State<_WorkflowPage> {
   String? _message;
   _Incident? _incident;
   bool _busy = false;
+  bool _refreshing = false;
+  int _requestVersion = 0;
+  late final Timer _refresh;
 
   @override
   void initState() {
     super.initState();
     _request();
+    _refresh = Timer.periodic(
+      const Duration(seconds: 3),
+      (_) => _request(quiet: true),
+    );
+  }
+
+  @override
+  void dispose() {
+    _refresh.cancel();
+    super.dispose();
   }
 
   Future<void> _request({
     String? actor,
     String action = 'view',
     String? hospital,
+    bool quiet = false,
   }) async {
-    if (_busy) return;
+    if (_busy || (quiet && _refreshing)) return;
     final runId = _incident?.runId;
     if (action != 'view' && runId == null) return;
-    setState(() {
-      _actor = actor ?? _actor;
-      _incident = null;
-      _message = null;
-      _busy = true;
-    });
+    if (quiet) {
+      _refreshing = true;
+    } else {
+      _requestVersion++;
+      setState(() {
+        _actor = actor ?? _actor;
+        _incident = null;
+        _message = null;
+        _busy = true;
+      });
+    }
+    final version = _requestVersion;
+    final requestedActor = _actor;
     _Incident? result;
     String? error;
     try {
@@ -88,7 +110,7 @@ class _WorkflowPageState extends State<_WorkflowPage> {
           body: utf8.encode(
             jsonEncode({
               'action': action,
-              'actor': _actor,
+              'actor': requestedActor,
               if (action != 'view') 'runId': runId,
               'hospital': ?hospital,
             }),
@@ -102,7 +124,8 @@ class _WorkflowPageState extends State<_WorkflowPage> {
         if (action != 'view' && result.runId != runId) {
           throw const FormatException('Run changed');
         }
-        if (_actor != 'admin' && result.assignedHospital != _actor) {
+        if (requestedActor != 'admin' &&
+            result.assignedHospital != requestedActor) {
           throw const FormatException('Unexpected hospital');
         }
       } else {
@@ -116,7 +139,8 @@ class _WorkflowPageState extends State<_WorkflowPage> {
       result = null;
       error = 'Demo unavailable. Check the local backend and reload.';
     }
-    if (!mounted) return;
+    if (quiet) _refreshing = false;
+    if (!mounted || version != _requestVersion) return;
     setState(() {
       _incident = result;
       _message = error;
@@ -163,6 +187,12 @@ class _WorkflowPageState extends State<_WorkflowPage> {
                 'Assigned hospital: '
                 '${_actors[incident.assignedHospital] ?? 'Unassigned'}',
               ),
+              if (incident.responseDeadline case final deadline?)
+                Text('Response deadline (UTC): $deadline'),
+              if (incident.noHospitalAccepted)
+                const Text('No hospital accepted. Admin can assign manually.'),
+              for (final hospital in incident.noResponseHospitals)
+                Text('${_actors[hospital]}: No response'),
               const SizedBox(height: 12),
               Text(
                 incident.acknowledgedAt == null
@@ -217,6 +247,9 @@ class _Incident {
     required this.assignedHospital,
     required this.acknowledgedAt,
     required this.preparingAt,
+    required this.responseDeadline,
+    required this.noResponseHospitals,
+    required this.noHospitalAccepted,
   });
 
   static _Incident decode(List<int> bytes) {
@@ -243,6 +276,11 @@ class _Incident {
       assignedHospital: hospital,
       acknowledgedAt: acknowledgedAt,
       preparingAt: preparingAt,
+      responseDeadline: body['responseDeadline'] as String?,
+      noResponseHospitals:
+          (body['noResponseHospitals'] as List<dynamic>?)?.cast<String>() ??
+          const [],
+      noHospitalAccepted: body['dispatchStatus'] == 'no_hospital_accepted',
     );
   }
 
@@ -252,4 +290,7 @@ class _Incident {
   final String? assignedHospital;
   final String? acknowledgedAt;
   final String? preparingAt;
+  final String? responseDeadline;
+  final List<String> noResponseHospitals;
+  final bool noHospitalAccepted;
 }

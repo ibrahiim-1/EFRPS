@@ -13,6 +13,8 @@ class _DemoTransport implements PushBridgeTransport {
   String? assigned;
   String? acknowledged;
   String? preparing;
+  bool automatic = false;
+  List<String> noResponse = [];
   final actions = <String>[];
 
   @override
@@ -48,6 +50,11 @@ class _DemoTransport implements PushBridgeTransport {
           'assignedHospital': assigned,
           'acknowledgedAt': acknowledged,
           'preparingAt': preparing,
+          if (automatic) ...{
+            'dispatchStatus': 'awaiting_response',
+            'responseDeadline': '2026-11-06T00:01:00Z',
+            if (actor == 'admin') 'noResponseHospitals': noResponse,
+          },
         }),
       ),
       redirected: false,
@@ -88,5 +95,30 @@ void main() {
       transport.actions.where((action) => action == 'city/prepare'),
       hasLength(1),
     );
+  });
+
+  testWidgets('waiting hospital dashboard picks up a handoff without reload', (
+    tester,
+  ) async {
+    final transport = _DemoTransport()
+      ..assigned = 'city'
+      ..automatic = true;
+    await tester.pumpWidget(HospitalEmulatorDemoApp(transport: transport));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Response deadline'), findsOneWidget);
+    await tester.tap(find.text('Riverside Care Hospital'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining(_fall), findsNothing);
+
+    transport
+      ..assigned = 'riverside'
+      ..noResponse = ['city'];
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    expect(find.textContaining(_fall), findsOneWidget);
+
+    await tester.tap(find.text('Admin'));
+    await tester.pumpAndSettle();
+    expect(find.text('City Demo Hospital: No response'), findsOneWidget);
   });
 }

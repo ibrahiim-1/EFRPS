@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from .caretaker_emergency_alerts import format_alert_created_at
 from .completed_emergency import read_completed_emergency
@@ -14,6 +14,7 @@ from .storage import PreconditionFailed, RecordStorage, WriteOp
 ADMIN = 'admin'
 HOSPITALS = ('city', 'riverside')
 DEMO_ACTORS = (ADMIN, *HOSPITALS)
+RESPONSE_WINDOW = timedelta(seconds=60)
 
 
 class HospitalDemoRefused(ValueError):
@@ -42,11 +43,11 @@ class HospitalDemoWorkflow:
         self.storage = storage
         self.clock = clock
 
-    def create(self, fall_document_id: str) -> None:
+    def create(self, fall_document_id: str, *, candidates: tuple[str, ...] | None = None) -> None:
         read_completed_emergency(
             self.storage, patient_id=self.patient_id, fall_document_id=fall_document_id,
         )
-        self.storage.commit([WriteOp(self.path, {
+        state = {
             'schemaVersion': 1,
             'runId': self.run_id,
             'patientId': self.patient_id,
@@ -54,7 +55,40 @@ class HospitalDemoWorkflow:
             'assignedHospital': None,
             'acknowledgedAt': None,
             'preparingAt': None,
-        }, require_absent=True)])
+        }
+        if candidates is not None:
+            state['dispatch'] = {
+                'candidates': list(candidates),
+                'noResponse': [],
+                'deadline': None,
+            }
+        self.storage.commit([WriteOp(self.path, state, require_absent=True)])
+
+    @staticmethod
+    def _advance(current: dict, now: datetime) -> dict:
+        dispatch = current.get('dispatch')
+        if dispatch is None or current['acknowledgedAt'] is not None:
+            return current
+        assigned, deadline = current['assignedHospital'], dispatch['deadline']
+        if assigned is not None and (
+            deadline is None or format_alert_created_at(now) < deadline
+        ):
+            return current
+        expired = dispatch['noResponse']
+        if assigned is not None:
+            expired = [*expired, assigned]
+        remaining = dispatch['candidates'][len(expired):]
+        if not remaining and assigned is None:
+            return current
+        return {
+            **current,
+            'assignedHospital': remaining[0] if remaining else None,
+            'dispatch': {
+                **dispatch,
+                'noResponse': expired,
+                'deadline': format_alert_created_at(now + RESPONSE_WINDOW) if remaining else None,
+            },
+        }
 
     def execute(
         self, *, actor: str, action: str, run_id: str | None = None,
@@ -71,20 +105,28 @@ class HospitalDemoWorkflow:
         if action == 'assign' and hospital not in HOSPITALS:
             raise HospitalDemoRefused('invalid_hospital')
 
-        for _ in range(3):
+        for _ in range(5):
             stored = self.storage.get(self.path)
             if stored is None:
                 raise HospitalDemoRefused('run_not_found', 404)
             current = stored.data
             if current.get('patientId') != self.patient_id or current.get('runId') != self.run_id:
                 raise HospitalDemoRefused('invalid_run_state', 409)
+            now = self.clock()
+            advanced = self._advance(current, now)
             assigned = current['assignedHospital']
-            if actor != ADMIN and actor != assigned:
+            if advanced == current and actor != ADMIN and actor != assigned:
                 raise HospitalDemoRefused('access_denied', 403)
             fall_id = require_safe_document_id(current['fallDocumentId'], field='fallDocumentId')
             emergency = read_completed_emergency(
                 self.storage, patient_id=self.patient_id, fall_document_id=fall_id,
             )
+            if advanced != current:
+                try:
+                    self.storage.commit([WriteOp(self.path, advanced, expected_version=stored.version)])
+                except PreconditionFailed:
+                    pass
+                continue
 
             updated = dict(current)
             if action == 'assign':
@@ -92,19 +134,19 @@ class HospitalDemoWorkflow:
                     raise HospitalDemoRefused('already_assigned', 409)
                 updated['assignedHospital'] = hospital
             elif action == 'acknowledge' and current['acknowledgedAt'] is None:
-                updated['acknowledgedAt'] = format_alert_created_at(self.clock())
+                updated['acknowledgedAt'] = format_alert_created_at(now)
             elif action == 'prepare':
                 if current['acknowledgedAt'] is None:
                     raise HospitalDemoRefused('acknowledgement_required', 409)
                 if current['preparingAt'] is None:
-                    updated['preparingAt'] = format_alert_created_at(self.clock())
+                    updated['preparingAt'] = format_alert_created_at(now)
 
             if updated != current:
                 try:
                     self.storage.commit([WriteOp(self.path, updated, expected_version=stored.version)])
                 except PreconditionFailed:
                     continue
-            return {
+            result = {
                 'runId': self.run_id,
                 'incidentId': fall_id,
                 'emergencyReason': emergency.reason,
@@ -112,4 +154,19 @@ class HospitalDemoWorkflow:
                 'acknowledgedAt': updated['acknowledgedAt'],
                 'preparingAt': updated['preparingAt'],
             }
+            if dispatch := updated.get('dispatch'):
+                deadline = dispatch['deadline']
+                if updated['acknowledgedAt'] is not None:
+                    status, deadline = 'acknowledged', None
+                elif deadline is not None:
+                    status = 'awaiting_response'
+                elif updated['assignedHospital'] is not None:
+                    status = 'manually_assigned'
+                else:
+                    status = 'no_hospital_accepted'
+                result['dispatchStatus'] = status
+                result['responseDeadline'] = deadline
+                if actor == ADMIN:
+                    result['noResponseHospitals'] = dispatch['noResponse']
+            return result
         raise HospitalDemoRefused('write_conflict', 409)

@@ -147,3 +147,46 @@ Firestore check, and APK build cover the same code and build.
 The [shared emergency dry run](SHARED_EMERGENCY_DEMO.md) now matches one
 processor incident across caretaker push, family email and hospital
 assignment with fake senders. The live shared rehearsal remains separate.
+
+## Automatic hospital handoff in the emulator
+
+Prepare a separate run with `--prepare-auto` in place of `--prepare` in the
+Windows procedure above. This run uses a fictional patient location and two
+fictional approved, active registrations. The server ranks their coordinates
+by straight-line distance and offers the processor's incident to City Demo
+Hospital when serving starts. Existing manual runs can still use `--prepare`.
+
+1. Build the updated debug app from `EFRPS/frontend` with
+   `flutter build apk --debug --no-pub -t lib/main_hospital_emulator_demo.dart`.
+   Install `build/app/outputs/flutter-apk/app-debug.apk` using the reverse
+   mapping in the Windows procedure above.
+2. Serve the new run with `--serve --run RUN_ID` once the app is ready.
+   Confirm City sees the prepared incident ID and its response deadline.
+   Leave City unacknowledged and switch the dashboard to Riverside.
+3. After the 60-second deadline, Riverside's open dashboard refreshes and
+   shows the same incident ID. Acknowledge it there. Admin should show City
+   as **No response** and Riverside as acknowledged. If both offers expire,
+   Admin can assign manually.
+
+The deadline and expired attempts are stored in Firestore. While the backend
+is running it advances the assignment without dashboard traffic. If the
+backend restarts after a deadline, it processes the expired offer when it
+comes back. The open dashboard refreshes every three seconds. Only the
+currently assigned hospital can read or acknowledge the incident.
+
+Five focused Python checks passed. An isolated Firestore emulator run used
+real elapsed time. City still held the incident before the deadline. With
+no dashboard requests during the wait, Firestore then showed Riverside
+assigned and City recorded as **No response**. Loopback HTTP verified the
+same incident ID for both hospitals, refusal of City's late acknowledgement,
+and Riverside's successful acknowledgement. The other Python checks used
+in-memory storage and covered the deadline boundary, restart, exhaustion,
+manual assignment and competing writes. The updated phone flow has not
+been manually rehearsed. Two focused Flutter widget checks passed with
+mocked HTTP, including Riverside picking up the incident on refresh and
+Admin showing City's **No response**. Scoped Flutter analysis passed.
+
+This demo uses fictional actors and dashboard updates. Android location
+permissions, real hospital registration, and background hospital push
+delivery are separate work. The next milestone is attaching a location
+from the patient Android app to a demo incident.
