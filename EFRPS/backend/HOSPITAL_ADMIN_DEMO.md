@@ -279,9 +279,9 @@ Firestore emulator.
 These are user-reported physical-device results. The patient explicitly
 started the location request with the demo button. The next step is to
 trigger that foreground request when the demo incident becomes actionable
-and check that permission denial still allows manual assignment. A timed
-handoff using phone location and capture while the phone is locked remain
-unverified on the device.
+and check that permission denial still allows manual assignment. The
+registered-directory rehearsal below covers the timed handoff on the phone.
+Location capture while the phone is locked remains unverified.
 
 ## Registered hospital directory
 
@@ -323,8 +323,7 @@ HTTP, restarted the backend, and read back the stored coordinates. It
 verified that closer pending, rejected and inactive hospitals were skipped.
 With an injected clock, the same incident passed to the next eligible
 registration at the 60-second boundary. The old fixed-fixture timeout and
-manual fallback check passed separately with in-memory storage. The
-registered-directory flow has yet to be manually rehearsed on Android.
+manual fallback check passed separately with in-memory storage.
 
 Scoped Flutter analysis and 12 widget checks across the two affected demo
 suites passed. The directory widget check used mocked HTTP and verified that
@@ -332,3 +331,17 @@ the form submitted both coordinates and that approval exposed the new
 hospital in the incident dashboard. The debug APK built successfully.
 The named APK has SHA-256
 `cf9094de0be3b017c7700b794fcd22f9088e0bb93c1dc782a7ae2eca9e8f99bc`.
+
+### Manual phone result — 2026-11-06
+
+The user reported that the 60-second handoff passed on a physical Android
+phone with the registered hospital directory and local Firestore emulator.
+The first hospital showed **No response**. The second hospital showed the
+same incident ID and saved its acknowledgement. This is user-reported
+evidence for the foreground demo, separate from the automated emulator and
+widget checks above.
+
+The next milestone is to start the foreground location request automatically
+once per actionable demo incident. Rehearse that trigger with location
+allowed and denied, then verify the registered-hospital handoff and manual
+assignment paths.
