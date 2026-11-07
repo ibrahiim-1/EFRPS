@@ -62,11 +62,17 @@ def prepare_shared_run(
         {'patientId': patient, 'email': recipient, 'enabled': True},
         require_absent=True,
     )])
-    HospitalDemoWorkflow(storage, run_id, clock=clock.now, shared_emergency=True).create(
+    hospital = HospitalDemoWorkflow(storage, run_id, clock=clock.now, shared_emergency=True)
+    hospital.create(
         manifest['fallDocumentId'],
+        patient_location=not locked_monitoring,
         locked_monitoring=locked_monitoring,
         registered_hospitals=locked_monitoring,
     )
+    if not locked_monitoring:
+        hospital.execute(actor='patient', action='location', run_id=run_id, location={
+            'status': 'captured', 'latitude': 33.70, 'longitude': 73.05, 'accuracyM': 15,
+        })
     return manifest
 
 
@@ -274,7 +280,9 @@ def run_dry_demo(
                 'address': 'Synthetic demo address', 'latitude': latitude, 'longitude': 73.05,
             })
             hospital.directory.update(hospital_id, 'review', 'approved')
-        hospital.execute(actor='patient', action='monitoring_ready', run_id=run_id)
+        hospital.execute(actor='patient', action='monitoring_ready', run_id=run_id, location={
+            'status': 'captured', 'latitude': 33.71, 'longitude': 73.05, 'accuracyM': 15,
+        })
         if hospital.trigger_monitoring_fall() != incident_id:
             raise SharedDemoRefused('incident_id_mismatch')
         hospital.execute(actor='patient', action='monitoring_location', run_id=run_id, location={
@@ -305,8 +313,6 @@ def run_dry_demo(
         if line.startswith('Incident ID: ')
     ]
 
-    if not locked_monitoring:
-        hospital.execute(actor='admin', action='assign', run_id=run_id, hospital=assigned_actor)
     try:
         hospital.execute(actor=other_actor, action='view')
     except HospitalDemoRefused as exc:

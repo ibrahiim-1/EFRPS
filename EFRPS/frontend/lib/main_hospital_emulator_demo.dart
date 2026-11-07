@@ -119,7 +119,8 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
       _actor == 'patient' &&
       widget.active &&
       !_busy &&
-      _incident?.locationStatus == 'pending' &&
+      _incident?.locationStatus != null &&
+      _incident?.locationStatus != 'captured' &&
       _incident?.monitoringStatus == null &&
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
 
@@ -127,6 +128,7 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
     final incident = _incident;
     if (_canRequestLocation &&
         incident != null &&
+        incident.locationStatus == 'pending' &&
         !_locationResults.containsKey((incident.runId, incident.id))) {
       unawaited(_request(action: 'location'));
     }
@@ -188,7 +190,6 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
   Future<void> _request({
     String? actor,
     String action = 'view',
-    String? hospital,
     bool quiet = false,
   }) async {
     if (!widget.active || _busy || (quiet && _refreshing)) return;
@@ -235,7 +236,6 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
         'action': action,
         'actor': requestedActor,
         if (action != 'view') 'runId': runId,
-        'hospital': ?hospital,
         'location': ?location,
       });
       if (!response.redirected && response.statusCode == 200) {
@@ -283,6 +283,23 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
       _busy = false;
     });
     _requestPendingLocation();
+  }
+
+  Future<void> _openPatientMap(Map<String, dynamic> location) async {
+    try {
+      await _locationChannel.invokeMethod<void>('openIncidentLocation', {
+        'latitude': location['latitude'],
+        'longitude': location['longitude'],
+      });
+    } on PlatformException catch (error) {
+      if (mounted) {
+        setState(() => _message = error.message ?? 'Could not open Maps.');
+      }
+    } on MissingPluginException {
+      if (mounted) {
+        setState(() => _message = 'Maps opening is available on Android.');
+      }
+    }
   }
 
   @override
@@ -339,22 +356,35 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
                   incident.monitoringStatus == 'triggered')
                 Text('Emergency: ${incident.reason}'),
               if (incident.monitoringStatus case final status?)
-                Text(switch (status) {
-                  'waiting' => 'Waiting for monitoring to start.',
-                  'ready' =>
-                    'Monitoring ready. Lock the phone, then trigger the demo fall.',
-                  _ => 'Demo fall triggered.',
-                }),
+                Text(
+                  incident.monitoringSessionExpired
+                      ? 'Monitoring session ended. Prepare a fresh demo run.'
+                      : switch (status) {
+                          'waiting' => 'Waiting for monitoring to start.',
+                          'ready' =>
+                            incident.monitoringLocationStatus == 'available'
+                                ? 'Monitoring ready. Lock the phone, then trigger the demo fall.'
+                                : 'Monitoring active with location unavailable.',
+                          _ => 'Demo fall triggered.',
+                        },
+                ),
               if (_actor == 'patient' && incident.monitoringStatus != null) ...[
                 if (_monitoringMessage case final message?) Text(message),
+                if (incident.locationStatus != 'captured' &&
+                    incident.monitoringLocationStatus != 'available')
+                  const Text(
+                    'Location unavailable. Hospitals cannot be notified until a current '
+                    'location is received. Caretaker and family alerts remain enabled.',
+                  ),
                 if (incident.monitoringStatus != 'triggered')
                   FilledButton(
-                    onPressed: _startingMonitoring
+                    onPressed:
+                        _startingMonitoring || incident.monitoringSessionExpired
                         ? null
                         : () => _setMonitoring(incident.runId, start: true),
                     child: const Text('Start monitoring'),
                   ),
-                if (incident.locationStatus == 'pending')
+                if (incident.locationStatus != 'captured')
                   OutlinedButton(
                     onPressed: _startingMonitoring
                         ? null
@@ -373,16 +403,32 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
                   'pending' => 'Waiting for patient location.',
                   'captured' => 'Device location received.',
                   'permission_denied' =>
-                    'Location permission denied. Admin can assign manually.',
-                  _ => 'Location unavailable. Admin can assign manually.',
+                    'Location permission denied. Hospital notification is paused.',
+                  _ => 'Location unavailable. Hospital notification is paused.',
                 }),
               if (_actor == 'patient' &&
-                  incident.locationStatus == 'pending' &&
+                  incident.monitoringStatus == null &&
+                  incident.locationStatus != 'captured' &&
                   _locationResults.containsKey((incident.runId, incident.id)))
                 FilledButton(
-                  onPressed: () => _request(action: 'location'),
-                  child: const Text('Retry location submission'),
+                  onPressed: () {
+                    _locationResults.remove((incident.runId, incident.id));
+                    _request(action: 'location');
+                  },
+                  child: const Text('Retry patient location'),
                 ),
+              if (incident.patientLocation case final location?) ...[
+                SelectableText(
+                  'Patient location: ${location['latitude']}, ${location['longitude']}',
+                ),
+                Text('Location accuracy: ${location['accuracyM']} m'),
+                if (incident.locationReceivedAt case final receivedAt?)
+                  Text('Location received (UTC): $receivedAt'),
+                OutlinedButton(
+                  onPressed: () => _openPatientMap(location),
+                  child: const Text('Open patient location in Maps'),
+                ),
+              ],
               Text(
                 'Assigned hospital: '
                 '${_hospitalNames[incident.assignedHospital] ?? incident.assignedHospital ?? 'Unassigned'}',
@@ -390,7 +436,9 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
               if (incident.responseDeadline case final deadline?)
                 Text('Response deadline (UTC): $deadline'),
               if (incident.noHospitalAccepted)
-                const Text('No hospital accepted. Admin can assign manually.'),
+                const Text(
+                  'No hospital has accepted this incident. Hospital response is unconfirmed.',
+                ),
               for (final hospital in incident.noResponseHospitals)
                 Text('${_hospitalNames[hospital] ?? hospital}: No response'),
               const SizedBox(height: 12),
@@ -405,17 +453,6 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
                     : 'Preparing Response saved at ${incident.preparingAt}',
               ),
               const SizedBox(height: 12),
-              if (_actor == 'admin' &&
-                  incident.assignedHospital == null &&
-                  incident.locationStatus != 'pending')
-                for (final hospital in _hospitalNames.entries.where(
-                  (hospital) => _eligibleHospitals.contains(hospital.key),
-                ))
-                  FilledButton(
-                    onPressed: () =>
-                        _request(action: 'assign', hospital: hospital.key),
-                    child: Text('Assign to ${hospital.value}'),
-                  ),
               if (_actor == incident.assignedHospital &&
                   incident.acknowledgedAt == null)
                 FilledButton(
@@ -457,6 +494,10 @@ class _Incident {
     required this.hospitalOptions,
     required this.monitoringStatus,
     required this.monitoringLocationSource,
+    required this.monitoringLocationStatus,
+    required this.monitoringSessionExpired,
+    required this.patientLocation,
+    required this.locationReceivedAt,
   });
 
   static _Incident decode(List<int> bytes) {
@@ -496,6 +537,10 @@ class _Incident {
           ?.cast<Map<String, dynamic>>(),
       monitoringStatus: body['monitoringStatus'] as String?,
       monitoringLocationSource: body['monitoringLocationSource'] as String?,
+      monitoringLocationStatus: body['monitoringLocationStatus'] as String?,
+      monitoringSessionExpired: body['monitoringSessionExpired'] == true,
+      patientLocation: body['patientLocation'] as Map<String, dynamic>?,
+      locationReceivedAt: body['locationReceivedAt'] as String?,
     );
   }
 
@@ -512,4 +557,8 @@ class _Incident {
   final List<Map<String, dynamic>>? hospitalOptions;
   final String? monitoringStatus;
   final String? monitoringLocationSource;
+  final String? monitoringLocationStatus;
+  final bool monitoringSessionExpired;
+  final Map<String, dynamic>? patientLocation;
+  final String? locationReceivedAt;
 }

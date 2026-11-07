@@ -4,6 +4,7 @@ import android.Manifest.permission.ACCESS_COARSE_LOCATION
 import android.Manifest.permission.ACCESS_FINE_LOCATION
 import android.app.Activity
 import android.content.Intent
+import android.net.Uri
 import android.location.LocationManager
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
@@ -24,6 +25,25 @@ internal class DemoPatientLocation(private val activity: Activity, messenger: Bi
                 "stopMonitoring" -> {
                     activity.stopService(Intent(activity, DemoHospitalMonitoringService::class.java))
                     result.success(null)
+                }
+                "openIncidentLocation" -> {
+                    val latitude = call.argument<Number>("latitude")?.toDouble()
+                    val longitude = call.argument<Number>("longitude")?.toDouble()
+                    if (latitude == null || longitude == null || !latitude.isFinite() || !longitude.isFinite() ||
+                        latitude !in -90.0..90.0 || longitude !in -180.0..180.0
+                    ) {
+                        result.error("invalid_location", "Patient location is unavailable.", null)
+                    } else {
+                        val uri = Uri.parse("https://www.google.com/maps/search/").buildUpon()
+                            .appendQueryParameter("api", "1")
+                            .appendQueryParameter("query", "$latitude,$longitude").build()
+                        try {
+                            activity.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                            result.success(null)
+                        } catch (_: android.content.ActivityNotFoundException) {
+                            result.error("maps_unavailable", "No app can open the patient location.", null)
+                        }
+                    }
                 }
                 else -> result.notImplemented()
             }

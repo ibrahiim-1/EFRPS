@@ -54,15 +54,14 @@ class HospitalEmulatorDemoTest(unittest.TestCase):
         finally:
             connection.close()
 
-    def test_http_assignment_access_and_response_survive_server_restart(self):
+    def test_automatic_access_and_response_survive_server_restart(self):
         with self.server() as port:
             _, initial = self.request(port, 'admin')
             self.assertEqual(initial['incidentId'], self.incident)
-            self.assertIsNone(initial['assignedHospital'])
-            self.assertEqual(self.request(port, 'city'), (403, {'error': 'access_denied'}))
+            self.assertEqual(initial['assignedHospital'], 'city')
             self.assertEqual(self.request(port, 'city', 'assign', hospital='city')[0], 403)
-            self.assertEqual(self.request(port, 'admin', 'assign', hospital='city', runId='b'*32)[0], 409)
-            self.assertEqual(self.request(port, 'admin', 'assign', hospital='city')[0], 200)
+            self.assertEqual(self.request(port, 'admin', 'assign', hospital='city', runId='b'*32)[0], 403)
+            self.assertEqual(self.request(port, 'admin', 'assign', hospital='city')[0], 403)
             self.assertEqual(self.request(port, 'admin', 'acknowledge')[0], 403)
             for action in ('view', 'acknowledge', 'prepare'):
                 self.assertEqual(self.request(port, 'riverside', action), (403, {'error': 'access_denied'}))
@@ -76,25 +75,36 @@ class HospitalEmulatorDemoTest(unittest.TestCase):
         with self.server() as port:
             self.assertEqual(self.request(port, 'city'), (200, saved))
 
-    def test_unfinished_processor_projection_cannot_be_assigned(self):
+    def test_unfinished_processor_projection_cannot_be_automatically_assigned(self):
+        self.incident = self.prepare_location_run()
+        self.workflow = HospitalDemoWorkflow(self.storage, self.run, clock=self.clock.now)
         path = workflow_projection_path(self.workflow.patient_id, self.incident)
         old = self.storage.get(path)
         self.storage.commit([WriteOp(path, {**old.data, 'status': 'processing'}, expected_version=old.version)])
         with self.assertRaises(PublicationValidationError):
-            self.workflow.execute(actor='admin', action='assign', run_id=self.run, hospital='city')
+            self.workflow.execute(actor='patient', action='location', run_id=self.run, location={
+                'status': 'captured', 'latitude': 33.70, 'longitude': 73.05, 'accuracyM': 15,
+            })
         self.assertIsNone(self.storage.get(self.workflow.path).data['assignedHospital'])
 
-    def test_concurrent_assignment_keeps_winner(self):
+    def test_concurrent_location_results_keep_the_automatic_winner(self):
+        self.prepare_location_run()
+        self.workflow = HospitalDemoWorkflow(self.storage, self.run, clock=self.clock.now)
+        location = {'status': 'captured', 'latitude': 33.74, 'longitude': 73.08, 'accuracyM': 15}
+
         def race(_ops):
             self.storage.fail_before_commit = None
-            self.workflow.execute(actor='admin', action='assign', run_id=self.run, hospital='riverside')
+            self.workflow.execute(actor='patient', action='location', run_id=self.run, location=location)
 
         self.storage.fail_before_commit = race
-        with self.assertRaisesRegex(HospitalDemoRefused, '^already_assigned$'):
-            self.workflow.execute(actor='admin', action='assign', run_id=self.run, hospital='city')
+        with self.assertRaisesRegex(HospitalDemoRefused, '^location_already_resolved$'):
+            self.workflow.execute(
+                actor='patient', action='location', run_id=self.run,
+                location={**location, 'latitude': 33.70},
+            )
         self.assertEqual(self.storage.get(self.workflow.path).data['assignedHospital'], 'riverside')
 
-    def test_deadline_survives_restart_and_exhaustion_allows_manual_assignment(self):
+    def test_deadline_survives_restart_and_exhaustion_cannot_be_manually_overridden(self):
         self.clock = FixedClock(self.clock.now())
         self.run = 'b' * 32
         incident = prepare_run(self.storage, run_id=self.run, clock=self.clock, automatic=True)
@@ -113,7 +123,8 @@ class HospitalEmulatorDemoTest(unittest.TestCase):
             _, exhausted = self.request(port, 'admin')
             self.assertEqual(exhausted['dispatchStatus'], 'no_hospital_accepted')
             self.assertEqual(exhausted['noResponseHospitals'], ['city', 'riverside'])
-            self.assertEqual(self.request(port, 'admin', 'assign', hospital='city')[0], 200)
+            self.assertEqual(self.request(port, 'admin', 'assign', hospital='city')[0], 403)
+            self.assertIsNone(self.request(port, 'admin')[1]['assignedHospital'])
 
     def prepare_location_run(self, *, registered_hospitals=False, locked_monitoring=False):
         if host := os.environ.get('EFRPS_HOSPITAL_LIVE_TEST_HOST'):
@@ -136,24 +147,32 @@ class HospitalEmulatorDemoTest(unittest.TestCase):
             self.assertEqual((status, assigned['assignedHospital']), (200, 'riverside'))
             self.assertEqual((assigned['incidentId'], assigned['locationStatus']), (incident, 'captured'))
             self.assertEqual(self.request(port, 'city')[0], 403)
-            self.assertNotIn('latitude', json.dumps(self.request(port, 'riverside')[1]))
+            hospital_view = self.request(port, 'riverside')[1]
+            self.assertEqual(hospital_view['patientLocation'], location)
+            self.assertTrue(hospital_view['locationReceivedAt'])
+            self.assertNotIn('patientLocation', self.request(port, 'admin')[1])
         stored = self.storage.get(f'hospitalDemoRuns/{self.run}').data
         self.assertEqual(stored['patientLocation'], location)
 
-    def test_permission_denial_allows_admin_to_assign_the_same_incident(self):
+    def test_permission_denial_pauses_routing_until_current_location_recovers(self):
         incident = self.prepare_location_run()
         with self.server() as port:
-            self.assertEqual(self.request(port, 'admin', 'assign', hospital='city')[0], 409)
+            self.assertEqual(self.request(port, 'admin', 'assign', hospital='city')[0], 403)
             status, denied = self.request(port, 'patient', 'location', location={'status': 'permission_denied'})
             self.assertEqual((status, denied['locationStatus'], denied['assignedHospital']), (200, 'permission_denied', None))
+            self.assertEqual(denied['dispatchStatus'], 'waiting_for_location')
+            self.assertEqual(self.request(port, 'city')[0], 403)
         with self.server() as port:
-            status, assigned = self.request(port, 'admin', 'assign', hospital='city')
+            self.assertEqual(self.request(port, 'admin', 'assign', hospital='city')[0], 403)
+            status, assigned = self.request(port, 'patient', 'location', location={
+                'status': 'captured', 'latitude': 33.70, 'longitude': 73.05, 'accuracyM': 15,
+            })
             self.assertEqual((status, assigned['incidentId'], assigned['assignedHospital']), (200, incident, 'city'))
-            self.assertIsNone(assigned.get('responseDeadline'))
+            self.assertTrue(assigned.get('responseDeadline'))
             self.assertEqual(self.request(port, 'riverside')[0], 403)
             self.assertEqual(self.request(port, 'city', 'acknowledge')[1]['incidentId'], incident)
         stored = self.storage.get(f'hospitalDemoRuns/{self.run}').data
-        self.assertEqual(stored['patientLocation'], {'status': 'permission_denied'})
+        self.assertEqual(stored['patientLocation']['status'], 'captured')
 
     def test_registered_coordinates_drive_assignment_and_handoff(self):
         if host := os.environ.get('EFRPS_HOSPITAL_LIVE_TEST_HOST'):
@@ -202,7 +221,7 @@ class HospitalEmulatorDemoTest(unittest.TestCase):
             self.assertEqual(self.request(port, ids['near'], 'acknowledge')[0], 403)
             self.assertEqual(self.request(port, ids['next'], 'acknowledge')[0], 200)
 
-    def test_registered_permission_denial_allows_manual_assignment(self):
+    def test_registered_permission_denial_recovery_uses_only_eligible_hospitals(self):
         incident = self.prepare_location_run(registered_hospitals=True)
         hospital = f'hreg-{self.run[:8]}-manual'
         details = {
@@ -220,15 +239,18 @@ class HospitalEmulatorDemoTest(unittest.TestCase):
                 (status, denied['incidentId'], denied['locationStatus'], denied['assignedHospital']),
                 (200, incident, 'permission_denied', None),
             )
-            self.assertEqual(self.request(port, 'admin', 'assign', hospital=hospital)[0], 400)
+            self.assertEqual(self.request(port, 'admin', 'assign', hospital=hospital)[0], 403)
             self.assertEqual(self.request(port, 'admin', 'review', hospital=hospital, value='approved')[0], 200)
-            status, assigned = self.request(port, 'admin', 'assign', hospital=hospital)
+            self.assertEqual(self.request(port, 'admin', 'assign', hospital=hospital)[0], 403)
+            status, assigned = self.request(port, 'patient', 'location', location={
+                'status': 'captured', 'latitude': 33.71, 'longitude': 73.05, 'accuracyM': 15,
+            })
             self.assertEqual((status, assigned['incidentId'], assigned['assignedHospital']), (200, incident, hospital))
             status, acknowledged = self.request(port, hospital, 'acknowledge')
             self.assertEqual((status, acknowledged['incidentId']), (200, incident))
             self.assertTrue(acknowledged['acknowledgedAt'])
 
-    def test_monitoring_release_locked_result_and_timeout_fallback(self):
+    def test_monitoring_readiness_health_loss_and_location_recovery(self):
         self.clock = FixedClock(self.clock.now())
         hospital = f'hreg-{uuid.uuid4().hex}-locked'
         details = {
@@ -250,14 +272,23 @@ class HospitalEmulatorDemoTest(unittest.TestCase):
                         )[0], 200)
                     with self.assertRaisesRegex(HospitalDemoRefused, 'monitoring_not_ready'):
                         workflow.trigger_monitoring_fall()
-                    self.assertEqual(self.request(port, 'patient', 'monitoring_ready')[1]['monitoringStatus'], 'ready')
+                    self.assertEqual(self.request(
+                        port, 'patient', 'monitoring_ready', location={'status': 'unavailable'},
+                    )[0], 409)
+                    self.assertEqual(self.request(
+                        port, 'patient', 'monitoring_ready', location=captured,
+                    )[1]['monitoringStatus'], 'ready')
+                    health = self.request(
+                        port, 'patient', 'monitoring_health', location={'status': 'unavailable'},
+                    )[1]
+                    self.assertEqual(health['monitoringLocationStatus'], 'unavailable')
+                    self.assertEqual(health['monitoringStatus'], 'ready')
                     self.assertEqual(self.request(port, 'patient', 'location', location=captured)[0], 409)
                     self.assertEqual(self.request(port, 'patient', 'monitoring_location', location=captured)[0], 409)
                     self.assertEqual(workflow.trigger_monitoring_fall(), incident)
                     self.assertEqual(workflow.trigger_monitoring_fall(), incident)
                     if outcome == 'timeout':
                         self.clock.advance(timedelta(seconds=45))
-                        self.assertEqual(self.request(port, 'patient', 'monitoring_location', location=captured)[0], 409)
                         status, saved = self.request(port, 'admin')
                     else:
                         status, saved = self.request(
@@ -271,10 +302,28 @@ class HospitalEmulatorDemoTest(unittest.TestCase):
                     else:
                         self.assertEqual(saved['locationStatus'], 'unavailable')
                         self.assertIsNone(saved['assignedHospital'])
-                        status, assigned = self.request(port, 'admin', 'assign', hospital=hospital)
-                        self.assertEqual((status, assigned['incidentId']), (200, incident))
+                        self.assertEqual(saved['dispatchStatus'], 'waiting_for_location')
+                        self.assertEqual(self.request(port, 'admin', 'assign', hospital=hospital)[0], 403)
+                        self.assertEqual(self.request(port, hospital, 'acknowledge')[0], 403)
+                        status, recovered = self.request(port, 'patient', 'monitoring_location', location=captured)
+                        self.assertEqual((status, recovered['incidentId'], recovered['assignedHospital']), (200, incident, hospital))
                     status, acknowledged = self.request(port, hospital, 'acknowledge')
                     self.assertEqual((status, acknowledged['incidentId']), (200, incident))
+
+    def test_expired_monitoring_session_cannot_route_a_late_location(self):
+        self.clock = FixedClock(self.clock.now())
+        self.prepare_location_run(locked_monitoring=True)
+        with self.server() as port:
+            captured = {'status': 'captured', 'latitude': 33.71, 'longitude': 73.05, 'accuracyM': 15}
+            self.assertEqual(self.request(port, 'patient', 'monitoring_ready', location=captured)[0], 200)
+            workflow = HospitalDemoWorkflow(self.storage, self.run, clock=self.clock.now)
+            workflow.trigger_monitoring_fall()
+            self.clock.advance(timedelta(minutes=3))
+            self.assertEqual(self.request(port, 'patient', 'monitoring_location', location=captured)[0], 409)
+            snapshot = self.request(port, 'patient')[1]
+            self.assertTrue(snapshot['monitoringSessionExpired'])
+            self.assertEqual(snapshot['monitoringLocationStatus'], 'unavailable')
+            self.assertIsNone(snapshot['assignedHospital'])
 
     @unittest.skipUnless(os.environ.get('EFRPS_HOSPITAL_LIVE_TEST_HOST'), 'isolated emulator required')
     def test_real_emulator_handoff_without_dashboard_requests(self):

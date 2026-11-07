@@ -1,5 +1,86 @@
 # Hospital / Admin workflow demo
 
+## Current location and automatic-routing policy — 2026-11-08
+
+This policy supersedes the historical manual-assignment instructions below.
+Use the current [presentation APK](PRESENTATION_ANDROID_DEMO.md) and a fresh
+monitoring run. Admin manages hospital registration, approval and availability;
+incident assignment is automatic. The assignment buttons were removed from
+both demo UIs, and the HTTP/workflow and legacy in-memory override refuse
+manual assignment, including after all hospital offers expire.
+
+Before monitoring becomes ready, Android must have Location enabled, app
+location permission and a usable location fix. A settings toggle alone is
+insufficient. Android preflight rejects fixes older than 30 seconds. The
+service periodically checks location health while waiting for a fall and
+reports it to the backend. Patient and the ongoing Android notification show
+that hospital notification is paused if location becomes unavailable. A
+missing health update is treated as unavailable after 30 seconds.
+
+A location loss after readiness does not block release of the demo fall or
+the shared caretaker/family dispatch. On release the service requests a new
+fix while the phone is locked, rejecting fixes that predate its observation
+of that incident. An unavailable result leaves the same incident unassigned
+with `dispatchStatus=waiting_for_location`. The service retries capture during
+its bounded session. The 45-second missing-result deadline now reports a
+missing location without preventing a later valid result in that session.
+The three-minute demo session limit remains; expired runs reject new location
+submissions. Prepare a fresh run after expiry. This is a single synthetic-fall
+rehearsal, not continuous production sensor monitoring.
+
+When a valid incident location arrives, the backend automatically selects
+the closest approved, active hospital. Existing 60-second handoff and
+same-incident access checks remain. The assigned hospital receives patient
+coordinates, reported accuracy and the backend receipt time, and can open
+that pin in Maps. An unassigned hospital cannot read those details. These
+are incident-location snapshots, not continuous live tracking. The Maps
+button uses a standard [Maps URL](https://developers.google.com/maps/documentation/urls/get-started)
+without a Maps API key or billing configuration.
+
+If all eligible hospitals fail to accept, the dashboard states that no
+hospital has accepted and response is unconfirmed. It does not infer that an
+employee is absent, reassign an exhausted hospital manually, or claim that an
+ambulance has been dispatched. Older synthetic non-monitoring commands now
+use an explicitly injected fictional location to exercise automatic routing.
+
+### Focused verification and pending phone checks
+
+Twenty Python checks passed with in-memory storage, loopback HTTP and fake
+senders; one pre-existing timed live-emulator check was skipped. Coverage
+includes readiness refusal without a fix, health loss without suppressing
+the incident, unavailable/timeout recovery on the same ID, manual-override
+refusal, closest-hospital handoff, access to coordinates only for the patient
+and assigned hospital, session expiry, and fake push/email delivery before
+location recovery without duplicate sends afterward.
+
+Eleven Flutter checks passed with mocked HTTP and Android channels. They
+verify the unavailable-location warning, removal of assignment controls while
+Admin can still approve registrations, coordinates and Maps channel arguments,
+and retained presentation navigation. Scoped analysis passed. The updated
+APK build and new physical-device results are tracked in the presentation
+document. No real delivery, credential access, emulator reset or phone UI
+operation was performed by the agent for this change.
+
+For the next manual rehearsal:
+
+1. Keep saved Firestore 8280 and caretaker backend 18273 running. Replace only
+   the old Hospital backend 18274 with the updated server and a fresh run;
+   the readiness HTTP contract now includes the preflight location result.
+   Install the updated presentation APK and recheck caretaker registration.
+2. With Location OFF, **Start monitoring** must not reach **Monitoring ready**.
+   Enable Location and permission, start again and wait for readiness.
+3. Turn Location OFF after readiness. Verify the Patient warning, lock the
+   phone, then release the synthetic fall. Inspect the same run: hospital
+   unassigned, routing waiting for location. In an explicitly opted-in live
+   shared run, separately verify caretaker notification and family inbox
+   receipt; provider acceptance alone is insufficient.
+4. Restore Location and lock the phone again, within the three-minute demo
+   session. Verify that the same incident automatically reaches an eligible
+   hospital. Acknowledge within its 60-second offer, then open its patient
+   Maps pin. There must be no Admin assignment button or repeated push/email.
+
+## Historical demo milestones
+
 The debug entry point `frontend/lib/main_hospital_admin_demo.dart` presents
 hospital registration, Admin review and hospital response in one session.
 It reuses the existing fictional actors and in-memory services. The new demo

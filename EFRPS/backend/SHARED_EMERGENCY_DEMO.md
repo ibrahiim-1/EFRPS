@@ -332,7 +332,26 @@ Patient/Hospital/Admin actors; it does not establish production readiness.
 
 Next boundary: rehearse this automatic shared path with locked-phone location
 unavailable, verify that push and email still identify the same incident, and
-have Admin manually assign an approved active hospital for acknowledgement.
+verify automatic hospital routing when location recovers. The subsequent
+policy below replaces the originally proposed Admin manual fallback.
+
+### Missing location and automatic recovery — 2026-11-08
+
+The [updated monitoring policy](HOSPITAL_ADMIN_DEMO.md#current-location-and-automatic-routing-policy--2026-11-08)
+removes manual hospital assignment. Readiness requires a usable preflight fix;
+location loss afterward pauses hospital offers without blocking release or
+automatic caretaker/family alerts. A recovered incident fix within the bounded
+demo session automatically selects an eligible hospital for the same incident
+ID. The automatic sender claims remain single-attempt across that recovery.
+
+The focused fake-provider integration check verified that an unavailable
+location leaves the hospital unassigned while both channels deliver the
+same incident to their fake providers. After location recovery, the approved
+hospital acknowledged that ID, and another sender tick did not duplicate
+either message. This is automated in-memory evidence. Actual receipt and
+phone Maps access for this changed flow remain pending. Keep the saved
+emulator/caretaker server, install the updated presentation APK and restart
+only the shared Hospital backend with a fresh run for the manual check.
 
 ### Email provider limits
 

@@ -11,7 +11,7 @@ from ai.runtime.records.emulator_storage import EmulatorFirestoreStorage
 from ai.runtime.records.errors import PublicationValidationError
 from ai.runtime.records.fall_response import SystemUtcClock
 from ai.runtime.records.hospital_demo_workflow import (
-    ADMIN, HospitalDemoRefused, HospitalDemoWorkflow, closest_demo_hospitals, demo_patient_id,
+    ADMIN, HospitalDemoRefused, HospitalDemoWorkflow, demo_patient_id,
 )
 from ai.verification.authenticated_enrollment_local import (
     EMULATOR_PROJECT, HOST, AuthenticatedEnrollmentRefused, require_firestore_host,
@@ -27,7 +27,8 @@ _FIELDS = {
     'acknowledge': {'actor', 'action', 'runId'},
     'prepare': {'actor', 'action', 'runId'},
     'location': {'actor', 'action', 'runId', 'location'},
-    'monitoring_ready': {'actor', 'action', 'runId'},
+    'monitoring_ready': {'actor', 'action', 'runId', 'location'},
+    'monitoring_health': {'actor', 'action', 'runId', 'location'},
     'monitoring_location': {'actor', 'action', 'runId', 'location'},
     'registrations': {'actor', 'action', 'runId'},
     'register': {'actor', 'action', 'runId', 'hospital', 'details'},
@@ -45,13 +46,19 @@ def prepare_run(
         storage, patient_id=demo_patient_id(run_id), run_id=run_id,
         install_id='hospital_demo', clock=clock,
     )
-    HospitalDemoWorkflow(storage, run_id, clock=clock.now).create(
+    workflow = HospitalDemoWorkflow(storage, run_id, clock=clock.now)
+    workflow.create(
         fall_id,
-        candidates=closest_demo_hospitals(*_FAKE_PATIENT_LOCATION) if automatic else None,
-        patient_location=patient_location,
+        patient_location=not locked_monitoring,
         registered_hospitals=registered_hospitals,
         locked_monitoring=locked_monitoring,
     )
+    if not (patient_location or locked_monitoring):
+        # Older synthetic demos use an explicit injected position, never an Admin override.
+        workflow.execute(actor='patient', action='location', run_id=run_id, location={
+            'status': 'captured', 'latitude': _FAKE_PATIENT_LOCATION[0],
+            'longitude': _FAKE_PATIENT_LOCATION[1], 'accuracyM': 15,
+        })
     return fall_id
 
 
@@ -151,6 +158,7 @@ def print_monitoring_snapshot(snapshot):
     for field in (
         'incidentId', 'monitoringStatus', 'monitoringLocationSource',
         'locationStatus', 'assignedHospital', 'acknowledgedAt',
+        'dispatchStatus', 'monitoringLocationStatus', 'monitoringSessionExpired',
     ):
         print(f'{field}={snapshot.get(field)}')
 

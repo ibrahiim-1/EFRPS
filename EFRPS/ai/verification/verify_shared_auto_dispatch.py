@@ -59,7 +59,9 @@ class AutomaticSharedDispatchTest(unittest.TestCase):
         )
 
     def trigger(self):
-        self.hospital.execute(actor='patient', action='monitoring_ready', run_id=self.run)
+        self.hospital.execute(actor='patient', action='monitoring_ready', run_id=self.run, location={
+            'status': 'captured', 'latitude': 33.71, 'longitude': 73.05, 'accuracyM': 15,
+        })
         self.hospital.trigger_monitoring_fall()
 
     def test_server_dispatches_once_after_release_and_matches_hospital_incident(self):
@@ -121,6 +123,32 @@ class AutomaticSharedDispatchTest(unittest.TestCase):
             {channel: attempt['status'] for channel, attempt in auto_attempts(self.storage, self.run).items()},
             {'push': 'uncertain', 'email': 'uncertain'},
         )
+        self.worker().tick()
+        self.assertEqual(len(self.fcm.payloads), 1)
+        self.assertEqual(len(self.emails), 1)
+
+    def test_missing_location_keeps_alerts_and_recovers_without_duplicate_sends(self):
+        hospital_id = 'hreg-location-recovery'
+        self.hospital.directory.submit(hospital_id, {
+            'name': 'Recovery demo hospital', 'email': 'demo@example.invalid', 'contact': '0211234567',
+            'address': 'Demo street', 'latitude': 33.71, 'longitude': 73.05,
+        })
+        self.hospital.directory.update(hospital_id, 'review', 'approved')
+        self.trigger()
+        self.hospital.execute(actor='patient', action='monitoring_location', run_id=self.run,
+                              location={'status': 'unavailable'})
+        self.worker().tick()
+        snapshot = self.hospital.execute(actor='patient', action='view')
+        self.assertEqual(snapshot['dispatchStatus'], 'waiting_for_location')
+        self.assertIsNone(snapshot['assignedHospital'])
+        self.assertEqual(self.fcm.payloads[0]['fallDocumentId'], self.manifest['fallDocumentId'])
+        self.assertEqual(self.emails, [('family@example.invalid', self.manifest['fallDocumentId'])])
+        recovered = self.hospital.execute(actor='patient', action='monitoring_location', run_id=self.run, location={
+            'status': 'captured', 'latitude': 33.71, 'longitude': 73.05, 'accuracyM': 15,
+        })
+        self.assertEqual(recovered['assignedHospital'], hospital_id)
+        self.assertEqual(self.hospital.execute(actor=hospital_id, action='acknowledge', run_id=self.run)['incidentId'],
+                         self.manifest['fallDocumentId'])
         self.worker().tick()
         self.assertEqual(len(self.fcm.payloads), 1)
         self.assertEqual(len(self.emails), 1)

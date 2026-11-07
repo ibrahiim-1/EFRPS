@@ -12,8 +12,11 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
+import android.location.LocationManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
+import androidx.core.location.LocationManagerCompat
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -29,6 +32,13 @@ internal class DemoHospitalMonitoringService : Service() {
     private var runId: String? = null
     private var announced = false
     private var pendingLocation: Map<String, Any>? = null
+    private var pendingHealth: Map<String, Any>? = null
+    private var lastHealthStatus: String? = null
+    private var nextProbeAt = 0L
+    private var nextIncidentFixAt = 0L
+    private var incidentObservedAt = 0L
+    private var notificationText: String? = null
+    private val pollTask = Runnable { poll() }
     private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -51,16 +61,7 @@ internal class DemoHospitalMonitoringService : Service() {
                     NotificationChannel(CHANNEL, "EFRPS demo monitoring", NotificationManager.IMPORTANCE_LOW),
                 )
             }
-            val stop = PendingIntent.getService(
-                this, 0, Intent(this, javaClass).setAction(STOP), PendingIntent.FLAG_IMMUTABLE,
-            )
-            val notification = NotificationCompat.Builder(this, CHANNEL)
-                .setSmallIcon(android.R.drawable.ic_menu_mylocation)
-                .setContentTitle("EFRPS demo monitoring")
-                .setContentText("Waiting for a locked-screen demo fall")
-                .setOngoing(true)
-                .addAction(0, "Stop", stop)
-                .build()
+            val notification = notification("Checking location before monitoring can start")
             ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
             wakeLock = getSystemService(PowerManager::class.java)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "efrps:demoMonitoring")
@@ -77,40 +78,105 @@ internal class DemoHospitalMonitoringService : Service() {
 
     private fun locked() = getSystemService(KeyguardManager::class.java).isKeyguardLocked
 
+    private fun notification(text: String) = NotificationCompat.Builder(this, CHANNEL)
+        .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+        .setContentTitle("EFRPS demo monitoring")
+        .setContentText(text)
+        .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+        .setOngoing(true)
+        .addAction(0, "Stop", PendingIntent.getService(
+            this, 0, Intent(this, javaClass).setAction(STOP), PendingIntent.FLAG_IMMUTABLE,
+        ))
+        .build()
+
+    private fun showHealth(status: String) {
+        val text = if (status == "captured") {
+            "Location available. Waiting for a locked-screen demo fall"
+        } else {
+            "Location unavailable. Hospital alerts paused; caretaker and family alerts remain enabled"
+        }
+        if (notificationText == text) return
+        notificationText = text
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(text))
+    }
+
     private fun poll() {
         val id = runId ?: return
+        val now = SystemClock.elapsedRealtime()
+        val manager = getSystemService(LocationManager::class.java)
+        val enabled = hasDemoLocationPermission() && manager != null && LocationManagerCompat.isLocationEnabled(manager)
+        if (!enabled && (pendingHealth?.get("status") == "captured" ||
+                pendingHealth == null && (lastHealthStatus != "unavailable" || now >= nextProbeAt))) {
+            pendingHealth = mapOf("status" to "unavailable")
+            showHealth("unavailable")
+        }
         val result = pendingLocation.takeIf { locked() }
+        val health = pendingHealth
         val action = when {
             result != null -> "monitoring_location"
-            !announced -> "monitoring_ready"
+            health != null && !announced && health["status"] == "captured" -> "monitoring_ready"
+            health != null -> "monitoring_health"
             else -> "view"
         }
         // If an earlier readiness response was lost, the run may already be triggered.
         val request = JSONObject().put("actor", "patient").put("action", action)
         if (action != "view") request.put("runId", id)
         if (result != null) request.put("location", JSONObject(result))
+        else if (health != null) request.put("location", JSONObject(health))
         network.execute {
-            val response = post(request) ?: post(JSONObject().put("actor", "patient").put("action", "view"))
+            val posted = post(request)
+            val response = posted ?: post(JSONObject().put("actor", "patient").put("action", "view"))
             handler.post {
                 if (runId != id) return@post
                 if (response != null) {
-                    if (response.optString("runId") != id || response.optString("locationStatus") != "pending") {
+                    if (response.optString("runId") != id || response.optString("locationStatus") == "captured" ||
+                        response.optBoolean("monitoringSessionExpired")
+                    ) {
                         stopSelf()
                         return@post
                     }
+                    if (posted != null && health != null && result == null) {
+                        if (pendingHealth === health) pendingHealth = null
+                        lastHealthStatus = if (health["status"] == "captured") "available" else "unavailable"
+                        nextProbeAt = SystemClock.elapsedRealtime() + 10_000
+                    }
+                    if (posted != null && result != null) {
+                        if (pendingLocation === result) pendingLocation = null
+                        nextIncidentFixAt = SystemClock.elapsedRealtime() + 5_000
+                    }
                     when (response.optString("monitoringStatus")) {
-                        "ready" -> if (action == "monitoring_ready") announced = true
+                        "ready" -> announced = true
                         "triggered" -> {
                             announced = true
-                            if (pendingLocation == null && locked()) {
-                                fix.request { location ->
+                            if (incidentObservedAt == 0L) incidentObservedAt = SystemClock.elapsedRealtimeNanos()
+                            if (pendingLocation == null && !fix.inProgress && locked() &&
+                                SystemClock.elapsedRealtime() >= nextIncidentFixAt
+                            ) {
+                                fix.request(minElapsedRealtimeNanos = incidentObservedAt) { location ->
                                     if (runId != id) return@request
-                                    if (locked()) pendingLocation = location
+                                    if (locked()) {
+                                        pendingLocation = location
+                                        pendingHealth = location
+                                        showHealth(location["status"] as String)
+                                    }
                                     schedulePoll()
                                 }
                                 return@post
                             }
                         }
+                    }
+                    // A fresh fix is required before readiness; probe again while waiting
+                    // so a lost location never silently looks healthy on the dashboard.
+                    if (response.optString("monitoringStatus") != "triggered" && enabled &&
+                        pendingHealth == null && !fix.inProgress && SystemClock.elapsedRealtime() >= nextProbeAt
+                    ) {
+                        fix.request { location ->
+                            if (runId != id) return@request
+                            pendingHealth = location
+                            showHealth(location["status"] as String)
+                            schedulePoll()
+                        }
+                        return@post
                     }
                 }
                 schedulePoll()
@@ -119,7 +185,8 @@ internal class DemoHospitalMonitoringService : Service() {
     }
 
     private fun schedulePoll() {
-        handler.postDelayed({ poll() }, 2_000)
+        handler.removeCallbacks(pollTask)
+        handler.postDelayed(pollTask, 2_000)
     }
 
     private fun post(request: JSONObject): JSONObject? = runCatching {

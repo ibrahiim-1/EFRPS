@@ -21,6 +21,8 @@ class _DemoTransport implements PushBridgeTransport {
   Map<String, dynamic>? registration;
   String? locationStatus;
   String? monitoringStatus;
+  String? monitoringLocationStatus;
+  Map<String, Object?>? patientLocation;
   String? locationAssignment;
   Map<String, dynamic>? submittedLocation;
   List<String> noResponse = [];
@@ -63,8 +65,6 @@ class _DemoTransport implements PushBridgeTransport {
       );
     }
     switch (action) {
-      case 'assign':
-        assigned = body['hospital'] as String;
       case 'acknowledge':
         acknowledged = '2026-11-06T00:00:00Z';
       case 'prepare':
@@ -84,6 +84,9 @@ class _DemoTransport implements PushBridgeTransport {
       'preparingAt': preparing,
       'locationStatus': ?locationStatus,
       'monitoringStatus': ?monitoringStatus,
+      'monitoringLocationStatus': ?monitoringLocationStatus,
+      'patientLocation': ?patientLocation,
+      if (patientLocation != null) 'locationReceivedAt': '2026-11-08T00:00:00Z',
       if (directoryEnabled)
         'hospitalOptions': [
           if (registration?['status'] == 'approved')
@@ -112,7 +115,7 @@ void main() {
   testWidgets('role switch, mutations and reopening use stored server state', (
     tester,
   ) async {
-    final transport = _DemoTransport();
+    final transport = _DemoTransport()..assigned = 'city';
     await tester.pumpWidget(HospitalEmulatorDemoApp(transport: transport));
     await tester.pumpAndSettle();
 
@@ -123,7 +126,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await tap('Assign to City Demo Hospital');
+    expect(find.textContaining('Assign to '), findsNothing);
     await tap('Riverside Care Hospital');
     expect(find.text('Access denied for this demo hospital.'), findsOneWidget);
     expect(find.textContaining(_fall), findsNothing);
@@ -168,38 +171,43 @@ void main() {
     expect(find.text('City Demo Hospital: No response'), findsOneWidget);
   });
 
-  testWidgets('automatic permission denial exposes Admin assignment', (
-    tester,
-  ) async {
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    const channel = MethodChannel('efrps/demo_patient_location');
-    final messenger = tester.binding.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (call) async {
-      expectSync(call.method, 'currentLocation');
-      return {'status': 'permission_denied'};
-    });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    final transport = _DemoTransport()..locationStatus = 'pending';
-    await tester.pumpWidget(HospitalEmulatorDemoApp(transport: transport));
-    await tester.pumpAndSettle();
-    expect(find.text('Assign to City Demo Hospital'), findsNothing);
-    expect(transport.submittedLocation, isNull);
-
-    Future<void> tap(String label) async {
-      final target = find.text(label);
-      await tester.ensureVisible(target);
-      await tester.tap(target);
+  testWidgets(
+    'permission denial pauses hospital routing without Admin assignment',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      const channel = MethodChannel('efrps/demo_patient_location');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        expectSync(call.method, 'currentLocation');
+        return {'status': 'permission_denied'};
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final transport = _DemoTransport()..locationStatus = 'pending';
+      await tester.pumpWidget(HospitalEmulatorDemoApp(transport: transport));
       await tester.pumpAndSettle();
-    }
+      expect(find.text('Assign to City Demo Hospital'), findsNothing);
+      expect(transport.submittedLocation, isNull);
 
-    await tap('Patient');
-    expect(transport.submittedLocation, {'status': 'permission_denied'});
-    await tap('Admin');
-    expect(find.textContaining('Location permission denied'), findsOneWidget);
-    await tap('Assign to City Demo Hospital');
-    await tap('City Demo Hospital');
-    expect(find.textContaining(_fall), findsOneWidget);
-  });
+      Future<void> tap(String label) async {
+        final target = find.text(label);
+        await tester.ensureVisible(target);
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+
+      await tap('Patient');
+      expect(transport.submittedLocation, {'status': 'permission_denied'});
+      await tap('Admin');
+      expect(find.textContaining('Location permission denied'), findsOneWidget);
+      expect(find.textContaining('Assign to '), findsNothing);
+      await tap('City Demo Hospital');
+      expect(find.textContaining('Access denied'), findsOneWidget);
+      expect(
+        transport.actions.any((action) => action.endsWith('/assign')),
+        isFalse,
+      );
+    },
+  );
 
   testWidgets(
     'new incident requests location once when Patient is foreground',
@@ -279,6 +287,7 @@ void main() {
         methods.add(call.method);
         expectSync(call.arguments, {'runId': _run});
         transport.monitoringStatus = 'ready';
+        transport.monitoringLocationStatus = 'available';
         return null;
       });
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
@@ -292,6 +301,17 @@ void main() {
       await tester.pump(const Duration(seconds: 3));
       await tester.pumpAndSettle();
       expect(find.textContaining('Monitoring ready'), findsOneWidget);
+      transport.monitoringLocationStatus = 'unavailable';
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Hospitals cannot be notified until a current'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Monitoring active with location unavailable'),
+        findsOneWidget,
+      );
       transport.monitoringStatus = 'triggered';
       await tester.pump(const Duration(seconds: 3));
       await tester.pumpAndSettle();
@@ -301,6 +321,41 @@ void main() {
         transport.actions.where((action) => action == 'patient/location'),
         isEmpty,
       );
+    },
+  );
+
+  testWidgets(
+    'assigned hospital receives patient coordinates and opens the same map pin',
+    (tester) async {
+      const channel = MethodChannel('efrps/demo_patient_location');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final opened = <MethodCall>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        opened.add(call);
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final transport = _DemoTransport()
+        ..assigned = 'city'
+        ..locationStatus = 'captured'
+        ..patientLocation = {
+          'status': 'captured',
+          'latitude': 33.71,
+          'longitude': 73.05,
+          'accuracyM': 15,
+        };
+      await tester.pumpWidget(HospitalEmulatorDemoApp(transport: transport));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('City Demo Hospital'));
+      await tester.pumpAndSettle();
+      expect(find.text('Patient location: 33.71, 73.05'), findsOneWidget);
+      expect(find.textContaining('Location received (UTC)'), findsOneWidget);
+      final map = find.text('Open patient location in Maps');
+      await tester.ensureVisible(map);
+      await tester.tap(map);
+      await tester.pumpAndSettle();
+      expect(opened.single.method, 'openIncidentLocation');
+      expect(opened.single.arguments, {'latitude': 33.71, 'longitude': 73.05});
     },
   );
 

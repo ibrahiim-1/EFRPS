@@ -10,6 +10,7 @@ import android.location.LocationManager
 import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.core.location.LocationManagerCompat
 import java.util.concurrent.Executor
 
@@ -27,7 +28,8 @@ internal class DemoLocationFix(private val context: Context) {
     val inProgress get() = onResult != null
 
     @SuppressLint("MissingPermission") // Permissions are checked immediately before capture.
-    fun request(callback: (Map<String, Any>) -> Unit) {
+    fun request(minElapsedRealtimeNanos: Long = 0L, callback: (Map<String, Any>) -> Unit) {
+        if (inProgress) return
         onResult = callback
         val precise = context.checkSelfPermission(ACCESS_FINE_LOCATION) == PERMISSION_GRANTED
         if (!context.hasDemoLocationPermission()) {
@@ -52,7 +54,12 @@ internal class DemoLocationFix(private val context: Context) {
                 LocationManagerCompat.getCurrentLocation(manager, provider, signal, mainExecutor) { fix ->
                     if (activeFixes.remove(signal)) {
                         remaining--
-                        if (fix != null && fix.hasAccuracy()) {
+                        val age = fix?.let { (SystemClock.elapsedRealtimeNanos() - it.elapsedRealtimeNanos) / 1_000_000 }
+                        if (fix != null && fix.hasAccuracy() && fix.accuracy.isFinite() &&
+                            fix.accuracy >= 0 && age != null && age in 0..30_000 &&
+                            fix.elapsedRealtimeNanos >= minElapsedRealtimeNanos &&
+                            fix.latitude.isFinite() && fix.longitude.isFinite()
+                        ) {
                             finish("captured", fix)
                         } else if (remaining == 0) {
                             finish("unavailable")

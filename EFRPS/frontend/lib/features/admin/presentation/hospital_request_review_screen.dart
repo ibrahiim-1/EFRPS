@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/hospital_registration/hospital_registration_models.dart';
-import '../../../core/incidents/hospital_admin_demo.dart';
 import '../../../core/links/development_link_demo.dart';
 import '../../../core/theme/app_theme.dart';
 import '../data/sample_hospital_registration_request.dart';
@@ -154,20 +153,6 @@ class _HospitalRequestReviewScreenState
         _deciding = false;
         _errorMessage = error.message;
       });
-      _showMessage(error.message);
-    }
-  }
-
-  void _assignDemoIncident(DevelopmentHospitalRegistration scope) {
-    try {
-      scope.hospitalAdminDemo!.assignIncident(
-        adminId: scope.previewAdmin.id,
-        requestId: widget.requestId!,
-      );
-      setState(() {});
-    } on HospitalRegistrationServiceException catch (error) {
-      _showMessage(error.message);
-    } on StateError catch (error) {
       _showMessage(error.message);
     }
   }
@@ -376,7 +361,6 @@ class _HospitalRequestReviewScreenState
     final liveRequest = request;
     final resolved = liveRequest.status != HospitalRegistrationStatus.pending;
     final decision = liveRequest.decision;
-    final demo = scope.hospitalAdminDemo;
 
     return Scaffold(
       backgroundColor: AppColors.white,
@@ -491,25 +475,8 @@ class _HospitalRequestReviewScreenState
                         const _ApprovalNotice(
                           text:
                               'Approval records a demo registration decision. '
-                              'Incident assignment is a separate demo step.',
+                              'Hospital incident routing is automatic and requires patient location.',
                         ),
-                        if (demo != null &&
-                            liveRequest.status ==
-                                HospitalRegistrationStatus.approved) ...[
-                          const SizedBox(height: 16),
-                          if (demo.assignedRequestId == null)
-                            OutlinedButton(
-                              onPressed: () => _assignDemoIncident(scope),
-                              child: const Text('Assign demo incident'),
-                            )
-                          else
-                            Text(
-                              demo.assignedRequestId == liveRequest.requestId
-                                  ? 'Assigned incident: $kAdminDemoIncidentId'
-                                  : 'Demo incident already assigned to '
-                                        '${demo.assignedHospital!.displayName}.',
-                            ),
-                        ],
                         if (loadError != null) ...[
                           const SizedBox(height: 16),
                           Text(

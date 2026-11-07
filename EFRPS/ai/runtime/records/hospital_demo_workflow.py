@@ -19,6 +19,7 @@ HOSPITALS = ('city', 'riverside')
 RESPONSE_WINDOW = timedelta(seconds=60)
 MONITORING_WINDOW = timedelta(minutes=3)
 LOCKED_LOCATION_WINDOW = timedelta(seconds=45)
+HEALTH_WINDOW = timedelta(seconds=30)
 # Approved, active fictional registrations for the local demo.
 _HOSPITAL_LOCATIONS = {
     'riverside': (33.740, 73.080),
@@ -198,16 +199,16 @@ class HospitalDemoWorkflow:
         self, *, actor: str, action: str, run_id: str | None = None,
         hospital: str | None = None, location: dict | None = None,
     ) -> dict:
-        location_actions = ('location', 'monitoring_location')
-        if action not in ('view', 'assign', 'acknowledge', 'prepare', 'monitoring_ready', *location_actions):
+        if action == 'assign':
+            raise HospitalDemoRefused('manual_assignment_removed', 403)
+        location_actions = ('location', 'monitoring_location', 'monitoring_ready', 'monitoring_health')
+        if action not in ('view', 'acknowledge', 'prepare', *location_actions):
             raise HospitalDemoRefused('invalid_request')
         if action != 'view' and run_id != self.run_id:
             raise HospitalDemoRefused('run_changed', 409)
-        if action == 'assign' and actor != ADMIN:
-            raise HospitalDemoRefused('access_denied', 403)
         if action in ('acknowledge', 'prepare') and actor in (ADMIN, PATIENT):
             raise HospitalDemoRefused('access_denied', 403)
-        if action in ('monitoring_ready', *location_actions) and actor != PATIENT:
+        if action in location_actions and actor != PATIENT:
             raise HospitalDemoRefused('access_denied', 403)
 
         submitted = _location_submission(location) if action in location_actions else None
@@ -228,9 +229,6 @@ class HospitalDemoWorkflow:
                 for hospital_id, item in approved.items()
                 if item.get('active') is True and valid_coordinates(item.get('latitude'), item.get('longitude'))
             } if registrations is not None else None
-            hospitals = HOSPITALS if eligible is None else eligible
-            if action == 'assign' and hospital not in hospitals:
-                raise HospitalDemoRefused('invalid_hospital')
             now = self.clock()
             advanced = self._advance(current, now, eligible)
             assigned = current['assignedHospital']
@@ -263,19 +261,36 @@ class HospitalDemoWorkflow:
             if action == 'monitoring_ready':
                 if monitoring is None or monitoring['status'] == 'triggered':
                     raise HospitalDemoRefused('monitoring_already_triggered', 409)
-                updated['monitoring'] = {'status': 'ready', 'readyAt': format_alert_created_at(now)}
+                if submitted['status'] != 'captured':
+                    raise HospitalDemoRefused('location_required', 409)
+                # A readiness retry must not extend the bounded session.
+                ready_at = monitoring.get('readyAt', format_alert_created_at(now))
+                updated['monitoring'] = {
+                    **monitoring, 'status': 'ready', 'readyAt': ready_at,
+                    'healthStatus': 'available', 'healthCheckedAt': format_alert_created_at(now),
+                }
+            elif action == 'monitoring_health':
+                if monitoring is None:
+                    raise HospitalDemoRefused('wrong_location_flow', 409)
+                updated['monitoring'] = {
+                    **monitoring,
+                    'healthStatus': 'available' if submitted['status'] == 'captured' else submitted['status'],
+                    'healthCheckedAt': format_alert_created_at(now),
+                }
             elif submitted is not None:
                 if (monitoring is not None) != (action == 'monitoring_location'):
                     raise HospitalDemoRefused('wrong_location_flow', 409)
                 if monitoring is not None and (
-                    monitoring['status'] != 'triggered' or monitoring.get('locationSource') == 'timeout'
+                    monitoring['status'] != 'triggered'
+                    or format_alert_created_at(now - MONITORING_WINDOW) >= monitoring['readyAt']
                 ):
                     raise HospitalDemoRefused('monitoring_location_not_expected', 409)
-                if patient_location['status'] == 'pending' and assigned is None:
+                if patient_location['status'] != 'captured' and assigned is None:
                     updated['patientLocation'] = submitted
                     if monitoring is not None:
                         updated['monitoring'] = {**monitoring, 'locationSource': 'locked_phone'}
                     if submitted['status'] == 'captured':
+                        updated['locationReceivedAt'] = format_alert_created_at(now)
                         candidates = closest_demo_hospitals(
                             submitted['latitude'], submitted['longitude'], eligible,
                         )
@@ -285,12 +300,6 @@ class HospitalDemoWorkflow:
                         updated = self._advance(updated, now, eligible)
                 elif patient_location != submitted:
                     raise HospitalDemoRefused('location_already_resolved', 409)
-            elif action == 'assign':
-                if patient_location and patient_location['status'] == 'pending':
-                    raise HospitalDemoRefused('location_pending', 409)
-                if assigned is not None and assigned != hospital:
-                    raise HospitalDemoRefused('already_assigned', 409)
-                updated['assignedHospital'] = hospital
             elif action == 'acknowledge' and current['acknowledgedAt'] is None:
                 updated['acknowledgedAt'] = format_alert_created_at(now)
             elif action == 'prepare':
@@ -318,8 +327,6 @@ class HospitalDemoWorkflow:
                     status, deadline = 'acknowledged', None
                 elif deadline is not None:
                     status = 'awaiting_response'
-                elif updated['assignedHospital'] is not None:
-                    status = 'manually_assigned'
                 else:
                     status = 'no_hospital_accepted'
                 result['dispatchStatus'] = status
@@ -328,9 +335,24 @@ class HospitalDemoWorkflow:
                     result['noResponseHospitals'] = dispatch['noResponse']
             if saved_location := updated.get('patientLocation'):
                 result['locationStatus'] = saved_location['status']
+                if saved_location['status'] != 'captured':
+                    result['dispatchStatus'] = 'waiting_for_location'
+                elif actor == PATIENT or actor == updated['assignedHospital']:
+                    result['patientLocation'] = saved_location
+                    result['locationReceivedAt'] = updated.get('locationReceivedAt')
             if saved_monitoring := updated.get('monitoring'):
                 result['monitoringStatus'] = saved_monitoring['status']
                 result['monitoringLocationSource'] = saved_monitoring.get('locationSource')
+                checked_at = saved_monitoring.get('healthCheckedAt', '')
+                result['monitoringLocationStatus'] = (
+                    saved_monitoring.get('healthStatus', 'unavailable')
+                    if checked_at > format_alert_created_at(now - HEALTH_WINDOW)
+                    else 'unavailable'
+                )
+                result['monitoringSessionExpired'] = (
+                    'readyAt' in saved_monitoring
+                    and saved_monitoring['readyAt'] <= format_alert_created_at(now - MONITORING_WINDOW)
+                )
             if registrations is not None:
                 result['hospitalOptions'] = [
                     {'id': hospital_id, 'name': item['name'], 'eligible': hospital_id in eligible}

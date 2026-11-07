@@ -14,6 +14,13 @@ including a notification that launched the app. A foreground caretaker
 alert appears above the current page with an action to open it. The
 caretaker reader continues to verify account and incident access.
 
+The [current routing policy](HOSPITAL_ADMIN_DEMO.md#current-location-and-automatic-routing-policy--2026-11-08)
+requires a location fix before monitoring is ready. A later loss pauses
+hospital routing while the shared caretaker and family alerts remain enabled.
+Capture retries can route the same incident once location recovers within the
+demo session. Admin incident assignment has been removed. The assigned
+hospital can see the received location and open its Maps pin.
+
 ## Build and install
 
 From `EFRPS/frontend`, build with the same caretaker Firebase and backend
@@ -127,3 +134,26 @@ checkpoint; the previous automated checks and build evidence remain unchanged.
 Hardware remains paused. Next, use the same automatic flow with location
 unavailable and verify Admin manual assignment alongside actual notification
 and email receipt for one incident.
+
+## Location recovery update — 2026-11-08
+
+The agreed missing-location policy now supersedes the manual-fallback plan
+above. The updated Android service obtains a preflight fix before readiness,
+reports location health while monitoring, and retries a fresh incident fix
+after an unavailable result. Location failure pauses hospital offers while
+caretaker and family dispatch remain independent. Manual assignment is
+refused in the backend and removed from the presentation and legacy Admin UI.
+The assigned hospital receives coordinates, accuracy and the backend receipt
+time, with an Android Maps-opening action.
+
+Twenty focused Python checks passed with fake senders and eleven Flutter
+checks passed with mocked HTTP/Android channels; scoped analysis is clean.
+The Android debug build passed, including compilation of the changed Kotlin
+location service and Maps bridge. The updated named presentation APK has
+SHA-256 `b4244094698925d39c4617d4f60d9fef392266127fd1a9adf2fa5075b58021e4`.
+Offline APK inspection confirmed the EFRPS package/launcher, debug flag and
+non-exported location foreground service.
+The timed live-emulator check was skipped. New phone startup-blocking,
+location-loss/recovery, Maps opening and actual delivery checks are pending;
+the earlier successful live result belongs to the previous build. Hardware
+remains paused. Follow the updated manual steps in the hospital policy above.
