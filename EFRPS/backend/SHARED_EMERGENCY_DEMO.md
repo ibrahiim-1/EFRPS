@@ -357,11 +357,48 @@ and the manual assignment button was absent. Startup blocking and readiness
 were also reported. That local `hospital_emulator_demo` run has no real
 push/email path. See the [phone result](HOSPITAL_ADMIN_DEMO.md#location-recovery-phone-result--2026-11-08).
 
-Actual shared notification/inbox receipt during location loss and recovery
-remains pending. Keep the saved emulator/caretaker server and updated APK;
-replace only the Hospital backend with a fresh shared monitoring run and
-explicitly opted-in automatic delivery for that manual check. Reuse the
-existing automated checks and build for this documentation-only checkpoint.
+The subsequent live shared result is recorded below. To repeat it, keep the
+saved emulator/caretaker server and updated APK; replace only the Hospital
+backend with a fresh shared monitoring run and explicitly opted-in automatic
+delivery. The existing automated checks and build remain separate evidence.
+
+### Shared location recovery live result — 2026-11-08
+
+The user supplied the preparation identifiers for this shared synthetic fall:
+
+```text
+run_id=a6478d9528ec4fca8aa56c94558df237
+incident_id=d70ace31ea1a2623437bd772d1fd99d0177f7ce94aa79805317fc2c260a68cbc
+```
+
+Before preparation, their emulator inspection showed one active registration
+at binding generation 8. For the live shared rehearsal, the user reported
+receiving the caretaker notification and family email while Location was OFF
+and the hospital remained unassigned. After Location ON, the same incident
+was automatically assigned and acknowledged. They confirmed matching incident
+IDs in all three views.
+
+Receipt, routing state, recovery and acknowledgement are user-reported
+physical-device/inbox evidence with local incident storage. No final inspect
+output, provider acceptance counters, screenshot, measured recovery latency
+or acknowledgement timestamp was supplied for this run. The earlier
+automated fake-provider checks cover duplicate-send prevention; this phone
+report does not independently establish the absence of duplicate attempts.
+
+This documentation-only checkpoint reuses the existing updated presentation
+APK, 20 focused Python checks, 11 mocked Flutter checks, clean analysis and
+debug build. No suites/build were repeated, and the agent did not access
+credentials, send messages or operate the phone. The three-minute demo
+session, five-minute delivery window, synthetic release and fictional
+Patient/Hospital/Admin roles remain. Hardware is paused.
+
+Next planned boundary: connect the existing hospital response labels
+**Unable to Respond** and **Ambulance Dispatched** to durable shared-incident
+updates. An explicit inability to respond should offer the same incident to
+the next eligible hospital, without Admin assignment. A dispatch record must
+remain an explicit hospital-reported status, distinct from acknowledgement
+and actual vehicle arrival. Start with concise fake-provider checks before
+any new phone rehearsal.
 
 ### Email provider limits
 

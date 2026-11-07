@@ -94,8 +94,7 @@ emulator backend and updated presentation APK. No screenshot, final inspect
 output, incident ID or acknowledgement timestamp was supplied for this run.
 It is separate from the earlier automated/fake-provider verification. This
 standalone `hospital_emulator_demo` run did not send caretaker push or family
-email; actual delivery during location loss and recovery remains the next
-shared-run check.
+email. The subsequent shared-run result is recorded below.
 
 This checkpoint updates documentation only. The previous 20 Python checks,
 11 mocked Flutter checks, clean analysis and debug APK build are reused;
@@ -103,6 +102,25 @@ no suites or build were repeated. The three-minute demo session limit,
 synthetic fall release and fictional Patient/Hospital/Admin actors remain.
 Hardware is paused. The user requested a local checkpoint with GitHub push
 deferred.
+
+### Shared recovery delivery result — 2026-11-08
+
+In a later shared monitoring run with the same updated presentation APK, the
+user reported actual caretaker notification and family-email receipt while
+Location was OFF and no hospital was assigned. With Location ON, the same
+incident was automatically assigned and acknowledged, and all three incident
+IDs matched. This is user-reported device/inbox evidence, separate from the
+standalone Maps rehearsal and earlier fake-provider checks. Final inspect
+output and acknowledgement timestamps were not supplied. See the
+[shared live record](SHARED_EMERGENCY_DEMO.md#shared-location-recovery-live-result--2026-11-08)
+for the preparation IDs and remaining evidence limits.
+
+This documentation-only checkpoint reuses the previous tests and APK build.
+Next, persist hospital **Unable to Respond** and **Ambulance Dispatched**
+updates in the shared emulator flow, with automatic next-hospital handoff
+after an explicit inability to respond. The existing preview already defines
+these labels; the shared emulator currently saves acknowledgement and
+preparation only. Hardware remains paused.
 
 ## Historical demo milestones
 

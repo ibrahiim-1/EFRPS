@@ -153,9 +153,9 @@ location service and Maps bridge. The updated named presentation APK has
 SHA-256 `b4244094698925d39c4617d4f60d9fef392266127fd1a9adf2fa5075b58021e4`.
 Offline APK inspection confirmed the EFRPS package/launcher, debug flag and
 non-exported location foreground service.
-The timed live-emulator check was skipped. Actual shared delivery during
-location loss and recovery remains pending; the earlier successful shared
-live result belongs to the previous build. Hardware remains paused.
+The timed live-emulator check was skipped. The subsequent shared delivery
+rehearsal on this updated build is recorded below, separately from automated
+evidence. Hardware remains paused.
 
 ### Location recovery phone result — 2026-11-08
 
@@ -170,6 +170,21 @@ output supplied. See the [hospital rehearsal record](HOSPITAL_ADMIN_DEMO.md#loca
 The existing updated APK and automated evidence above were reused. This
 documentation-only checkpoint does not claim new push/email receipt: the
 standalone Hospital backend used for this test has no real delivery path.
-Next, prepare a fresh shared monitoring run with the automatic sender and
-verify notification and inbox receipt while hospital routing waits for
-location, then acknowledgement of the same incident after location recovery.
+The following shared rehearsal adds actual notification and inbox receipt
+while hospital routing waits for location.
+
+### Shared location recovery phone result — 2026-11-08
+
+The user reported that caretaker notification and family email arrived with
+Location OFF while the hospital remained unassigned. Location ON then
+automatically assigned the same incident, and hospital acknowledgement was
+saved. They confirmed that the hospital, caretaker and family-email incident
+IDs matched. This is user-reported physical-device/inbox evidence; final
+inspection output and timestamps were not supplied. The preparation IDs and
+evidence limits are in the [shared live record](SHARED_EMERGENCY_DEMO.md#shared-location-recovery-live-result--2026-11-08).
+
+The APK and prior automated/build evidence were reused; this checkpoint
+changes documentation only. Next, connect the existing hospital inability
+and ambulance-dispatch labels to durable shared-run response state and
+automatic handoff after an explicit inability to respond. Hardware remains
+paused, and ambulance dispatch must be identified as hospital-reported.
