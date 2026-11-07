@@ -167,6 +167,7 @@ streaming, onset accuracy and live delivery for a recorded incident remain
 separate checks. Next, bring up the live sensor stream and compare incoming
 axes, units, timestamps and sample rate with the preprocessing contract
 before enabling any notification path.
+
 ## Shared locked-phone monitoring run
 
 The shared run can use the registered hospital directory and locked-phone
@@ -188,7 +189,7 @@ transport factory is called if the monitoring fall is still waiting for
 release. An isolated Firestore smoke run also matched the incident IDs
 with injected location and fake delivery.
 
-For a future physical-device rehearsal, prepare the caretaker enrollment
+For a physical-device rehearsal, prepare the caretaker enrollment
 and sender setup in the earlier shared procedure before starting the
 five-minute window. Use approved, active hospital records and the existing
 `app-hospital-monitoring-demo-debug.apk`.
@@ -213,5 +214,23 @@ five-minute window. Use approved, active hospital records and the existing
    check. Have both APKs and the active caretaker registration ready before
    preparing the run.
 
-The shared locked-phone flow still needs a physical rehearsal with actual
-push and inbox receipt.
+### Shared phone result — 2026-11-07
+
+The user reported that the shared locked-phone run passed. The hospital
+acknowledgement, received caretaker notification, and received family email
+all showed the same incident ID. The run used the existing monitoring and
+caretaker APKs with the local emulator. This is user-reported
+physical-device and inbox evidence, separate from the automated checks.
+Provider acceptance output and screenshots were not supplied for the
+successful run.
+
+An earlier shared run refused push with `expired_fixture` after the
+five-minute window. The successful rehearsal used a fresh shared run.
+Preparation timing and explicit one-attempt send commands remain part of
+the manual workflow.
+
+The next software boundary is one presentation APK containing the Patient
+monitoring, caretaker alert, and Hospital/Admin demo screens, to simplify
+the single-phone rehearsal. Hardware assembly remains paused. Automatic
+production delivery and real Hospital/Admin authentication remain separate
+from this emulator demonstration.

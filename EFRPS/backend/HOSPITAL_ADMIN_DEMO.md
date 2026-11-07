@@ -465,6 +465,7 @@ The OFF source and final acknowledgement state were not included in the
 reported output. These results are separate from the automated emulator
 and Flutter checks above.
 
-The next milestone is to reuse the locked-phone hospital path in the shared
-emergency demo, with one incident ID across the hospital assignment,
+The user subsequently completed the
+[shared locked-phone rehearsal](SHARED_EMERGENCY_DEMO.md#shared-phone-result--2026-11-07)
+and reported matching incident IDs in the hospital acknowledgement,
 caretaker notification and family email.
