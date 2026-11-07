@@ -95,9 +95,9 @@ clears it, and sign-out, account/profile changes and backgrounding still
 clear it immediately. Opening another incident starts with a fresh access
 check. Scheduled reads run every five seconds with a 12-second HTTP timeout.
 
-The corrected presentation APK needs a phone check that incident details
-stay visible across repeated successful reads. The previous receipt result
-belongs to the earlier presentation build.
+The user subsequently reported that the flicker was fixed on the phone.
+This is user-reported evidence for the corrected presentation APK. The
+previous receipt result belongs to the earlier presentation build.
 
 Scoped analysis and 23 checks across the affected emergency and presentation
 test files passed. The new mocked tests kept the periodic read pending,
@@ -106,3 +106,9 @@ cleared them. A sign-out during a pending refresh also cleared the view and
 prevented the late result from restoring it. The corrected debug APK built
 successfully at the same named path. Its SHA-256 is
 `f6b5b835a14cfbff1de8cdcb06107e7d510bd2cd5cb7ff4b4b6d2f0f51a4f28c`.
+
+The next planned milestone is automatic caretaker push and family email
+dispatch after the demo fall is released. Start with fake senders and
+verify one incident ID across both deliveries and hospital assignment.
+Exercise duplicate processing and uncertain delivery against the existing
+single-attempt records before preparing an operator-run live rehearsal.
