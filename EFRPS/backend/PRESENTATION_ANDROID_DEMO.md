@@ -107,8 +107,8 @@ prevented the late result from restoring it. The corrected debug APK built
 successfully at the same named path. Its SHA-256 is
 `f6b5b835a14cfbff1de8cdcb06107e7d510bd2cd5cb7ff4b4b6d2f0f51a4f28c`.
 
-The next planned milestone is automatic caretaker push and family email
-dispatch after the demo fall is released. Start with fake senders and
-verify one incident ID across both deliveries and hospital assignment.
-Exercise duplicate processing and uncertain delivery against the existing
-single-attempt records before preparing an operator-run live rehearsal.
+The shared backend now supports
+[automatic caretaker push and family email dispatch](SHARED_EMERGENCY_DEMO.md#automatic-dispatch-for-the-shared-monitoring-demo)
+after the monitoring fall is released. The next manual check uses that
+backend with this presentation APK and verifies real notification and inbox
+receipt against the hospital incident ID.

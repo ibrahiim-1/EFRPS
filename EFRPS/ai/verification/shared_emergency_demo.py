@@ -5,8 +5,10 @@ import os
 import sys
 import uuid
 from tempfile import TemporaryDirectory
+from threading import Event, Thread
 
 from ai.runtime.records.caretaker_emergency_alert_push import upsert_android_device_registration
+from ai.runtime.records.caretaker_emergency_alerts import format_alert_created_at
 from ai.runtime.records.emulator_storage import EmulatorFirestoreStorage
 from ai.runtime.records.fall_response import SystemUtcClock
 from ai.runtime.records.family_email_alerts import (
@@ -15,7 +17,7 @@ from ai.runtime.records.family_email_alerts import (
 )
 from ai.runtime.records.fcm_http_v1 import FCM_PROJECT_ID, FcmHttpResponse
 from ai.runtime.records.hospital_demo_workflow import HospitalDemoRefused, HospitalDemoWorkflow
-from ai.runtime.records.storage import InMemoryRecordStorage, WriteOp
+from ai.runtime.records.storage import InMemoryRecordStorage, PreconditionFailed, WriteOp
 from ai.verification import authenticated_emergency_phone_demo as phone
 from ai.verification.authenticated_enrollment_local import (
     EMULATOR_PROJECT, AuthenticatedEnrollmentRefused, parse_options, require_firestore_host,
@@ -35,6 +37,9 @@ _OPTIONS = {
     '--send-push': {'--run', '--caretaker-uid', '--fcm-credentials'},
     '--send-email': {'--run'},
     '--serve-hospital': {'--run'},
+    '--serve-auto-fake': {'--run'},
+    '--serve-auto': {'--run', '--caretaker-uid', '--fcm-credentials'},
+    '--inspect-auto': {'--run'},
 }
 
 
@@ -108,6 +113,123 @@ def _gmail_transport():
     return lambda recipient, incident: _gmail_send(
         sender, password, recipient, incident_id=incident,
     )
+
+
+def auto_attempts(storage, run_id):
+    attempts = {}
+    for channel in ('push', 'email'):
+        stored = storage.get(f'sharedDemoAutomaticDispatch/{run_id}/attempts/{channel}')
+        attempts[channel] = stored.data if stored is not None else None
+    return attempts
+
+
+class AutomaticSharedDispatch:
+    """One durable automatic attempt per channel for a released demo run."""
+
+    def __init__(
+        self, storage, *, run_id, clock, state_root, delivery,
+        push_factory, email_factory, uid=None,
+    ):
+        if delivery not in ('fake', 'live'):
+            raise SharedDemoRefused('invalid_delivery_mode')
+        manifest, _, snapshot = _ready_run(
+            storage, run_id=run_id, clock=clock, state_root=state_root,
+        )
+        if 'monitoringStatus' not in snapshot:
+            raise SharedDemoRefused('monitoring_run_required')
+        if uid is not None and uid != manifest['caretakerUid']:
+            raise SharedDemoRefused('caretaker_uid_mismatch')
+        self.storage, self.run_id, self.clock = storage, run_id, clock
+        self.state_root, self.delivery = state_root, delivery
+        self.uid = manifest['caretakerUid']
+        self.incident_id = manifest['fallDocumentId']
+        self.push_factory, self.email_factory = push_factory, email_factory
+        configuration = {
+            'runId': run_id, 'incidentId': self.incident_id, 'delivery': delivery,
+        }
+        path = f'sharedDemoAutomaticDispatch/{run_id}'
+        try:
+            storage.commit([WriteOp(path, configuration, require_absent=True)])
+        except PreconditionFailed:
+            stored = storage.get(path)
+            if stored is None or stored.data != configuration:
+                raise SharedDemoRefused('delivery_mode_changed_use_fresh_run') from None
+
+    def _send(self, channel):
+        options = dict(run_id=self.run_id, clock=self.clock, state_root=self.state_root)
+        if channel == 'push':
+            result = send_shared_push(
+                self.storage, uid=self.uid, transport_factory=self.push_factory, **options,
+            )
+            return 'accepted' if result.targets_accepted == 1 and not result.errors else 'uncertain'
+        result = send_shared_email(self.storage, transport_factory=self.email_factory, **options)
+        return {
+            'accepted': 'accepted', 'send_uncertain': 'uncertain',
+            'cancelled_before_send': 'refused',
+        }[result]
+
+    def tick(self):
+        _, _, snapshot = _ready_run(
+            self.storage, run_id=self.run_id, clock=self.clock, state_root=self.state_root,
+        )
+        if snapshot['monitoringStatus'] != 'triggered':
+            return
+        for channel in ('push', 'email'):
+            path = f'sharedDemoAutomaticDispatch/{self.run_id}/attempts/{channel}'
+            if self.storage.get(path) is not None:
+                continue
+            claim = {
+                'runId': self.run_id, 'incidentId': self.incident_id,
+                'channel': channel, 'delivery': self.delivery, 'status': 'claimed',
+                'startedAt': format_alert_created_at(self.clock.now()),
+            }
+            try:
+                self.storage.commit([WriteOp(path, claim, require_absent=True)])
+                stored = self.storage.get(path)
+                if stored is None or stored.data != claim:
+                    continue
+            except Exception:
+                # A competing worker or a lost commit response must not cause a send.
+                continue
+            try:
+                status = self._send(channel)
+            except (phone.DemoRefused, FamilyEmailRefused, SharedDemoRefused):
+                status = 'refused'
+            except Exception:
+                status = 'uncertain'
+            self.storage.commit([WriteOp(
+                path, {**claim, 'status': status,
+                       'finishedAt': format_alert_created_at(self.clock.now())},
+                expected_version=stored.version,
+            )])
+
+
+class AutomaticSharedServer(HospitalDemoServer):
+    def __init__(self, workflow, worker, **kwargs):
+        self.worker = worker
+        self._stopping = Event()
+        self._worker_thread = None
+        super().__init__(workflow, **kwargs)
+        self.automatic_dispatch = True
+
+    def __enter__(self):
+        self._worker_thread = Thread(target=self._work, daemon=True)
+        self._worker_thread.start()
+        return self
+
+    def _work(self):
+        while not self._stopping.is_set():
+            try:
+                self.worker.tick()
+            except Exception:
+                print('automatic_dispatch_check_failed inspect_before_restarting', file=sys.stderr)
+            self._stopping.wait(1)
+
+    def server_close(self):
+        self._stopping.set()
+        if self._worker_thread is not None:
+            self._worker_thread.join(timeout=30)
+        super().server_close()
 
 
 class _FakeFcm:
@@ -279,10 +401,44 @@ def main(argv=None):
             if mode == '--inspect-monitoring':
                 print_monitoring_snapshot(snapshot)
                 return
-            with HospitalDemoServer(hospital) as server:
+            if mode == '--inspect-auto':
+                print(f"incident_id={manifest['fallDocumentId']}")
+                for channel, attempt in auto_attempts(storage, run_id).items():
+                    status = attempt['status'] if attempt else 'not_started'
+                    delivery = attempt['delivery'] if attempt else 'none'
+                    print(f'{channel} status={status} delivery={delivery}')
+                print('acceptance_is_not_receipt no_automatic_retry')
+                return
+            server_type = HospitalDemoServer
+            server_options = {}
+            if mode in ('--serve-auto', '--serve-auto-fake'):
+                fake = mode == '--serve-auto-fake'
+                worker = AutomaticSharedDispatch(
+                    storage, run_id=run_id, clock=clock, state_root=STATE_ROOT,
+                    delivery='fake' if fake else 'live',
+                    uid=None if fake else options['--caretaker-uid'],
+                    push_factory=(
+                        lambda: (fcm, fcm.post)
+                        if fake else phone._real_transport(options['--fcm-credentials'])
+                    ),
+                    email_factory=lambda: email,
+                )
+                if fake:
+                    fcm = _FakeFcm()
+                    email = lambda recipient, incident: build_test_message(
+                        _EMAIL_SENDER, recipient, incident_id=incident,
+                    )
+                else:
+                    if not sys.stdin.isatty():
+                        raise SharedDemoRefused('interactive_usage_required')
+                    email = _gmail_transport()
+                server_type, server_options = AutomaticSharedServer, {'worker': worker}
+            with server_type(hospital, **server_options) as server:
                 server.automatic_dispatch = 'monitoringStatus' in snapshot
                 print(f'hospital_demo_ready host=127.0.0.1 port={server.server_port} run_id={run_id}', flush=True)
                 print(f"incident_id={manifest['fallDocumentId']}", flush=True)
+                if mode in ('--serve-auto', '--serve-auto-fake'):
+                    print(f'automatic_dispatch delivery={worker.delivery} no_automatic_retry', flush=True)
                 server.serve_forever()
     except (AuthenticatedEnrollmentRefused, phone.DemoRefused) as exc:
         print(f'FAIL {exc.code}', file=sys.stderr)
@@ -291,7 +447,7 @@ def main(argv=None):
         print(f'FAIL {exc}', file=sys.stderr)
         raise SystemExit(2) from None
     except KeyboardInterrupt:
-        if args[:1] != ['--serve-hospital']:
+        if args[:1] not in (['--serve-hospital'], ['--serve-auto'], ['--serve-auto-fake']):
             raise SystemExit(130) from None
     except Exception:
         print('FAIL shared_demo_unavailable', file=sys.stderr)

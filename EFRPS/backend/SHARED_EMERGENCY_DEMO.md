@@ -235,3 +235,65 @@ Its shared physical-device rehearsal passed according to the user's
 [reported result](PRESENTATION_ANDROID_DEMO.md#presentation-phone-result--2026-11-07).
 Hardware assembly remains paused. Automatic production delivery and real Hospital/Admin
 authentication remain separate from this emulator demonstration.
+
+## Automatic dispatch for the shared monitoring demo
+
+The shared Hospital backend can run a background worker that starts one
+caretaker push attempt and one family email attempt when the operator
+releases the monitoring fall. The worker uses the existing shared
+manifest, recipient checks, expiry gates and single-attempt senders.
+Hospital polling and location fallback continue on the HTTP server thread.
+
+The worker records its delivery mode once per run and creates a durable
+claim for each channel before calling its sender. Repeated ticks,
+competing workers and server restarts skip an existing claim. A process
+that stops after claiming can leave a channel as `claimed`. An uncertain
+outcome is retained for operator review. Both states prevent automatic
+resending. Use a new run to change from fake to live delivery.
+
+Use the saved Firestore emulator, active caretaker enrollment, approved
+hospital directory and presentation APK setup above. Prepare a fresh
+`--prepare-monitoring` shared run. In the Hospital backend window, choose
+one of these serve commands in place of `--serve-hospital`.
+
+Fake providers:
+
+```cmd
+"%EFRPS_PYTHON%" -m ai.verification.shared_emergency_demo --serve-auto-fake --run "%EFRPS_SHARED_RUN%"
+```
+
+Operator-run live delivery:
+
+```cmd
+"%EFRPS_PYTHON%" -m ai.verification.shared_emergency_demo --serve-auto --run "%EFRPS_SHARED_RUN%" --caretaker-uid "%EFRPS_CARETAKER_UID%" --fcm-credentials "%EFRPS_FCM_CREDENTIALS%"
+```
+
+The live command asks for the Gmail sender and hidden App Password during
+startup. Keep the server window open. The password is held in process
+memory. The live command is an explicit opt-in for this run. The agent has
+verified the automatic worker using fake providers.
+
+After the ready line, open **Patient monitoring**, start monitoring and
+lock the phone. Release the fall with the existing shared
+`--trigger-monitoring` command within five minutes of preparation. The
+automatic worker processes push and email after release. Inspect its
+records from another CMD:
+
+```cmd
+"%EFRPS_PYTHON%" -m ai.verification.shared_emergency_demo --inspect-auto --run "%EFRPS_SHARED_RUN%"
+```
+
+Each channel prints `status` and `delivery`. `accepted` with `delivery=fake`
+describes the fake-provider result. For live delivery, verify Android
+receipt and the family inbox separately, and compare the original incident
+ID with the assigned hospital's acknowledgement.
+
+Nine focused Python checks passed across the automatic worker and shared
+demo suites. They used fake providers and temporary processor journals.
+The automatic server test verified matching push, email and hospital
+incident IDs. Further checks covered competing workers, restart,
+uncertain provider responses and a lost claim response. The live command's
+setup was checked with injected providers and a simulated clock. Two of those
+checks also passed against a separate Firestore emulator with fake
+providers. Live automatic notification and inbox receipt are pending the
+operator rehearsal. The existing presentation APK supports this backend.
