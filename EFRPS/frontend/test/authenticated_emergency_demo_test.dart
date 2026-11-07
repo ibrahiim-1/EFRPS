@@ -437,6 +437,54 @@ void main() {
     expect(h.reader.calls.length, 1);
   });
 
+  testWidgets(
+    'periodic refresh retains details until success or access failure',
+    (tester) async {
+      final h = _Harness();
+      addTearDown(h.dispose);
+      await tester.pumpWidget(AuthenticatedEnrollmentDemoApp(scope: h.scope));
+      await _pump(tester);
+      h.messaging.openedController.add(_message);
+      await _pump(tester);
+      for (final succeeds in [true, false]) {
+        final pending = Completer<AuthorizedEmergencyIncident>();
+        h.reader.pending = pending;
+        await tester.pump(const Duration(seconds: 5));
+        await _pump(tester);
+        expect(find.text('Incident: fall-fixture'), findsOneWidget);
+        expect(find.text('Checking current incident access…'), findsNothing);
+        if (succeeds) {
+          pending.complete(_incident());
+        } else {
+          pending.completeError(const EmergencyIncidentReadFailure());
+        }
+        await _pump(tester);
+      }
+      expect(find.text('Incident: fall-fixture'), findsNothing);
+      expect(h.controller.phase, AuthenticatedEmergencyPhase.unavailable);
+    },
+  );
+
+  testWidgets('signout clears retained details and fences a late refresh', (
+    tester,
+  ) async {
+    final h = _Harness();
+    addTearDown(h.dispose);
+    await _pump(tester);
+    h.messaging.openedController.add(_message);
+    await _pump(tester);
+    final pending = Completer<AuthorizedEmergencyIncident>();
+    h.reader.pending = pending;
+    await tester.pump(const Duration(seconds: 5));
+    expect(h.controller.incident, isNotNull);
+    await h.scope.authSession.signOut();
+    await _pump(tester);
+    expect(h.controller.incident, isNull);
+    pending.complete(_incident());
+    await _pump(tester);
+    expect(h.controller.incident, isNull);
+  });
+
   testWidgets('access revocation on periodic read hides details', (
     tester,
   ) async {

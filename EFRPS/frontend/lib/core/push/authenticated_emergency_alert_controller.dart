@@ -196,13 +196,16 @@ class AuthenticatedEmergencyAlertController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool refresh = false}) async {
     final uid = _readyUid, payload = _pending;
     if (_disposed || !_foreground || uid == null || payload == null) return;
     final operation = ++_operation;
     _poll?.cancel();
-    _incident = null;
-    _phase = AuthenticatedEmergencyPhase.checking;
+    // Keep the last authorized view while its scheduled access check is pending.
+    if (!refresh) _incident = null;
+    _phase = _incident == null
+        ? AuthenticatedEmergencyPhase.checking
+        : AuthenticatedEmergencyPhase.visible;
     notifyListeners();
     bool current() =>
         !_disposed &&
@@ -220,7 +223,7 @@ class AuthenticatedEmergencyAlertController extends ChangeNotifier {
       }
       _incident = result;
       _phase = AuthenticatedEmergencyPhase.visible;
-      _poll = Timer(pollInterval, () => unawaited(_load()));
+      _poll = Timer(pollInterval, () => unawaited(_load(refresh: true)));
     } catch (_) {
       if (!current()) return;
       _incident = null;

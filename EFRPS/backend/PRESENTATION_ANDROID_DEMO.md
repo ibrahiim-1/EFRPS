@@ -78,6 +78,31 @@ The debug APK built successfully. Offline inspection verified the EFRPS
 package, launcher, debug flag, the non-exported monitoring service and FCM
 auto-init disabled in the manifest. SHA-256 is
 `fa174b8b9f5b59d0d82a9a08e6b7f5a46d9d062c2b2b5607af13363adb897a7b`.
-The new APK still requires physical-device navigation and shared delivery
-rehearsal. The earlier shared-run receipt result belongs to the previous
-separate APKs.
+The earlier shared-run receipt result belongs to the previous separate
+APKs. The presentation run result is recorded below.
+
+## Presentation phone result — 2026-11-07
+
+The user reported that the hospital, caretaker notification and family
+email incident IDs all matched during the shared run using the presentation
+APK. This is user-reported physical-device and inbox evidence. The user also
+reported that the caretaker incident details disappeared on every periodic
+access check while **Checking current incident access…** appeared.
+
+The refresh fix retains the last authorized incident while the scheduled
+access read is pending. A successful read updates that view. A failed read
+clears it, and sign-out, account/profile changes and backgrounding still
+clear it immediately. Opening another incident starts with a fresh access
+check. Scheduled reads run every five seconds with a 12-second HTTP timeout.
+
+The corrected presentation APK needs a phone check that incident details
+stay visible across repeated successful reads. The previous receipt result
+belongs to the earlier presentation build.
+
+Scoped analysis and 23 checks across the affected emergency and presentation
+test files passed. The new mocked tests kept the periodic read pending,
+verified that details stayed visible, then verified that a failed read
+cleared them. A sign-out during a pending refresh also cleared the view and
+prevented the late result from restoring it. The corrected debug APK built
+successfully at the same named path. Its SHA-256 is
+`f6b5b835a14cfbff1de8cdcb06107e7d510bd2cd5cb7ff4b4b6d2f0f51a4f28c`.

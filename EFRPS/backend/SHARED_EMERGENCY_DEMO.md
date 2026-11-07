@@ -231,6 +231,7 @@ the manual workflow.
 
 The [single presentation APK](PRESENTATION_ANDROID_DEMO.md) now combines the
 Patient monitoring, caretaker alert and Hospital/Admin demo screens.
-Its shared physical-device rehearsal is the next check. Hardware assembly
-remains paused. Automatic production delivery and real Hospital/Admin
+Its shared physical-device rehearsal passed according to the user's
+[reported result](PRESENTATION_ANDROID_DEMO.md#presentation-phone-result--2026-11-07).
+Hardware assembly remains paused. Automatic production delivery and real Hospital/Admin
 authentication remain separate from this emulator demonstration.
