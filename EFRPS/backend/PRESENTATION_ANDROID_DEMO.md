@@ -109,6 +109,21 @@ successfully at the same named path. Its SHA-256 is
 
 The shared backend now supports
 [automatic caretaker push and family email dispatch](SHARED_EMERGENCY_DEMO.md#automatic-dispatch-for-the-shared-monitoring-demo)
-after the monitoring fall is released. The next manual check uses that
-backend with this presentation APK and verifies real notification and inbox
-receipt against the hospital incident ID.
+after the monitoring fall is released. Its live physical-device rehearsal
+with this presentation APK is recorded below.
+
+## Automatic shared phone result — 2026-11-08
+
+The user supplied live-emulator inspection output showing locked-phone
+location captured, a registered hospital assigned, and both automatic push
+and email marked accepted with live delivery for the same synthetic incident.
+They separately confirmed receiving the notification and family email,
+matching the incident ID in all three views, and saving the hospital
+acknowledgement. The dispatch records and user-reported receipt evidence are
+distinguished in the [shared rehearsal record](SHARED_EMERGENCY_DEMO.md#automatic-live-phone-result--2026-11-08).
+
+The existing presentation APK was reused. This is a documentation-only
+checkpoint; the previous automated checks and build evidence remain unchanged.
+Hardware remains paused. Next, use the same automatic flow with location
+unavailable and verify Admin manual assignment alongside actual notification
+and email receipt for one incident.

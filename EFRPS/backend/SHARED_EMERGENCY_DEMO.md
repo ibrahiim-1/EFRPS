@@ -295,5 +295,52 @@ incident IDs. Further checks covered competing workers, restart,
 uncertain provider responses and a lost claim response. The live command's
 setup was checked with injected providers and a simulated clock. Two of those
 checks also passed against a separate Firestore emulator with fake
-providers. Live automatic notification and inbox receipt are pending the
-operator rehearsal. The existing presentation APK supports this backend.
+providers. The existing presentation APK supports this backend. The live
+operator rehearsal is recorded below, separately from those automated checks.
+
+### Automatic live phone result — 2026-11-08
+
+The user ran the automatic shared monitoring backend with the existing
+presentation APK, real Firebase caretaker login and real delivery providers.
+A phone screenshot showed enrollment registered at generation 7 and active.
+The user subsequently reported that the emulator inspector confirmed the
+challenge and the matching active registration.
+
+The supplied `--inspect-monitoring` output recorded `monitoringStatus=triggered`,
+`monitoringLocationSource=locked_phone`, `locationStatus=captured` and an
+assigned registered hospital for this synthetic incident:
+
+```text
+21efe06ea6dbdd03af3bdbee1d29b2c71fc83e57e99012e946df394a6eb898d1
+```
+
+The supplied `--inspect-auto` output showed the same incident ID with
+`push status=accepted delivery=live` and `email status=accepted delivery=live`.
+These are operator-supplied live-emulator dispatch records, not evidence of
+receipt on their own. The user separately confirmed receiving the Android
+notification and family email, matching the incident ID in all three views,
+and saving the hospital acknowledgement. Receipt and acknowledgement are
+user-reported physical-device/inbox evidence. The earlier monitoring snapshot
+had `acknowledgedAt=None`; the final timestamp output was not supplied.
+
+This checkpoint changes documentation only. The existing nine focused checks
+and isolated-emulator fake-provider evidence above are reused; no test suite
+or APK build was repeated. The agent did not operate the phone, access sender
+credentials or send messages. Hardware remains paused. The run released a
+prepared synthetic fall and used local incident storage and fictional
+Patient/Hospital/Admin actors; it does not establish production readiness.
+
+Next boundary: rehearse this automatic shared path with locked-phone location
+unavailable, verify that push and email still identify the same incident, and
+have Admin manually assign an approved active hospital for acknowledgement.
+
+### Email provider limits
+
+Family email is sent by the local Python backend through Gmail SMTP, rather
+than by Firestore. A free Gmail account does not provide unlimited sending.
+Google documents a sending-limit error above 500 messages per day or above
+500 recipients in a single message; delivery/bounce and recipient-rate
+restrictions also apply. See [Gmail sending limits](https://support.google.com/mail/answer/22839?hl=en).
+These provider limits are separate from [Cloud Firestore database quotas](https://firebase.google.com/docs/firestore/pricing).
+Local emulator records do not turn the Gmail account into an unlimited sender.
+No billing plan or provider configuration was changed for this checkpoint.
