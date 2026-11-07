@@ -43,7 +43,7 @@ employee is absent, reassign an exhausted hospital manually, or claim that an
 ambulance has been dispatched. Older synthetic non-monitoring commands now
 use an explicitly injected fictional location to exercise automatic routing.
 
-### Focused verification and pending phone checks
+### Focused verification and phone rehearsal
 
 Twenty Python checks passed with in-memory storage, loopback HTTP and fake
 senders; one pre-existing timed live-emulator check was skipped. Coverage
@@ -61,7 +61,7 @@ APK build and new physical-device results are tracked in the presentation
 document. No real delivery, credential access, emulator reset or phone UI
 operation was performed by the agent for this change.
 
-For the next manual rehearsal:
+To repeat the manual rehearsal:
 
 1. Keep saved Firestore 8280 and caretaker backend 18273 running. Replace only
    the old Hospital backend 18274 with the updated server and a fresh run;
@@ -78,6 +78,31 @@ For the next manual rehearsal:
    session. Verify that the same incident automatically reaches an eligible
    hospital. Acknowledge within its 60-second offer, then open its patient
    Maps pin. There must be no Admin assignment button or repeated push/email.
+
+### Location recovery phone result — 2026-11-08
+
+The user reported that Location OFF before startup displayed the expected
+warning and did not reach **Monitoring ready**. With Location enabled, the
+same prepared monitoring run reached readiness. For the subsequent fall
+rehearsal, the user reported that Location OFF left the hospital unassigned;
+after Location ON, the same incident was automatically assigned. They also
+confirmed that hospital acknowledgement was saved, the Maps pin was correct,
+and no manual assignment button was present.
+
+This is user-reported physical-device evidence using the local Hospital
+emulator backend and updated presentation APK. No screenshot, final inspect
+output, incident ID or acknowledgement timestamp was supplied for this run.
+It is separate from the earlier automated/fake-provider verification. This
+standalone `hospital_emulator_demo` run did not send caretaker push or family
+email; actual delivery during location loss and recovery remains the next
+shared-run check.
+
+This checkpoint updates documentation only. The previous 20 Python checks,
+11 mocked Flutter checks, clean analysis and debug APK build are reused;
+no suites or build were repeated. The three-minute demo session limit,
+synthetic fall release and fictional Patient/Hospital/Admin actors remain.
+Hardware is paused. The user requested a local checkpoint with GitHub push
+deferred.
 
 ## Historical demo milestones
 

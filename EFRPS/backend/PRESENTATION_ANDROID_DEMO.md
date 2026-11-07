@@ -153,7 +153,23 @@ location service and Maps bridge. The updated named presentation APK has
 SHA-256 `b4244094698925d39c4617d4f60d9fef392266127fd1a9adf2fa5075b58021e4`.
 Offline APK inspection confirmed the EFRPS package/launcher, debug flag and
 non-exported location foreground service.
-The timed live-emulator check was skipped. New phone startup-blocking,
-location-loss/recovery, Maps opening and actual delivery checks are pending;
-the earlier successful live result belongs to the previous build. Hardware
-remains paused. Follow the updated manual steps in the hospital policy above.
+The timed live-emulator check was skipped. Actual shared delivery during
+location loss and recovery remains pending; the earlier successful shared
+live result belongs to the previous build. Hardware remains paused.
+
+### Location recovery phone result — 2026-11-08
+
+The user reported successful startup blocking with Location OFF and readiness
+with Location ON. During the following fall rehearsal, no hospital was
+assigned while location was unavailable; enabling Location automatically
+assigned the same incident. The user confirmed saved acknowledgement, a
+correct patient Maps pin and no manual assignment button. These are
+user-reported physical-device results, with no new screenshot or inspect
+output supplied. See the [hospital rehearsal record](HOSPITAL_ADMIN_DEMO.md#location-recovery-phone-result--2026-11-08).
+
+The existing updated APK and automated evidence above were reused. This
+documentation-only checkpoint does not claim new push/email receipt: the
+standalone Hospital backend used for this test has no real delivery path.
+Next, prepare a fresh shared monitoring run with the automatic sender and
+verify notification and inbox receipt while hospital routing waits for
+location, then acknowledgement of the same incident after location recovery.

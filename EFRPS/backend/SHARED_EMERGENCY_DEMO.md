@@ -348,10 +348,20 @@ The focused fake-provider integration check verified that an unavailable
 location leaves the hospital unassigned while both channels deliver the
 same incident to their fake providers. After location recovery, the approved
 hospital acknowledged that ID, and another sender tick did not duplicate
-either message. This is automated in-memory evidence. Actual receipt and
-phone Maps access for this changed flow remain pending. Keep the saved
-emulator/caretaker server, install the updated presentation APK and restart
-only the shared Hospital backend with a fresh run for the manual check.
+either message. This is automated in-memory evidence.
+
+The user subsequently reported passing the standalone Hospital phone
+rehearsal: location loss kept the incident unassigned, recovery assigned the
+same incident, acknowledgement was saved, the patient Maps pin was correct,
+and the manual assignment button was absent. Startup blocking and readiness
+were also reported. That local `hospital_emulator_demo` run has no real
+push/email path. See the [phone result](HOSPITAL_ADMIN_DEMO.md#location-recovery-phone-result--2026-11-08).
+
+Actual shared notification/inbox receipt during location loss and recovery
+remains pending. Keep the saved emulator/caretaker server and updated APK;
+replace only the Hospital backend with a fresh shared monitoring run and
+explicitly opted-in automatic delivery for that manual check. Reuse the
+existing automated checks and build for this documentation-only checkpoint.
 
 ### Email provider limits
 
