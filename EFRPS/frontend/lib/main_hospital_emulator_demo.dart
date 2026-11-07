@@ -42,19 +42,28 @@ class HospitalEmulatorDemoApp extends StatelessWidget {
     title: 'Hospital / Admin emulator demo',
     debugShowCheckedModeBanner: false,
     theme: AppTheme.light(),
-    home: _WorkflowPage(transport: transport),
+    home: HospitalEmulatorDemoPage(transport: transport),
   );
 }
 
-class _WorkflowPage extends StatefulWidget {
-  const _WorkflowPage({required this.transport});
+class HospitalEmulatorDemoPage extends StatefulWidget {
+  const HospitalEmulatorDemoPage({
+    super.key,
+    this.transport = const IoPushBridgeTransport(),
+    this.initialActor = 'admin',
+    this.active = true,
+    this.patientOnly = false,
+  }) : assert(initialActor == 'admin' || initialActor == 'patient');
   final PushBridgeTransport transport;
+  final String initialActor;
+  final bool active;
+  final bool patientOnly;
 
   @override
-  State<_WorkflowPage> createState() => _WorkflowPageState();
+  State<HospitalEmulatorDemoPage> createState() => _WorkflowPageState();
 }
 
-class _WorkflowPageState extends State<_WorkflowPage>
+class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
     with WidgetsBindingObserver {
   static final _endpoint = Uri.parse('http://127.0.0.1:18274/v1/hospital-demo');
   static const _locationChannel = MethodChannel('efrps/demo_patient_location');
@@ -79,6 +88,7 @@ class _WorkflowPageState extends State<_WorkflowPage>
   @override
   void initState() {
     super.initState();
+    _actor = widget.initialActor;
     WidgetsBinding.instance.addObserver(this);
     _request();
     _refresh = Timer.periodic(
@@ -95,12 +105,19 @@ class _WorkflowPageState extends State<_WorkflowPage>
   }
 
   @override
+  void didUpdateWidget(HospitalEmulatorDemoPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active && !oldWidget.active) unawaited(_request());
+  }
+
+  @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) _requestPendingLocation();
   }
 
   bool get _canRequestLocation =>
       _actor == 'patient' &&
+      widget.active &&
       !_busy &&
       _incident?.locationStatus == 'pending' &&
       _incident?.monitoringStatus == null &&
@@ -174,7 +191,7 @@ class _WorkflowPageState extends State<_WorkflowPage>
     String? hospital,
     bool quiet = false,
   }) async {
-    if (_busy || (quiet && _refreshing)) return;
+    if (!widget.active || _busy || (quiet && _refreshing)) return;
     final incident = _incident;
     final runId = incident?.runId;
     if (action != 'view' && runId == null) return;
@@ -294,7 +311,9 @@ class _WorkflowPageState extends State<_WorkflowPage>
             Wrap(
               spacing: 8,
               children: [
-                for (final actor in actors.entries)
+                for (final actor in actors.entries.where(
+                  (actor) => !widget.patientOnly || actor.key == 'patient',
+                ))
                   ChoiceChip(
                     label: Text(actor.value),
                     selected: _actor == actor.key,

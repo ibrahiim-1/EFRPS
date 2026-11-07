@@ -14,8 +14,13 @@ import 'authenticated_device_cleanup_panel.dart';
 /// A controlled shell: existing login form and enrollment, no write workflows.
 /// The owner disposes [scope]; this widget only borrows it.
 class AuthenticatedEnrollmentDemoApp extends StatefulWidget {
-  const AuthenticatedEnrollmentDemoApp({required this.scope, super.key});
+  const AuthenticatedEnrollmentDemoApp({
+    required this.scope,
+    this.embedded = false,
+    super.key,
+  });
   final AuthenticatedEnrollmentDemoScope scope;
+  final bool embedded;
 
   @override
   State<AuthenticatedEnrollmentDemoApp> createState() =>
@@ -47,11 +52,8 @@ class _AuthenticatedEnrollmentDemoAppState
   }
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'Authenticated enrollment test',
-    debugShowCheckedModeBanner: false,
-    theme: AppTheme.light(),
-    home: ListenableBuilder(
+  Widget build(BuildContext context) {
+    final home = ListenableBuilder(
       listenable: Listenable.merge([
         scope.authSession,
         scope.accountSession,
@@ -131,8 +133,16 @@ class _AuthenticatedEnrollmentDemoAppState
           ),
         );
       },
-    ),
-  );
+    );
+    return widget.embedded
+        ? home
+        : MaterialApp(
+            title: 'Authenticated enrollment test',
+            debugShowCheckedModeBanner: false,
+            theme: AppTheme.light(),
+            home: home,
+          );
+  }
 }
 
 class _Diagnostics extends StatelessWidget {

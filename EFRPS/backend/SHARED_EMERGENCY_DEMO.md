@@ -229,8 +229,8 @@ five-minute window. The successful rehearsal used a fresh shared run.
 Preparation timing and explicit one-attempt send commands remain part of
 the manual workflow.
 
-The next software boundary is one presentation APK containing the Patient
-monitoring, caretaker alert, and Hospital/Admin demo screens, to simplify
-the single-phone rehearsal. Hardware assembly remains paused. Automatic
-production delivery and real Hospital/Admin authentication remain separate
-from this emulator demonstration.
+The [single presentation APK](PRESENTATION_ANDROID_DEMO.md) now combines the
+Patient monitoring, caretaker alert and Hospital/Admin demo screens.
+Its shared physical-device rehearsal is the next check. Hardware assembly
+remains paused. Automatic production delivery and real Hospital/Admin
+authentication remain separate from this emulator demonstration.

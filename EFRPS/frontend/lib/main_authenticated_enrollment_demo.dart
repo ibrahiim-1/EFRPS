@@ -21,7 +21,10 @@ import 'firebase_options.dart';
 
 void main() => startAuthenticatedEnrollmentDemo();
 
-void startAuthenticatedEnrollmentDemo({bool emergencyDemo = false}) {
+void startAuthenticatedEnrollmentDemo({
+  bool emergencyDemo = false,
+  Widget Function(AuthenticatedEnrollmentDemoScope)? appBuilder,
+}) {
   WidgetsFlutterBinding.ensureInitialized();
   try {
     final config = AuthenticatedEnrollmentDemoConfig.parse(
@@ -38,15 +41,16 @@ void startAuthenticatedEnrollmentDemo({bool emergencyDemo = false}) {
       ),
       emergencyDemo: emergencyDemo,
     );
-    runApp(_Startup(config: config));
+    runApp(_Startup(config: config, appBuilder: appBuilder));
   } on AuthenticatedEnrollmentDemoRefused catch (error) {
     runApp(_Status(code: error.code));
   }
 }
 
 class _Startup extends StatefulWidget {
-  const _Startup({required this.config});
+  const _Startup({required this.config, this.appBuilder});
   final AuthenticatedEnrollmentDemoConfig config;
+  final Widget Function(AuthenticatedEnrollmentDemoScope)? appBuilder;
   @override
   State<_Startup> createState() => _StartupState();
 }
@@ -117,7 +121,8 @@ class _StartupState extends State<_Startup> {
 
   @override
   Widget build(BuildContext context) => _scope != null
-      ? AuthenticatedEnrollmentDemoApp(scope: _scope!)
+      ? widget.appBuilder?.call(_scope!) ??
+            AuthenticatedEnrollmentDemoApp(scope: _scope!)
       : _Status(code: _error);
 }
 

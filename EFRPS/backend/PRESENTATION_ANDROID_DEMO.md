@@ -1,0 +1,83 @@
+# Single presentation APK
+
+The debug entry point `frontend/lib/main_presentation_demo.dart` opens one
+menu for Patient monitoring, caretaker alerts and Hospital/Admin. It uses
+one Firebase caretaker scope for the lifetime of the app. Changing menu
+screens preserves the signed-in caretaker session and alert listeners.
+Patient and Hospital/Admin remain fictional emulator roles.
+
+Patient and Hospital/Admin reuse the existing Hospital emulator page.
+Only the selected page polls the hospital backend or starts a foreground
+location request. A started Android monitoring service continues when the
+user returns to the menu. A notification tap opens the caretaker screen,
+including a notification that launched the app. A foreground caretaker
+alert appears above the current page with an action to open it. The
+caretaker reader continues to verify account and incident access.
+
+## Build and install
+
+From `EFRPS/frontend`, build with the same caretaker Firebase and backend
+configuration as the earlier authenticated emergency APK:
+
+```cmd
+flutter build apk --debug --no-pub -t lib/main_presentation_demo.dart --dart-define=EFRPS_EMERGENCY_ALERT_PUSH=true --dart-define=EFRPS_PUSH_ENVIRONMENT=efrps-development-35b58 --dart-define=EFRPS_AUTH_ENROLLMENT_HTTP_BASE=http://127.0.0.1:18273 --dart-define=EFRPS_AUTH_ENROLLMENT_INSTALLATION_ID=auth-enroll-R5CRC06R39Y-v1 --dart-define=EFRPS_AUTH_ENROLLMENT_POLICY=proposed_default
+```
+
+The prepared named build is
+`frontend/build/app/outputs/flutter-apk/app-presentation-demo-debug.apk`.
+Install from `EFRPS` with the known USB serial, after checking that the phone
+is still listed as `device`:
+
+```cmd
+set "EFRPS_ADB=%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe"
+"%EFRPS_ADB%" devices -l
+"%EFRPS_ADB%" -s R5CRC06R39Y reverse tcp:18273 tcp:18273
+"%EFRPS_ADB%" -s R5CRC06R39Y reverse tcp:18274 tcp:18274
+"%EFRPS_ADB%" -s R5CRC06R39Y install -r "frontend\build\app\outputs\flutter-apk\app-presentation-demo-debug.apk"
+```
+
+## Manual rehearsal
+
+Reuse the saved Firestore emulator on 8280, caretaker backend on 18273 and
+shared Hospital backend on 18274. Follow the
+[shared monitoring procedure](SHARED_EMERGENCY_DEMO.md#shared-locked-phone-monitoring-run)
+with the presentation APK installed throughout.
+
+1. Open **Caretaker alerts**, sign in if required, and check that the
+   backend registration is active. Use the home icon to return to the menu.
+2. Open **Hospital / Admin** to register, approve or review demo hospitals.
+   Prepare and serve a fresh shared monitoring run after all setup is ready.
+3. Open **Patient monitoring**, start monitoring, wait for readiness and
+   lock the phone. Trigger the run from CMD and inspect the locked location
+   result using the existing shared commands.
+4. Unlock and use **Hospital / Admin** to acknowledge the assigned incident.
+   Return to **Caretaker alerts**, then press Home on the phone before the
+   shared push command if checking background notification delivery.
+5. Run each shared send command once within five minutes of preparation.
+   Tap the Android notification and confirm it opens the caretaker view.
+   Match the incident ID there, in the hospital acknowledgement and in the
+   family email.
+
+The shared synthetic fall, explicit send commands, expiry and single-attempt
+rules are the same as in the previous shared rehearsal. Physical sensor work
+is paused. This APK combines the emulator demonstration screens. Real
+Patient/Hospital/Admin authentication and automatic production delivery
+remain separate work.
+
+## Verification
+
+Scoped Flutter analysis and 27 checks across the presentation, hospital and
+authenticated emergency test files passed. The two new presentation widget
+tests used mocked Android and HTTP transports. They verified menu navigation,
+the retained caretaker identity, no monitoring-stop command on menu
+changes, and notification taps opening the caretaker view from another
+screen and at startup. The foreground-banner opening path also passed its
+targeted widget rerun.
+
+The debug APK built successfully. Offline inspection verified the EFRPS
+package, launcher, debug flag, the non-exported monitoring service and FCM
+auto-init disabled in the manifest. SHA-256 is
+`fa174b8b9f5b59d0d82a9a08e6b7f5a46d9d062c2b2b5607af13363adb897a7b`.
+The new APK still requires physical-device navigation and shared delivery
+rehearsal. The earlier shared-run receipt result belongs to the previous
+separate APKs.

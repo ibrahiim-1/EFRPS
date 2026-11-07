@@ -70,6 +70,7 @@ class AuthenticatedEmergencyAlertController extends ChangeNotifier {
   EmergencyAlertPushPayload? get banner => _banner;
   AuthorizedEmergencyIncident? get incident => _incident;
   AuthenticatedEmergencyPhase get phase => _phase;
+  String? get openedAlertKey => _pending?.dedupeKey;
 
   String? get _identityUid => switch (accountSession.state) {
     AccountSessionReady(:final identity) ||
