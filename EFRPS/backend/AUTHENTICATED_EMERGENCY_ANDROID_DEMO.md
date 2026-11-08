@@ -438,7 +438,14 @@ Coverage includes legacy compatibility, cross-incident and malformed-data
 refusal, wrong owner/ended link/disabled profile, changed run/name versions,
 late unlink, shared handoff/dispatch without writes or repeat sends, strict
 client parsing, no refresh flicker, and clearing on denied access/sign-out.
-This new projection has no physical-device/live-emulator result yet. See the
+At that implementation checkpoint the projection had no physical-device/
+live-emulator result. See the
 [shared manual checklist](SHARED_EMERGENCY_DEMO.md#caretaker-hospital-response-check--2026-11-09)
 and [presentation build record](PRESENTATION_ANDROID_DEMO.md#caretaker-hospital-response-view--2026-11-09).
 Hardware remains paused.
+
+The later [2026-11-09 shared phone report](SHARED_EMERGENCY_DEMO.md#caretaker-hospital-response-phone-result--2026-11-09)
+confirms user-observed Acknowledged, Preparing Response and Ambulance
+Dispatched in Caretaker, with matching Hospital/Caretaker incident ID and
+dispatch timestamp. It is user-reported evidence, not a new automated or
+agent-observed check; caretaker handoff and restart recovery remain separate.

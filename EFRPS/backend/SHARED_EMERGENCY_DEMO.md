@@ -460,9 +460,12 @@ no writes, and a later worker tick still has exactly one fake push and one
 fake email. It passed alongside 27 focused authorization/reader checks (28
 Python checks total). Flutter parsing/UI evidence is recorded in the
 [presentation update](PRESENTATION_ANDROID_DEMO.md#caretaker-hospital-response-view--2026-11-09).
-No new live receipt or physical-device status result was collected here.
+No live receipt or physical-device status result was collected at that
+implementation checkpoint. The later user-run result is recorded below.
 
-Manual check, pending; use the current presentation APK for all menu screens:
+Manual checklist; the response progression result is recorded below, while
+caretaker handoff and restart checks remain separate. Use the current
+presentation APK for all menu screens:
 
 1. Install the updated presentation APK with `adb install -r`. Restart the
    known caretaker backend in its own CMD 2 using the existing real-auth and
@@ -495,3 +498,47 @@ operator fixtures, and the fall is synthetic. Hospital names are read from
 the demo directory; GPS/contact fields and full response history are excluded
 from this caretaker projection. Real Hospital/Admin authentication, vehicle
 tracking and hardware remain outside this milestone; hardware stays paused.
+
+### Caretaker hospital response phone result — 2026-11-09
+
+The user reported installing the updated presentation APK and restarting
+caretaker backend 18273. Their CLI inspection found one active generation-6
+registration, and they separately reported the phone's binding check as
+Server generation 6 / Server active true. The old request passed to the
+inspector had no challenge document in the current saved emulator data;
+its false installation-match flag is not fresh challenge-confirmation
+evidence. No new enrollment was needed for the subsequent rehearsal.
+
+User-supplied preparation identifiers for the synthetic shared monitoring run:
+
+- Run: `377b016225c04878b0504ba449938e96`
+- Incident: `a486d20fffb58f5a7d8c3b34c8c118ae73edcb9e8eff8c3fcad73d5d0ee51388`
+
+After starting the automatic shared backend, the user reported
+`locked_phone` / `captured`, receipt of both the caretaker notification and
+family email, and a saved hospital acknowledgement. They then explicitly
+confirmed that the caretaker view correctly showed **Acknowledged**,
+**Preparing Response**, and **Ambulance Dispatched**. The full incident ID
+and dispatch timestamp matched between Hospital and Caretaker views.
+
+These are user-reported physical-phone/inbox/local-emulator results. No new
+screenshot, raw monitoring/provider inspection output or actual timestamp
+value was supplied. The current email's full incident-ID match, measured
+refresh latency, absence of duplicate attempts, and absence of flicker were
+not separately reported. The report does not establish real ambulance
+dispatch or arrival. It also does not cover hospital handoff or caretaker
+recovery after an app/backend restart in this run.
+
+This documentation-only checkpoint reuses the prior 28 focused Python fake
+checks, 27 mocked Flutter/presentation checks, clean scoped analysis and
+debug APK build. No unchanged checks or build were repeated. The agent did
+not access credentials, send messages, install the APK or operate the phone.
+Saved emulator data and running services were preserved; hardware is paused.
+
+Next planned manual boundary: on a fresh shared run, hospital A reports
+**Unable to Respond**, hospital B receives the same incident, and Caretaker
+must show B as assigned while naming A as the latest reporting hospital.
+Then B acknowledges/reports dispatch and its timestamp must match in both
+views. Reuse the existing APK; do not prepare until the setup is ready for
+the five-minute delivery window. This handoff check is not claimed passed
+by the single-hospital response progression above.

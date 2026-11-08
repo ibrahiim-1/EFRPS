@@ -254,8 +254,9 @@ Automated/fake evidence: 28 focused Python checks passed, including one
 real-processor/fake-provider shared integration. Across focused Flutter runs,
 27 distinct reader/UI/presentation checks passed; two nullable/typed fixture
 errors were corrected and only the affected tests rerun. Scoped analysis
-reported no issues. No new physical-phone, live-emulator or provider-receipt
-result is claimed for these fields.
+reported no issues. That implementation checkpoint collected no new
+physical-phone, live-emulator or provider-receipt result for these fields;
+the later manual result is recorded below.
 
 Build-only evidence: the updated debug APK built successfully and was copied
 to `frontend/build/app/outputs/flutter-apk/app-presentation-demo-debug.apk`.
@@ -265,8 +266,29 @@ debug flag, minimum SDK 24 and target SDK 36. The APK is generated/ignored,
 not committed or installed by the agent. No credentials were read or real
 messages sent, and no running services or saved emulator data were changed.
 
-Next manual boundary: install the updated named presentation APK, restart
-only the caretaker backend in CMD 2 with the existing configuration to load
+The initial manual procedure was to install the updated presentation APK,
+restart only the caretaker backend in CMD 2 with the existing configuration to load
 the version-2 reader, and verify a shared incident's hospital updates in
 Caretaker alerts. Preserve Firestore 8280 and the active registration. See the
 [shared checklist](SHARED_EMERGENCY_DEMO.md#caretaker-hospital-response-check--2026-11-09).
+
+### Caretaker response comparison phone result — 2026-11-09
+
+The user reported successful installation and caretaker backend restart,
+followed by a shared locked-phone rehearsal with captured location,
+notification/email receipt and saved hospital acknowledgement. They confirmed
+that Caretaker displayed **Acknowledged**, **Preparing Response**, and
+**Ambulance Dispatched**, with the same incident ID and exact dispatch
+timestamp as the Hospital view. The preparation identifiers and evidence
+limits are in the [shared phone record](SHARED_EMERGENCY_DEMO.md#caretaker-hospital-response-phone-result--2026-11-09).
+
+This is user-reported physical-device/local-emulator evidence, with no new
+screenshot or timestamp value supplied. Existing fake tests, analysis and
+APK build were reused; no suites or build were repeated for this
+documentation-only checkpoint. Hospital dispatch remains a reported action,
+not confirmed ambulance movement or arrival. Hardware remains paused.
+
+Next, manually verify caretaker handoff visibility on a fresh shared run:
+hospital A's inability must remain attributed to A while B becomes assigned
+to the same incident, followed by B's saved response/dispatch. This is planned
+work using the existing APK; it was not part of the completed comparison.
