@@ -183,8 +183,34 @@ IDs matched. This is user-reported physical-device/inbox evidence; final
 inspection output and timestamps were not supplied. The preparation IDs and
 evidence limits are in the [shared live record](SHARED_EMERGENCY_DEMO.md#shared-location-recovery-live-result--2026-11-08).
 
-The APK and prior automated/build evidence were reused; this checkpoint
-changes documentation only. Next, connect the existing hospital inability
-and ambulance-dispatch labels to durable shared-run response state and
-automatic handoff after an explicit inability to respond. Hardware remains
-paused, and ambulance dispatch must be identified as hospital-reported.
+The APK and prior automated/build evidence were reused; that checkpoint
+changed documentation only. The subsequent hospital response implementation
+is described below. Hardware remains paused.
+
+### Hospital response update — 2026-11-08
+
+The Hospital/Admin emulator page now records **Unable to Respond** and
+**Ambulance Dispatched** through the shared backend. Declining even after
+acknowledgement immediately offers the same incident to the next eligible
+hospital. The old hospital loses access; the UI displays its response receipt
+without retaining the next hospital's incident details. Response history
+preserves earlier hospital acknowledgement and preparation when the current
+offer changes. Only the assigned hospital can record either response.
+
+After acknowledgement, **Record Ambulance Dispatched** stores a persistent,
+hospital-reported timestamp. Patient and Admin can read it. The UI prevents
+later decline/preparation and distinguishes this report from vehicle
+arrival. Caretaker push/email are not repeated for these response updates;
+the authenticated caretaker reader has not gained hospital-status fields.
+
+Fifteen focused Python checks passed using fake providers, in-memory storage
+and loopback HTTP; one timed Firestore check was skipped. Ten mocked
+Flutter/presentation checks passed, and scoped analysis is clean. New phone
+decline, dispatch and restart checks remain pending. The updated debug build
+passed and was copied to the existing named presentation APK path. SHA-256:
+`0ac1ae8cc539b46024ec676d2b9408b814a55207258323601f5c4e49259c8bed`.
+Offline APK inspection confirmed the EFRPS package, launcher and debug flag.
+No installation or real send was performed by the agent. Use the focused
+[manual rehearsal](HOSPITAL_ADMIN_DEMO.md#hospital-response-updates--2026-11-08)
+with a fresh standalone location run before another live shared rehearsal.
+Hardware remains paused.

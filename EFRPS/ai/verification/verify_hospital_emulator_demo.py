@@ -87,6 +87,87 @@ class HospitalEmulatorDemoTest(unittest.TestCase):
             })
         self.assertIsNone(self.storage.get(self.workflow.path).data['assignedHospital'])
 
+    def test_unable_after_ack_hands_off_and_dispatch_survives_restart(self):
+        self.clock = FixedClock(self.clock.now())
+        with self.server() as port:
+            first = self.request(port, 'city')[1]
+            for actor in ('admin', 'patient', 'riverside'):
+                for action in ('unable_to_respond', 'ambulance_dispatched'):
+                    self.assertEqual(self.request(port, actor, action)[0], 403)
+            self.assertEqual(self.request(port, 'city', 'ambulance_dispatched')[0], 409)
+            self.assertEqual(self.request(port, 'city', 'acknowledge')[0], 200)
+            prepared = self.request(port, 'city', 'prepare')[1]
+            legacy = self.storage.get(self.workflow.path)
+            self.storage.commit([WriteOp(
+                self.workflow.path, {key: value for key, value in legacy.data.items() if key != 'responseHistory'},
+                expected_version=legacy.version,
+            )])
+            status, handed_off = self.request(port, 'city', 'unable_to_respond')
+            self.assertEqual((status, handed_off['incidentId'], handed_off['assignedHospital']),
+                             (200, self.incident, 'riverside'))
+            self.assertEqual(handed_off['recordedResponse']['status'], 'unable_to_respond')
+            self.assertNotIn('patientLocation', handed_off)
+            self.assertIsNone(handed_off['acknowledgedAt'])
+            self.assertIsNone(handed_off['preparingAt'])
+            self.assertEqual(handed_off['dispatchStatus'], 'awaiting_response')
+            self.assertEqual(handed_off['responseHistory'][:2], prepared['responseHistory'])
+            for action in ('view', 'acknowledge', 'prepare', 'unable_to_respond', 'ambulance_dispatched'):
+                self.assertEqual(self.request(port, 'city', action)[0], 403)
+            next_offer = self.request(port, 'riverside')[1]
+            self.assertEqual(next_offer['patientLocation'], first['patientLocation'])
+            self.assertEqual(self.request(port, 'riverside', 'ambulance_dispatched')[0], 409)
+            self.assertEqual(self.request(port, 'riverside', 'acknowledge')[0], 200)
+            status, dispatched = self.request(port, 'riverside', 'ambulance_dispatched')
+            self.assertEqual((status, dispatched['dispatchStatus']), (200, 'ambulance_dispatched'))
+            self.assertTrue(dispatched['dispatchedAt'])
+            self.assertIsNone(dispatched['preparingAt'])  # Preparing is an optional operational update.
+            self.assertEqual([entry['status'] for entry in dispatched['responseHistory']], [
+                'acknowledged', 'preparing_response', 'unable_to_respond', 'acknowledged', 'ambulance_dispatched',
+            ])
+            self.assertEqual(self.request(port, 'riverside', 'unable_to_respond')[0], 409)
+            self.assertEqual(self.request(port, 'riverside', 'prepare')[0], 409)
+            self.assertEqual(self.request(port, 'riverside', 'ambulance_dispatched'), (200, dispatched))
+        self.clock.advance(timedelta(seconds=61))
+        with self.server() as port:
+            self.assertEqual(self.request(port, 'riverside'), (200, dispatched))
+            self.assertEqual(self.request(port, 'patient')[1]['dispatchedAt'], dispatched['dispatchedAt'])
+            self.assertEqual(self.request(port, 'admin', 'assign', hospital='city')[0], 403)
+
+    def test_explicit_declines_exhaust_candidates_without_becoming_timeouts(self):
+        with self.server() as port:
+            self.assertEqual(self.request(port, 'city', 'unable_to_respond')[1]['assignedHospital'], 'riverside')
+            status, exhausted = self.request(port, 'riverside', 'unable_to_respond')
+            self.assertEqual((status, exhausted['incidentId'], exhausted['assignedHospital']), (200, self.incident, None))
+            self.assertEqual(exhausted['dispatchStatus'], 'no_hospital_accepted')
+            admin = self.request(port, 'admin')[1]
+            self.assertEqual(admin['noResponseHospitals'], [])
+            self.assertEqual([entry['hospitalId'] for entry in admin['responseHistory']], ['city', 'riverside'])
+            self.assertTrue(all(entry['status'] == 'unable_to_respond' for entry in admin['responseHistory']))
+            self.assertEqual(self.request(port, 'admin', 'assign', hospital='city')[0], 403)
+            self.assertEqual(self.request(port, 'riverside', 'unable_to_respond')[0], 403)
+
+    def test_dispatch_and_decline_race_commits_only_one_outcome(self):
+        self.clock = FixedClock(self.clock.now())
+        for winner in ('unable_to_respond', 'ambulance_dispatched'):
+            with self.subTest(winner=winner):
+                run = uuid.uuid4().hex
+                prepare_run(self.storage, run_id=run, clock=self.clock)
+                workflow = HospitalDemoWorkflow(self.storage, run, clock=self.clock.now)
+                workflow.execute(actor='city', action='acknowledge', run_id=run)
+
+                def race(_ops):
+                    self.storage.fail_before_commit = None
+                    workflow.execute(actor='city', action=winner, run_id=run)
+
+                self.storage.fail_before_commit = race
+                loser = 'ambulance_dispatched' if winner == 'unable_to_respond' else 'unable_to_respond'
+                with self.assertRaises(HospitalDemoRefused):
+                    workflow.execute(actor='city', action=loser, run_id=run)
+                saved = workflow.execute(actor='admin', action='view')
+                self.assertEqual(saved['assignedHospital'], 'riverside' if winner == 'unable_to_respond' else 'city')
+                self.assertEqual([entry['status'] for entry in saved['responseHistory']], ['acknowledged', winner])
+                self.assertEqual(saved['dispatchedAt'] is not None, winner == 'ambulance_dispatched')
+
     def test_concurrent_location_results_keep_the_automatic_winner(self):
         self.prepare_location_run()
         self.workflow = HospitalDemoWorkflow(self.storage, self.run, clock=self.clock.now)

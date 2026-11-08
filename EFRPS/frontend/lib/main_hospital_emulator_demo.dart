@@ -9,6 +9,7 @@ import 'core/push/io_push_bridge_transport.dart';
 import 'core/push/push_bridge_transport.dart';
 import 'core/theme/app_theme.dart';
 import 'features/admin/presentation/hospital_emulator_directory_page.dart';
+import 'features/hospital/data/hospital_response_status.dart';
 
 const _actors = {
   'admin': 'Admin',
@@ -73,6 +74,7 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
   _Incident? _incident;
   bool _busy = false;
   bool _refreshing = false;
+  bool _handoffRecorded = false;
   bool _showPatient = false;
   bool _startingMonitoring = false;
   String? _monitoringMessage;
@@ -193,6 +195,7 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
     bool quiet = false,
   }) async {
     if (!widget.active || _busy || (quiet && _refreshing)) return;
+    if (quiet && _handoffRecorded) return;
     final incident = _incident;
     final runId = incident?.runId;
     if (action != 'view' && runId == null) return;
@@ -206,12 +209,14 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
         _incident = null;
         _message = null;
         _busy = true;
+        _handoffRecorded = false;
       });
     }
     final version = _requestVersion;
     final requestedActor = _actor;
     _Incident? result;
     String? error;
+    bool handedOff = false;
     try {
       Map<String, Object?>? location;
       if (action == 'location' && incident != null) {
@@ -240,10 +245,22 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
       });
       if (!response.redirected && response.statusCode == 200) {
         result = _Incident.decode(response.bodyBytes);
-        if (action != 'view' && result.runId != runId) {
+        if (action != 'view' &&
+            (result.runId != runId || result.id != incident?.id)) {
           throw const FormatException('Run changed');
         }
-        if (requestedActor != 'admin' &&
+        if (action == 'unable_to_respond') {
+          final recorded = result.recordedResponse;
+          if (recorded?.hospitalId != requestedActor ||
+              recorded?.status != 'unable_to_respond') {
+            throw const FormatException('Missing hospital response');
+          }
+          error = result.assignedHospital == null
+              ? 'Unable to Respond recorded. No eligible hospital has accepted the incident.'
+              : 'Unable to Respond recorded. The incident was offered to the next eligible hospital.';
+          handedOff = true;
+          result = null;
+        } else if (requestedActor != 'admin' &&
             requestedActor != 'patient' &&
             result.assignedHospital != requestedActor) {
           throw const FormatException('Unexpected hospital');
@@ -280,6 +297,7 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
               };
       }
       _message = error;
+      _handoffRecorded = handedOff;
       _busy = false;
     });
     _requestPendingLocation();
@@ -452,6 +470,17 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
                     ? 'No response update saved'
                     : 'Preparing Response saved at ${incident.preparingAt}',
               ),
+              if (incident.dispatchedAt case final dispatchedAt?)
+                Text('Hospital-reported Ambulance Dispatched at $dispatchedAt'),
+              if (incident.dispatchedAt != null)
+                const Text(
+                  'This hospital report does not confirm vehicle arrival.',
+                ),
+              for (final response in incident.responseHistory)
+                Text(
+                  '${_hospitalNames[response.hospitalId] ?? response.hospitalId}: '
+                  '${response.label} — ${response.recordedAt} (hospital-reported)',
+                ),
               const SizedBox(height: 12),
               if (_actor == incident.assignedHospital &&
                   incident.acknowledgedAt == null)
@@ -461,11 +490,26 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
                 ),
               if (_actor == incident.assignedHospital &&
                   incident.acknowledgedAt != null &&
-                  incident.preparingAt == null)
+                  incident.preparingAt == null &&
+                  incident.dispatchedAt == null)
                 FilledButton(
                   onPressed: () => _request(action: 'prepare'),
                   child: const Text('Save Preparing Response'),
                 ),
+              if (_actor == incident.assignedHospital &&
+                  incident.dispatchedAt == null) ...[
+                if (incident.acknowledgedAt != null)
+                  FilledButton(
+                    onPressed: () => _request(action: 'ambulance_dispatched'),
+                    child: Text(
+                      'Record ${HospitalResponseStatus.ambulanceDispatched.label}',
+                    ),
+                  ),
+                OutlinedButton(
+                  onPressed: () => _request(action: 'unable_to_respond'),
+                  child: Text(HospitalResponseStatus.unableToRespond.label),
+                ),
+              ],
             ],
             const SizedBox(height: 12),
             OutlinedButton(
@@ -487,6 +531,9 @@ class _Incident {
     required this.assignedHospital,
     required this.acknowledgedAt,
     required this.preparingAt,
+    required this.dispatchedAt,
+    required this.responseHistory,
+    required this.recordedResponse,
     required this.responseDeadline,
     required this.noResponseHospitals,
     required this.noHospitalAccepted,
@@ -507,13 +554,15 @@ class _Incident {
     final hospital = body['assignedHospital'] as String?;
     final acknowledgedAt = body['acknowledgedAt'] as String?;
     final preparingAt = body['preparingAt'] as String?;
+    final dispatchedAt = body['dispatchedAt'] as String?;
     if (!RegExp(r'^[0-9a-f]{32}$').hasMatch(runId) ||
         !RegExp(r'^[0-9a-f]{64}$').hasMatch(id) ||
         (hospital != null &&
             !RegExp(
               r'^(city|riverside|hreg-[a-z0-9-]{1,80})$',
             ).hasMatch(hospital)) ||
-        (preparingAt != null && acknowledgedAt == null)) {
+        ((preparingAt != null || dispatchedAt != null) &&
+            acknowledgedAt == null)) {
       throw const FormatException('Invalid demo incident');
     }
     return _Incident(
@@ -527,6 +576,17 @@ class _Incident {
       assignedHospital: hospital,
       acknowledgedAt: acknowledgedAt,
       preparingAt: preparingAt,
+      dispatchedAt: dispatchedAt,
+      responseHistory: [
+        for (final entry
+            in (body['responseHistory'] as List<dynamic>? ?? const []))
+          _HospitalResponse.decode(entry as Map<String, dynamic>),
+      ],
+      recordedResponse: body['recordedResponse'] == null
+          ? null
+          : _HospitalResponse.decode(
+              body['recordedResponse'] as Map<String, dynamic>,
+            ),
       responseDeadline: body['responseDeadline'] as String?,
       noResponseHospitals:
           (body['noResponseHospitals'] as List<dynamic>?)?.cast<String>() ??
@@ -550,6 +610,9 @@ class _Incident {
   final String? assignedHospital;
   final String? acknowledgedAt;
   final String? preparingAt;
+  final String? dispatchedAt;
+  final List<_HospitalResponse> responseHistory;
+  final _HospitalResponse? recordedResponse;
   final String? responseDeadline;
   final List<String> noResponseHospitals;
   final bool noHospitalAccepted;
@@ -561,4 +624,37 @@ class _Incident {
   final bool monitoringSessionExpired;
   final Map<String, dynamic>? patientLocation;
   final String? locationReceivedAt;
+}
+
+class _HospitalResponse {
+  const _HospitalResponse(this.hospitalId, this.status, this.recordedAt);
+
+  factory _HospitalResponse.decode(Map<String, dynamic> body) {
+    final hospital = body['hospitalId'] as String;
+    final status = body['status'] as String;
+    final recordedAt = body['recordedAt'] as String;
+    if (!RegExp(
+          r'^(city|riverside|hreg-[a-z0-9-]{1,80})$',
+        ).hasMatch(hospital) ||
+        !const [
+          'acknowledged',
+          'preparing_response',
+          'unable_to_respond',
+          'ambulance_dispatched',
+        ].contains(status) ||
+        DateTime.tryParse(recordedAt) == null) {
+      throw const FormatException('Invalid hospital response');
+    }
+    return _HospitalResponse(hospital, status, recordedAt);
+  }
+
+  final String hospitalId;
+  final String status;
+  final String recordedAt;
+  String get label => switch (status) {
+    'acknowledged' => HospitalResponseStatus.acknowledged.label,
+    'preparing_response' => HospitalResponseStatus.preparingResponse.label,
+    'unable_to_respond' => HospitalResponseStatus.unableToRespond.label,
+    _ => HospitalResponseStatus.ambulanceDispatched.label,
+  };
 }

@@ -392,13 +392,37 @@ credentials, send messages or operate the phone. The three-minute demo
 session, five-minute delivery window, synthetic release and fictional
 Patient/Hospital/Admin roles remain. Hardware is paused.
 
-Next planned boundary: connect the existing hospital response labels
-**Unable to Respond** and **Ambulance Dispatched** to durable shared-incident
-updates. An explicit inability to respond should offer the same incident to
-the next eligible hospital, without Admin assignment. A dispatch record must
-remain an explicit hospital-reported status, distinct from acknowledgement
-and actual vehicle arrival. Start with concise fake-provider checks before
-any new phone rehearsal.
+The subsequent hospital response implementation below connects the existing
+**Unable to Respond** and **Ambulance Dispatched** labels to this same shared
+incident. New phone evidence for those statuses remains separate from this
+earlier successful location-recovery rehearsal.
+
+### Shared hospital response updates — 2026-11-08
+
+The existing shared Hospital server now persists hospital inability and
+ambulance-dispatch reports. An explicit inability immediately hands the
+same incident and captured location to the next eligible hospital, including
+after acknowledgement; it does not wait for another timeout or use Admin
+assignment. Response history is retained across offers. Only the currently
+assigned hospital can report dispatch, after acknowledgement, and the saved
+report is distinct from actual vehicle arrival.
+
+The new fake-provider integration verified that the first approved hospital
+acknowledged then declined, the next approved hospital acknowledged and
+reported dispatch, and a fresh workflow instance read the same saved incident
+and dispatch time. Another sender tick did not repeat either fake message;
+the original push payload, composed email and hospital response used one
+incident ID. No real credentials, OAuth requests, provider sends or phone
+interaction were performed by the agent. The earlier actual receipt result
+above remains separate evidence.
+
+The next manual check uses the updated presentation APK and a fresh
+standalone location run to verify decline/handoff, dispatch and reopening.
+It reuses the saved emulator, directory and caretaker server and does not
+send real push/email. See the [response policy and focused checks](HOSPITAL_ADMIN_DEMO.md#hospital-response-updates--2026-11-08).
+Hardware remains paused; real Hospital/Admin authentication, continuous
+production monitoring and ambulance-system integration remain outside this
+demo milestone.
 
 ### Email provider limits
 

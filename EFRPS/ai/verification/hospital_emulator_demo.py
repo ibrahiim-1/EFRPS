@@ -26,6 +26,8 @@ _FIELDS = {
     'assign': {'actor', 'action', 'runId', 'hospital'},
     'acknowledge': {'actor', 'action', 'runId'},
     'prepare': {'actor', 'action', 'runId'},
+    'unable_to_respond': {'actor', 'action', 'runId'},
+    'ambulance_dispatched': {'actor', 'action', 'runId'},
     'location': {'actor', 'action', 'runId', 'location'},
     'monitoring_ready': {'actor', 'action', 'runId', 'location'},
     'monitoring_health': {'actor', 'action', 'runId', 'location'},
@@ -157,7 +159,7 @@ def print_monitoring_snapshot(snapshot):
         raise HospitalDemoRefused('not_a_monitoring_run', 409)
     for field in (
         'incidentId', 'monitoringStatus', 'monitoringLocationSource',
-        'locationStatus', 'assignedHospital', 'acknowledgedAt',
+        'locationStatus', 'assignedHospital', 'acknowledgedAt', 'preparingAt', 'dispatchedAt',
         'dispatchStatus', 'monitoringLocationStatus', 'monitoringSessionExpired',
     ):
         print(f'{field}={snapshot.get(field)}')

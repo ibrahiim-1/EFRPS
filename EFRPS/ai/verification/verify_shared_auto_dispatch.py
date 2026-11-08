@@ -185,6 +185,31 @@ class AutomaticSharedDispatchTest(unittest.TestCase):
         self.assertEqual(len(self.fcm.payloads), 1)
         self.assertEqual(len(self.emails), 1)
 
+    def test_hospital_decline_and_dispatch_keep_shared_identity_without_resending(self):
+        for hospital, latitude in (('hreg-response-near', 33.71), ('hreg-response-next', 33.74)):
+            self.hospital.directory.submit(hospital, {
+                'name': hospital, 'email': 'demo@example.invalid', 'contact': '0211234567',
+                'address': 'Demo street', 'latitude': latitude, 'longitude': 73.05,
+            })
+            self.hospital.directory.update(hospital, 'review', 'approved')
+        self.trigger()
+        self.hospital.execute(actor='patient', action='monitoring_location', run_id=self.run, location={
+            'status': 'captured', 'latitude': 33.71, 'longitude': 73.05, 'accuracyM': 15,
+        })
+        self.worker().tick()
+        self.hospital.execute(actor='hreg-response-near', action='acknowledge', run_id=self.run)
+        self.hospital.execute(actor='hreg-response-near', action='unable_to_respond', run_id=self.run)
+        self.hospital.execute(actor='hreg-response-next', action='acknowledge', run_id=self.run)
+        self.hospital.execute(actor='hreg-response-next', action='ambulance_dispatched', run_id=self.run)
+        reopened = HospitalDemoWorkflow(self.storage, self.run, clock=self.clock.now, shared_emergency=True)
+        saved = reopened.execute(actor='patient', action='view')
+        self.assertEqual(saved['incidentId'], self.manifest['fallDocumentId'])
+        self.assertEqual(saved['assignedHospital'], 'hreg-response-next')
+        self.assertTrue(saved['dispatchedAt'])
+        self.worker().tick()
+        self.assertEqual([payload['fallDocumentId'] for payload in self.fcm.payloads], [saved['incidentId']])
+        self.assertEqual(self.emails, [('family@example.invalid', saved['incidentId'])])
+
     @unittest.skipIf(os.environ.get('EFRPS_SHARED_AUTO_TEST_HOST'), 'in-memory fault injection')
     def test_competing_workers_keep_one_attempt_per_channel(self):
         first, second = self.worker(), self.worker()

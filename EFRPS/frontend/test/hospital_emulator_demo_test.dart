@@ -16,6 +16,8 @@ class _DemoTransport implements PushBridgeTransport {
   String? assigned;
   String? acknowledged;
   String? preparing;
+  String? dispatched;
+  final responseHistory = <Map<String, Object?>>[];
   bool automatic = false;
   bool directoryEnabled = false;
   Map<String, dynamic>? registration;
@@ -37,6 +39,7 @@ class _DemoTransport implements PushBridgeTransport {
     final body = jsonDecode(utf8.decode(request.body)) as Map<String, dynamic>;
     final actor = body['actor'] as String;
     final action = body['action'] as String;
+    Map<String, Object?>? recorded;
     actions.add('$actor/$action');
     if (action != 'view') expectSync(body['runId'], runId);
     if (action == 'register') {
@@ -67,8 +70,36 @@ class _DemoTransport implements PushBridgeTransport {
     switch (action) {
       case 'acknowledge':
         acknowledged = '2026-11-06T00:00:00Z';
+        responseHistory.add({
+          'hospitalId': actor,
+          'status': 'acknowledged',
+          'recordedAt': acknowledged,
+        });
       case 'prepare':
         preparing = '2026-11-06T00:00:01Z';
+        responseHistory.add({
+          'hospitalId': actor,
+          'status': 'preparing_response',
+          'recordedAt': preparing,
+        });
+      case 'unable_to_respond':
+        recorded = {
+          'hospitalId': actor,
+          'status': 'unable_to_respond',
+          'recordedAt': '2026-11-08T00:00:02Z',
+        };
+        responseHistory.add(recorded);
+        assigned = actor == 'city' ? 'riverside' : null;
+        acknowledged = null;
+        preparing = null;
+        dispatched = null;
+      case 'ambulance_dispatched':
+        dispatched = '2026-11-08T00:00:03Z';
+        responseHistory.add({
+          'hospitalId': actor,
+          'status': 'ambulance_dispatched',
+          'recordedAt': dispatched,
+        });
       case 'location':
         expectSync(actor, 'patient');
         submittedLocation = body['location'] as Map<String, dynamic>;
@@ -82,10 +113,14 @@ class _DemoTransport implements PushBridgeTransport {
       'assignedHospital': assigned,
       'acknowledgedAt': acknowledged,
       'preparingAt': preparing,
+      'dispatchedAt': dispatched,
+      'responseHistory': responseHistory,
+      'recordedResponse': ?recorded,
       'locationStatus': ?locationStatus,
       'monitoringStatus': ?monitoringStatus,
       'monitoringLocationStatus': ?monitoringLocationStatus,
-      'patientLocation': ?patientLocation,
+      if (actor == assigned || actor == 'patient')
+        'patientLocation': ?patientLocation,
       if (patientLocation != null) 'locationReceivedAt': '2026-11-08T00:00:00Z',
       if (directoryEnabled)
         'hospitalOptions': [
@@ -170,6 +205,99 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('City Demo Hospital: No response'), findsOneWidget);
   });
+
+  testWidgets(
+    'hospital decline hands off and reported dispatch survives reopening',
+    (tester) async {
+      final transport = _DemoTransport()
+        ..assigned = 'city'
+        ..automatic = true
+        ..locationStatus = 'captured';
+      await tester.pumpWidget(HospitalEmulatorDemoApp(transport: transport));
+      await tester.pumpAndSettle();
+      Future<void> tap(String label) async {
+        final target = find.text(label);
+        if (target.evaluate().isEmpty) {
+          final actor = [
+            'Admin',
+            'Patient',
+            'City Demo Hospital',
+            'Riverside Care Hospital',
+          ].contains(label);
+          await tester.scrollUntilVisible(
+            target,
+            actor ? -300 : 300,
+            scrollable: find.byType(Scrollable).first,
+          );
+        }
+        await tester.ensureVisible(target);
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+
+      await tap('City Demo Hospital');
+      expect(find.text('Record Ambulance Dispatched'), findsNothing);
+      await tap('Acknowledge incident');
+      await tap('Save Preparing Response');
+      await tap('Unable to Respond');
+      expect(
+        find.textContaining(
+          'Unable to Respond recorded. The incident was offered',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining(_fall), findsNothing);
+      final actionsAfterHandoff = transport.actions.length;
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      expect(transport.actions.length, actionsAfterHandoff);
+      await tap('Admin');
+      expect(
+        find.text('Assigned hospital: Riverside Care Hospital'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('City Demo Hospital: Unable to Respond'),
+        findsOneWidget,
+      );
+      expect(find.text('Not acknowledged'), findsOneWidget);
+      await tap('City Demo Hospital');
+      expect(find.textContaining('Access denied'), findsOneWidget);
+      await tap('Riverside Care Hospital');
+      await tap('Acknowledge incident');
+      await tap('Record Ambulance Dispatched');
+      expect(
+        find.textContaining('Hospital-reported Ambulance Dispatched at'),
+        findsOneWidget,
+      );
+      expect(find.text('Unable to Respond'), findsNothing);
+      expect(find.text('Save Preparing Response'), findsNothing);
+      expect(find.text('Record Ambulance Dispatched'), findsNothing);
+      expect(
+        find.text('This hospital report does not confirm vehicle arrival.'),
+        findsOneWidget,
+      );
+      await tap('Patient');
+      expect(
+        find.textContaining('Hospital-reported Ambulance Dispatched at'),
+        findsOneWidget,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(HospitalEmulatorDemoApp(transport: transport));
+      await tester.pumpAndSettle();
+      await tap('Riverside Care Hospital');
+      expect(
+        find.textContaining('Hospital-reported Ambulance Dispatched at'),
+        findsOneWidget,
+      );
+      expect(
+        transport.actions.where(
+          (action) => action == 'riverside/ambulance_dispatched',
+        ),
+        hasLength(1),
+      );
+    },
+  );
 
   testWidgets(
     'permission denial pauses hospital routing without Admin assignment',

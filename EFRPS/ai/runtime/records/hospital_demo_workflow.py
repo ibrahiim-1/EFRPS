@@ -97,6 +97,8 @@ class HospitalDemoWorkflow:
             'assignedHospital': None,
             'acknowledgedAt': None,
             'preparingAt': None,
+            'dispatchedAt': None,
+            'responseHistory': [],
         }
         if candidates is not None:
             state['dispatch'] = {
@@ -138,7 +140,7 @@ class HospitalDemoWorkflow:
     @staticmethod
     def _advance(current: dict, now: datetime, eligible: dict | None = None) -> dict:
         dispatch = current.get('dispatch')
-        if dispatch is None or current['acknowledgedAt'] is not None:
+        if dispatch is None or current['acknowledgedAt'] is not None or current.get('dispatchedAt') is not None:
             return current
         assigned, deadline = current['assignedHospital'], dispatch['deadline']
         if assigned is not None and (eligible is None or assigned in eligible) and (
@@ -147,13 +149,14 @@ class HospitalDemoWorkflow:
             return current
         expired = dispatch['noResponse']
         skipped = dispatch.get('skipped', [])
+        unable = dispatch.get('unableToRespond', [])
         if assigned is not None and deadline is not None and format_alert_created_at(now) >= deadline:
             expired = [*expired, assigned]
         elif assigned is not None:
             skipped = [*skipped, assigned]
         remaining = []
         for candidate in dispatch['candidates']:
-            if candidate in expired or candidate in skipped:
+            if candidate in expired or candidate in skipped or candidate in unable:
                 continue
             if eligible is not None and candidate not in eligible:
                 skipped = [*skipped, candidate]
@@ -195,6 +198,25 @@ class HospitalDemoWorkflow:
             ops.append(self.directory.eligibility_guard(assigned, registrations[assigned]))
         self.storage.commit(ops)
 
+    @staticmethod
+    def _record_response(current: dict, updated: dict, actor: str, status: str, now: datetime):
+        history = list(current.get('responseHistory', []))
+        # Preserve exact stored timestamps from older runs when a new response is recorded.
+        for field, prior_status in (
+            ('acknowledgedAt', 'acknowledged'), ('preparingAt', 'preparing_response'),
+            ('dispatchedAt', 'ambulance_dispatched'),
+        ):
+            if current.get(field) is not None:
+                previous = {'hospitalId': current['assignedHospital'], 'status': prior_status,
+                            'recordedAt': current[field]}
+                if previous not in history:
+                    history.append(previous)
+        entry = {'hospitalId': actor, 'status': status, 'recordedAt': format_alert_created_at(now)}
+        if entry not in history:
+            history.append(entry)
+        updated['responseHistory'] = history
+        return entry
+
     def execute(
         self, *, actor: str, action: str, run_id: str | None = None,
         hospital: str | None = None, location: dict | None = None,
@@ -202,11 +224,12 @@ class HospitalDemoWorkflow:
         if action == 'assign':
             raise HospitalDemoRefused('manual_assignment_removed', 403)
         location_actions = ('location', 'monitoring_location', 'monitoring_ready', 'monitoring_health')
-        if action not in ('view', 'acknowledge', 'prepare', *location_actions):
+        response_actions = ('acknowledge', 'prepare', 'unable_to_respond', 'ambulance_dispatched')
+        if action not in ('view', *response_actions, *location_actions):
             raise HospitalDemoRefused('invalid_request')
         if action != 'view' and run_id != self.run_id:
             raise HospitalDemoRefused('run_changed', 409)
-        if action in ('acknowledge', 'prepare') and actor in (ADMIN, PATIENT):
+        if action in response_actions and actor in (ADMIN, PATIENT):
             raise HospitalDemoRefused('access_denied', 403)
         if action in location_actions and actor != PATIENT:
             raise HospitalDemoRefused('access_denied', 403)
@@ -258,6 +281,11 @@ class HospitalDemoWorkflow:
                 continue
 
             updated = dict(current)
+            recorded_response = None
+            if current.get('dispatchedAt') is not None and (
+                action == 'unable_to_respond' or action == 'prepare' and current['preparingAt'] is None
+            ):
+                raise HospitalDemoRefused('already_dispatched', 409)
             if action == 'monitoring_ready':
                 if monitoring is None or monitoring['status'] == 'triggered':
                     raise HospitalDemoRefused('monitoring_already_triggered', 409)
@@ -302,11 +330,30 @@ class HospitalDemoWorkflow:
                     raise HospitalDemoRefused('location_already_resolved', 409)
             elif action == 'acknowledge' and current['acknowledgedAt'] is None:
                 updated['acknowledgedAt'] = format_alert_created_at(now)
+                self._record_response(current, updated, actor, 'acknowledged', now)
             elif action == 'prepare':
                 if current['acknowledgedAt'] is None:
                     raise HospitalDemoRefused('acknowledgement_required', 409)
                 if current['preparingAt'] is None:
                     updated['preparingAt'] = format_alert_created_at(now)
+                    self._record_response(current, updated, actor, 'preparing_response', now)
+            elif action == 'ambulance_dispatched':
+                if current['acknowledgedAt'] is None:
+                    raise HospitalDemoRefused('acknowledgement_required', 409)
+                if current.get('dispatchedAt') is None:
+                    updated['dispatchedAt'] = format_alert_created_at(now)
+                    self._record_response(current, updated, actor, 'ambulance_dispatched', now)
+            elif action == 'unable_to_respond':
+                dispatch = current.get('dispatch')
+                if dispatch is None:
+                    raise HospitalDemoRefused('automatic_routing_required', 409)
+                recorded_response = self._record_response(current, updated, actor, 'unable_to_respond', now)
+                updated.update(assignedHospital=None, acknowledgedAt=None, preparingAt=None, dispatchedAt=None)
+                updated['dispatch'] = {
+                    **dispatch, 'deadline': None,
+                    'unableToRespond': [*dispatch.get('unableToRespond', []), actor],
+                }
+                updated = self._advance(updated, now, eligible)
 
             if updated != current:
                 try:
@@ -320,10 +367,17 @@ class HospitalDemoWorkflow:
                 'assignedHospital': updated['assignedHospital'],
                 'acknowledgedAt': updated['acknowledgedAt'],
                 'preparingAt': updated['preparingAt'],
+                'dispatchedAt': updated.get('dispatchedAt'),
+                'responseHistory': updated.get('responseHistory', []),
             }
+            if recorded_response is not None:
+                # The declining hospital loses access to the new offer and location.
+                result['recordedResponse'] = recorded_response
             if dispatch := updated.get('dispatch'):
                 deadline = dispatch['deadline']
-                if updated['acknowledgedAt'] is not None:
+                if updated.get('dispatchedAt') is not None:
+                    status, deadline = 'ambulance_dispatched', None
+                elif updated['acknowledgedAt'] is not None:
                     status, deadline = 'acknowledged', None
                 elif deadline is not None:
                     status = 'awaiting_response'

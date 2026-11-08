@@ -43,6 +43,65 @@ employee is absent, reassign an exhausted hospital manually, or claim that an
 ambulance has been dispatched. Older synthetic non-monitoring commands now
 use an explicitly injected fictional location to exercise automatic routing.
 
+### Hospital response updates — 2026-11-08
+
+The shared and standalone Hospital emulator backend now accepts
+`unable_to_respond` and `ambulance_dispatched` responses from the currently
+assigned fictional hospital only. Admin and Patient cannot record them. The
+screen reuses the existing **Unable to Respond** and **Ambulance Dispatched**
+labels, and the backend keeps hospital ID, status and UTC timestamp in
+`responseHistory`. Existing saved acknowledgement/preparation timestamps are
+preserved when an older run first records a new response.
+
+**Unable to Respond** is allowed before acknowledgement, or after
+acknowledgement/preparation. It atomically records the response, excludes that
+hospital from further offers, clears the current offer's acknowledgement and
+preparation, and offers the same incident/location to the next eligible
+hospital with a fresh 60-second window. Past responses remain in history.
+The declining hospital receives a receipt without the next offer's patient
+coordinates, then loses incident access. Repeated old-hospital requests cannot
+modify the new offer. If no candidate remains, the state is
+`no_hospital_accepted`; manual assignment remains refused. Explicit inability
+is recorded separately from a hospital that timed out with no response.
+
+**Record Ambulance Dispatched** requires acknowledgement; Preparing Response
+is optional. The backend saves `dispatchedAt` once. Repeated dispatch requests
+preserve the timestamp/history, and the incident cannot subsequently be
+declined or handed off by the timeout worker. A new Preparing Response after
+dispatch is refused. Dispatch and inability racing against each other use
+the existing version checks so only one outcome commits.
+
+Admin, Patient and the assigned hospital can read the recorded response
+history and dispatch timestamp. The UI labels dispatch as hospital-reported
+and does not claim vehicle arrival. This does not send an instruction to an
+ambulance system, and it does not add hospital-status updates to the separate
+authenticated caretaker incident reader. Shared push/email remain the
+original emergency messages and are not resent for these hospital updates.
+
+Fifteen focused Python checks passed with in-memory storage, loopback HTTP
+and fake providers; one pre-existing timed Firestore check was skipped.
+Coverage includes response authorization, immediate handoff after acceptance,
+access loss, candidate exhaustion, dispatch idempotency and restart readback,
+older-schema timestamp preservation, competing outcomes and stable shared IDs
+without duplicate fake sends. Ten Flutter/presentation checks passed with
+mocked HTTP/Android channels, including the response journey, history,
+Patient visibility, dispatch controls and reopening. The scrolling helper in
+the new widget journey was corrected and only that failed case was rerun.
+Scoped analysis passed. No new live-emulator or physical-device response
+check has been performed. The updated APK build is tracked in the
+[presentation document](PRESENTATION_ANDROID_DEMO.md#hospital-response-update--2026-11-08).
+
+For the next manual check, use the updated presentation APK and restart only
+Hospital backend 18274 with a fresh `--prepare-location` run and the existing
+approved/active directory. Patient captures location in the foreground;
+there is no monitoring-session timer or real delivery in this standalone
+test. At the first assigned hospital, acknowledge, optionally save Preparing
+Response, then choose **Unable to Respond**. Check the same ID at the next
+assigned hospital and access denial at the previous one. Acknowledge at the
+new hospital and record **Ambulance Dispatched**. Verify the timestamp/history
+in Patient and after reopening the app/backend with the same run. The saved
+emulator and caretaker server stay running. Hardware remains paused.
+
 ### Focused verification and phone rehearsal
 
 Twenty Python checks passed with in-memory storage, loopback HTTP and fake
@@ -116,11 +175,10 @@ output and acknowledgement timestamps were not supplied. See the
 for the preparation IDs and remaining evidence limits.
 
 This documentation-only checkpoint reuses the previous tests and APK build.
-Next, persist hospital **Unable to Respond** and **Ambulance Dispatched**
-updates in the shared emulator flow, with automatic next-hospital handoff
-after an explicit inability to respond. The existing preview already defines
-these labels; the shared emulator currently saves acknowledgement and
-preparation only. Hardware remains paused.
+The later hospital response update above connects **Unable to Respond** and
+**Ambulance Dispatched** to durable shared-emulator state. Its own phone
+verification remains separate from this earlier location-recovery result.
+Hardware remains paused.
 
 ## Historical demo milestones
 
