@@ -572,4 +572,10 @@ must obtain fresh server authorization for the current account/relationship
 before showing incident or hospital data, and must not restore a cached
 authorized view or resend notifications. Begin with focused fake tests for
 restart/reopen, wrong account and ended relationship, then a short phone check.
-This recovery behavior is planned, not implemented or verified here.
+That handoff checkpoint did not implement or verify recovery. The subsequent
+[Recent emergencies implementation](AUTHENTICATED_EMERGENCY_ANDROID_DEMO.md#recent-emergencies-implementation--2026-11-09)
+now adds a bounded, owner-authorized recent list and a fresh incident/hospital
+read on open. Fake fresh/recreated-app tests passed; its phone restart check
+remains pending. Use an existing completed shared incident for
+[that check](PRESENTATION_ANDROID_DEMO.md#recent-emergencies-update--2026-11-09);
+no new fixture, FCM send or email is required. Hardware remains paused.

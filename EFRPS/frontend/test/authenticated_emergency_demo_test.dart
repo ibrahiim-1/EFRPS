@@ -90,11 +90,39 @@ Map<String, dynamic> _withHospital() => {
 AuthorizedEmergencyIncident _incident() =>
     parseAuthorizedEmergencyIncident(_body(), uid: _uid, payload: _payload);
 
-class _Reader implements EmergencyIncidentReader {
+Map<String, dynamic> _recentBody() => {
+  'schemaVersion': 1,
+  'projectId': 'efrps-development-35b58',
+  'ownerUid': _uid,
+  'items': [
+    {
+      'pushDispatchId': _payload.pushDispatchId,
+      'linkId': _payload.linkId,
+      'fallDocumentId': _payload.fallDocumentId,
+      'patientId': 'patient-fixture',
+      'createdAt': '2026-11-09T10:00:00.000000Z',
+    },
+  ],
+};
+
+class _Reader implements EmergencyIncidentReader, RecentEmergencyReader {
   final calls = <String>[];
   bool fail = false;
   Map<String, dynamic>? response;
   Completer<AuthorizedEmergencyIncident>? pending;
+  Completer<List<RecentEmergencyItem>>? pendingRecent;
+  bool recentFail = false;
+  int recentCalls = 0;
+  @override
+  Future<List<RecentEmergencyItem>> recent({required String uid}) async {
+    recentCalls++;
+    final wait = pendingRecent;
+    pendingRecent = null;
+    if (wait != null) return wait.future;
+    if (recentFail) throw const EmergencyIncidentReadFailure();
+    return parseRecentEmergencies(_recentBody(), uid: uid);
+  }
+
   @override
   Future<AuthorizedEmergencyIncident> read({
     required String uid,
@@ -215,6 +243,166 @@ Future<void> _pump(WidgetTester tester) async {
 }
 
 void main() {
+  test(
+    'recent parser rejects wrong owner, extra/private fields, duplicates and oversized lists',
+    () {
+      for (final change in <void Function(Map<String, dynamic>)>[
+        (body) => body['ownerUid'] = 'other-owner',
+        (body) => body['schemaVersion'] = 1.0,
+        (body) => (body['items'] as List).first['patientId'] = '../private',
+        (body) => (body['items'] as List).first['url'] = 'http://other',
+        (body) => (body['items'] as List).add((body['items'] as List).first),
+        (body) =>
+            body['items'] = List.filled(21, (body['items'] as List).first),
+      ]) {
+        final body = _recentBody();
+        change(body);
+        expect(
+          () => parseRecentEmergencies(body, uid: _uid),
+          throwsA(isA<EmergencyIncidentReadFailure>()),
+        );
+      }
+    },
+  );
+
+  testWidgets(
+    'fresh app opens recent incident and current hospital without any FCM message',
+    (tester) async {
+      final h = _Harness();
+      addTearDown(h.dispose);
+      h.reader.response = _withHospital();
+      await tester.pumpWidget(AuthenticatedEnrollmentDemoApp(scope: h.scope));
+      await _pump(tester);
+      expect(h.reader.calls, isEmpty);
+      await tester.ensureVisible(find.text('Load recent emergencies'));
+      await tester.tap(find.text('Load recent emergencies'));
+      await _pump(tester);
+      expect(h.reader.recentCalls, 1);
+      expect(
+        h.reader.calls,
+        isEmpty,
+      ); // Listing never opens/caches authorized details.
+      await tester.ensureVisible(find.text('Open incident fall-fixture'));
+      await tester.tap(find.text('Open incident fall-fixture'));
+      await _pump(tester);
+      expect(h.reader.calls, [_uid]);
+      expect(
+        h.controller.incident!.hospital!.assignedHospital!.name,
+        'Care City',
+      );
+      expect(
+        h.controller.incident!.hospital!.dispatchedAt,
+        '2026-11-09T10:00:00.000000Z',
+      );
+      h.controller.closeIncident();
+      h.reader.fail = true; // A relationship ended after discovery.
+      h.controller.openRecent(h.controller.recentItems.single);
+      await _pump(tester);
+      expect(h.controller.incident, isNull);
+      expect(h.controller.recentItems, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'late recent response after sign-out cannot restore another account list',
+    (tester) async {
+      final h = _Harness();
+      addTearDown(h.dispose);
+      await _pump(tester);
+      final pending = Completer<List<RecentEmergencyItem>>();
+      h.reader.pendingRecent = pending;
+      final loading = h.controller.loadRecent();
+      await h.scope.authSession.signOut();
+      await _pump(tester);
+      h.profiles.profiles['other-owner'] = const AccountProfile(
+        uid: 'other-owner',
+        email: 'other@example.invalid',
+        displayName: 'Other caretaker',
+        role: AccountRole.caretaker,
+        status: AccountStatus.active,
+      );
+      h.auth.restoreIdentity(const AuthenticatedIdentity(uid: 'other-owner'));
+      await _pump(tester);
+      pending.complete(parseRecentEmergencies(_recentBody(), uid: _uid));
+      await loading;
+      expect(h.controller.recentItems, isEmpty);
+      expect(h.controller.incident, isNull);
+    },
+  );
+
+  testWidgets(
+    'recent failure and backgrounding clear prior list instead of displaying stale rows',
+    (tester) async {
+      final h = _Harness();
+      addTearDown(h.dispose);
+      await _pump(tester);
+      await h.controller.loadRecent();
+      expect(h.controller.recentItems.length, 1);
+      h.controller.setForeground(false);
+      expect(h.controller.recentItems, isEmpty);
+      h.controller.setForeground(true);
+      h.reader.recentFail = true;
+      await h.controller.loadRecent();
+      expect(h.controller.recentItems, isEmpty);
+      expect(h.controller.recentPhase, RecentEmergencyPhase.unavailable);
+    },
+  );
+
+  testWidgets(
+    'recreated app scope can reload and reopen the same server incident without notification replay',
+    (tester) async {
+      for (var startup = 0; startup < 2; startup++) {
+        final h = _Harness();
+        try {
+          h.reader.response = _withHospital();
+          await tester.pumpWidget(
+            AuthenticatedEnrollmentDemoApp(scope: h.scope),
+          );
+          await _pump(tester);
+          expect(h.controller.incident, isNull);
+          expect(h.controller.recentItems, isEmpty);
+          await h.controller.loadRecent();
+          h.controller.openRecent(h.controller.recentItems.single);
+          await _pump(tester);
+          expect(h.controller.incident!.alert.fallDocumentId, 'fall-fixture');
+          expect(
+            h.controller.incident!.hospital!.dispatchedAt,
+            '2026-11-09T10:00:00.000000Z',
+          );
+          expect(h.reader.calls, [_uid]);
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await h.dispose();
+        }
+      }
+    },
+  );
+
+  test(
+    'recent HTTP uses the same credential fence and releases its credential',
+    () async {
+      final credentials = _Credentials();
+      final transport = _Transport()..response = _recentBody();
+      final reader = HttpEmergencyIncidentReader(
+        base: Uri.parse('http://127.0.0.1:18273'),
+        credentials: credentials,
+        transport: transport,
+      );
+      expect(
+        (await reader.recent(uid: _uid)).single.payload.fallDocumentId,
+        'fall-fixture',
+      );
+      expect(transport.calls.single.url.path, '/v1/emergency-incidents:recent');
+      expect(jsonDecode(utf8.decode(transport.calls.single.body)), isEmpty);
+      expect(credentials.credential.released, true);
+      transport.redirected = true;
+      await expectLater(
+        reader.recent(uid: _uid),
+        throwsA(isA<EmergencyIncidentReadFailure>()),
+      );
+    },
+  );
+
   test(
     'versioned hospital projection binds patient/incident and recorded dispatch',
     () {

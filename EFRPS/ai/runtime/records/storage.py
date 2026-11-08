@@ -36,6 +36,10 @@ class WriteOp:
 
 
 class RecordStorage(Protocol):
+    def recent_emergency_alerts(self, caretaker_id: str) -> list[tuple[str, StoredDocument]]:
+        """Newest 20 owner-filtered alert candidates, with full relative paths."""
+        ...
+
     def get(self, path: str) -> Optional[StoredDocument]:
         ...
 
@@ -70,6 +74,16 @@ class InMemoryRecordStorage:
         if data is None:
             return None
         return StoredDocument(data=deepcopy(data), version=str(self._versions[path]))
+
+    def recent_emergency_alerts(self, caretaker_id: str) -> list[tuple[str, StoredDocument]]:
+        candidates = []
+        for path, data in self._docs.items():
+            parts = path.split('/')
+            if (len(parts) == 4 and parts[0] == 'relationships' and parts[2] == 'emergencyAlerts'
+                    and data.get('caretakerId') == caretaker_id and isinstance(data.get('createdAt'), str)):
+                candidates.append((path, self.get(path)))
+        candidates.sort(key=lambda item: (item[1].data['createdAt'], item[0]), reverse=True)
+        return candidates[:20]
 
     def list_documents(self, collection_path: str) -> list[tuple[str, StoredDocument]]:
         prefix = collection_path.strip('/') + '/'

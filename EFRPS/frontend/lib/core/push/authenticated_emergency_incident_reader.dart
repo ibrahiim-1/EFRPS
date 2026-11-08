@@ -35,9 +35,84 @@ abstract class EmergencyIncidentReader {
   });
 }
 
+class RecentEmergencyItem {
+  const RecentEmergencyItem._({
+    required this.payload,
+    required this.patientId,
+    required this.createdAt,
+  });
+  final EmergencyAlertPushPayload payload;
+  final String patientId;
+  final String createdAt;
+}
+
+abstract class RecentEmergencyReader {
+  Future<List<RecentEmergencyItem>> recent({required String uid});
+}
+
+List<RecentEmergencyItem> parseRecentEmergencies(
+  Object? value, {
+  required String uid,
+}) {
+  try {
+    const keys = {'schemaVersion', 'projectId', 'ownerUid', 'items'};
+    if (value is! Map<String, dynamic> ||
+        value.length != keys.length ||
+        value.keys.any((key) => !keys.contains(key)) ||
+        value['schemaVersion'] is! int ||
+        value['schemaVersion'] != 1 ||
+        value['projectId'] != kEnrollmentHttpProjectId ||
+        value['ownerUid'] != uid ||
+        value['items'] is! List ||
+        (value['items'] as List).length > 20) {
+      throw const EmergencyIncidentReadFailure();
+    }
+    const rowKeys = {
+      'pushDispatchId',
+      'linkId',
+      'fallDocumentId',
+      'patientId',
+      'createdAt',
+    };
+    final out = <RecentEmergencyItem>[];
+    final seen = <String>{};
+    String? previous;
+    for (final row in value['items'] as List) {
+      if (row is! Map<String, dynamic> ||
+          row.length != rowKeys.length ||
+          row.keys.any((key) => !rowKeys.contains(key)) ||
+          ['pushDispatchId', 'linkId', 'fallDocumentId', 'patientId'].any(
+            (key) =>
+                row[key] is! String || !enrollmentSafeId(row[key] as String),
+          )) {
+        throw const EmergencyIncidentReadFailure();
+      }
+      final payload = parseEmergencyAlertPushPayload(row);
+      final created = requireFixedPrecisionUtcCreatedAt(row['createdAt']).$1;
+      if (payload == null ||
+          !seen.add('${payload.linkId}/${payload.fallDocumentId}') ||
+          (previous != null && created.compareTo(previous) > 0)) {
+        throw const EmergencyIncidentReadFailure();
+      }
+      previous = created;
+      out.add(
+        RecentEmergencyItem._(
+          payload: payload,
+          patientId: row['patientId'] as String,
+          createdAt: created,
+        ),
+      );
+    }
+    return List.unmodifiable(out);
+  } catch (_) {
+    throw const EmergencyIncidentReadFailure();
+  }
+}
+
 /// Real account credential; local, read-only incident backend on 18273 only.
 /// No retry, credential discovery, URL navigation or Firestore admin access.
-class HttpEmergencyIncidentReader implements EmergencyIncidentReader {
+class HttpEmergencyIncidentReader
+    implements EmergencyIncidentReader, RecentEmergencyReader {
   HttpEmergencyIncidentReader({
     required this.base,
     required this.credentials,
@@ -66,6 +141,39 @@ class HttpEmergencyIncidentReader implements EmergencyIncidentReader {
   Future<AuthorizedEmergencyIncident> read({
     required String uid,
     required EmergencyAlertPushPayload payload,
+  }) async {
+    return parseAuthorizedEmergencyIncident(
+      await _request(
+        uid: uid,
+        path: '/v1/emergency-incidents:read',
+        body: {
+          'pushDispatchId': payload.pushDispatchId,
+          'linkId': payload.linkId,
+          'fallDocumentId': payload.fallDocumentId,
+          'viewVersion': 2,
+        },
+      ),
+      uid: uid,
+      payload: payload,
+      expectedVersion: 2,
+    );
+  }
+
+  @override
+  Future<List<RecentEmergencyItem>> recent({required String uid}) async =>
+      parseRecentEmergencies(
+        await _request(
+          uid: uid,
+          path: '/v1/emergency-incidents:recent',
+          body: {},
+        ),
+        uid: uid,
+      );
+
+  Future<Object?> _request({
+    required String uid,
+    required String path,
+    required Map<String, dynamic> body,
   }) async {
     final watch = Stopwatch()..start();
     Duration remaining() {
@@ -99,19 +207,12 @@ class HttpEmergencyIncidentReader implements EmergencyIncidentReader {
       final response = await transport
           .send(
             PushBridgeRequest(
-              url: base.replace(path: '/v1/emergency-incidents:read'),
+              url: base.replace(path: path),
               headers: {
                 'Authorization': 'Bearer $token',
                 'Content-Type': 'application/json',
               },
-              body: utf8.encode(
-                jsonEncode({
-                  'pushDispatchId': payload.pushDispatchId,
-                  'linkId': payload.linkId,
-                  'fallDocumentId': payload.fallDocumentId,
-                  'viewVersion': 2,
-                }),
-              ),
+              body: utf8.encode(jsonEncode(body)),
               timeout: remaining(),
               maxResponseBytes: 32768,
             ),
@@ -123,12 +224,7 @@ class HttpEmergencyIncidentReader implements EmergencyIncidentReader {
           response.bodyBytes.length > 32768) {
         throw const EmergencyIncidentReadFailure();
       }
-      return parseAuthorizedEmergencyIncident(
-        jsonDecode(utf8.decode(response.bodyBytes)),
-        uid: uid,
-        payload: payload,
-        expectedVersion: 2,
-      );
+      return jsonDecode(utf8.decode(response.bodyBytes));
     } catch (_) {
       throw const EmergencyIncidentReadFailure();
     } finally {

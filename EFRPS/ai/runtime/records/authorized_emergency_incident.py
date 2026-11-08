@@ -1,6 +1,6 @@
 """Read-only local incident view behind the selected real-Auth verifier.
 
-No list/proof/token endpoint. Opaque push IDs do not authorize access. Current
+No proof/token endpoint. Opaque push IDs do not authorize access. Current
 profiles and the exact original relationship must still permit the read.
 """
 
@@ -23,6 +23,8 @@ READ_ACTION = 'read_emergency_incident'
 READ_PATH = '/v1/emergency-incidents:read'
 BINDING_READ_ACTION = 'read_owned_device_binding'
 BINDING_READ_PATH = '/v1/device-registrations:read'
+RECENT_ACTION = 'list_recent_emergencies'
+RECENT_PATH = '/v1/emergency-incidents:recent'
 _FIELDS = frozenset({'pushDispatchId', 'linkId', 'fallDocumentId'})
 _FALL_FIELDS = frozenset({
     'schemaVersion', 'patientId', 'sourceNamespace', 'sourceRecordKey',
@@ -37,16 +39,58 @@ class AuthorizedEmergencyIncidentService:
         self.storage = storage
 
     def handle(self, action, *, id_token, body):
-        if action not in (READ_ACTION, BINDING_READ_ACTION):
+        if action not in (READ_ACTION, BINDING_READ_ACTION, RECENT_ACTION):
             return self.enrollment.handle(action, id_token=id_token, body=body)
         try:
             # Reuse the selected verifier, including revocation and UID guard.
             uid = self.enrollment._verified_uid(id_token)
-            return 200, (self._binding(uid, body) if action == BINDING_READ_ACTION else self._read(uid, body))
+            method = {READ_ACTION: self._read, BINDING_READ_ACTION: self._binding, RECENT_ACTION: self._recent}[action]
+            return 200, method(uid, body)
         except RegistrationConfirmationRejected as exc:
             return exc.status, {'error': exc.code}
         except (PublicationValidationError, KeyError, TypeError, ValueError):
             return 403, {'error': 'incident_unavailable'}
+
+    def _recent(self, uid, body):
+        if not isinstance(body, dict) or body:
+            raise RegistrationConfirmationRejected(400, 'invalid_argument')
+        uid = require_safe_patient_id(uid)
+        profile = self.storage.get(f'users/{uid}')
+        if profile is None or profile.data.get('role') != 'caretaker' or profile.data.get('status') != 'active':
+            raise RegistrationConfirmationRejected(403, 'incident_unavailable')
+        candidates = self.storage.recent_emergency_alerts(uid)
+        if len(candidates) > 20:
+            raise PublicationValidationError('Too many recent-alert candidates.')
+        observations = []
+        for path, candidate in candidates:
+            try:
+                parts = path.split('/')
+                if (len(parts) != 4 or parts[0] != 'relationships' or parts[2] != 'emergencyAlerts'
+                        or candidate.data.get('caretakerId') != uid):
+                    continue
+                link, fall = parts[1], parts[3]
+                push_id = push_dispatch_document_id(project_id=self.enrollment.project_id,
+                                                    link_id=link, fall_document_id=fall)
+                # Discovery uses exactly the existing validated incident read.
+                result = self._read(uid, {'pushDispatchId': push_id, 'linkId': link, 'fallDocumentId': fall})
+                alert = result['alert']
+                observations.append((path, candidate.version, {
+                    'pushDispatchId': push_id, 'linkId': link, 'fallDocumentId': fall,
+                    'patientId': alert['patientId'], 'createdAt': alert['createdAt'],
+                }))
+            except (RegistrationConfirmationRejected, PublicationValidationError, KeyError, TypeError, ValueError):
+                continue  # Ended/changed relationships and invalid records disclose no row.
+        items = []
+        for path, version, item in observations:
+            live = self.storage.get(path)
+            if (live is not None and live.version == version and locked_relationship_still_authorizes(
+                    self.storage, patient_id=item['patientId'], caretaker_id=uid, link_id=item['linkId'])):
+                items.append(item)
+        live_profile = self.storage.get(f'users/{uid}')
+        if live_profile is None or live_profile.version != profile.version:
+            raise RegistrationConfirmationRejected(403, 'incident_unavailable')
+        items.sort(key=lambda item: (item['createdAt'], item['linkId'], item['fallDocumentId']), reverse=True)
+        return {'schemaVersion': 1, 'projectId': self.enrollment.project_id, 'ownerUid': uid, 'items': items}
 
     def _binding(self, uid, body):
         # Cleanup stays available after profile removal/role change, as does

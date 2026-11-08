@@ -96,6 +96,44 @@ class AuthenticatedEmergencyPanel extends StatelessWidget {
               child: const Text('Close incident'),
             ),
           ],
+          const SizedBox(height: 16),
+          const Text(
+            'Recent emergencies',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+          ),
+          const Text(
+            'Load recent emergencies to reopen an incident after restarting the app. Access is checked again when opened.',
+          ),
+          OutlinedButton(
+            onPressed:
+                controller.canLoadRecent &&
+                    controller.recentPhase != RecentEmergencyPhase.loading
+                ? controller.loadRecent
+                : null,
+            child: const Text('Load recent emergencies'),
+          ),
+          if (controller.recentPhase == RecentEmergencyPhase.loading)
+            const Text('Checking recent emergency access…'),
+          if (controller.recentPhase == RecentEmergencyPhase.unavailable)
+            const Text(
+              'Recent emergencies are unavailable. Check your account and connection, then load again.',
+            ),
+          if (controller.recentPhase == RecentEmergencyPhase.ready &&
+              controller.recentItems.isEmpty)
+            const Text('No accessible recent emergencies found.'),
+          for (final item in controller.recentItems)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SizedBox(height: 8),
+                Text('Patient: ${item.patientId}'),
+                Text('Alert created (UTC): ${item.createdAt}'),
+                OutlinedButton(
+                  onPressed: () => controller.openRecent(item),
+                  child: Text('Open incident ${item.payload.fallDocumentId}'),
+                ),
+              ],
+            ),
         ],
       );
     },

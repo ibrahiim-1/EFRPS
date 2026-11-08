@@ -235,7 +235,7 @@ class EmulatorFirestoreStorage:
         url: str,
         *,
         body: dict | None = None,
-    ) -> tuple[int, dict | None]:
+    ) -> tuple[int, dict | list | None]:
         # Hard-bind requests to the validated netloc.
         parsed = urlparse(url)
         expected = f'http://{self.emulator_host}'
@@ -279,6 +279,43 @@ class EmulatorFirestoreStorage:
         if not update_time:
             raise RuntimeError(f'Emulator GET missing updateTime for {path}')
         return StoredDocument(data=_decode_document(payload), version=str(update_time))
+
+    def recent_emergency_alerts(self, caretaker_id: str) -> list[tuple[str, StoredDocument]]:
+        """Fixed, bounded owner query; no scans, caller paths or cloud credentials."""
+        from .validation import require_safe_patient_id
+        caretaker_id = require_safe_patient_id(caretaker_id)
+        status, payload = self._request('POST', self._base + ':runQuery', body={
+            'structuredQuery': {
+                'from': [{'collectionId': 'emergencyAlerts', 'allDescendants': True}],
+                'where': {'fieldFilter': {'field': {'fieldPath': 'caretakerId'},
+                                          'op': 'EQUAL', 'value': {'stringValue': caretaker_id}}},
+                'orderBy': [{'field': {'fieldPath': field}, 'direction': 'DESCENDING'}
+                            for field in ('createdAt', '__name__')],
+                'limit': 20,
+            },
+        })
+        if status != 200 or not isinstance(payload, list):
+            raise RuntimeError('Emulator recent-alert query failed.')
+        prefix = f'projects/{self.project_id}/databases/(default)/documents/'
+        out, seen = [], set()
+        for row in payload:
+            if not isinstance(row, dict):
+                raise ValueError('Invalid recent-alert query result.')
+            if 'document' not in row:
+                continue  # Firestore's empty-result/read-time row.
+            doc = row['document']
+            name = doc.get('name') if isinstance(doc, dict) else None
+            if not isinstance(name, str) or not name.startswith(prefix) or not doc.get('updateTime'):
+                raise ValueError('Invalid recent-alert document resource.')
+            path = name[len(prefix):]
+            parts = path.split('/')
+            data = _decode_document(doc)
+            if (len(parts) != 4 or parts[0] != 'relationships' or parts[2] != 'emergencyAlerts'
+                    or data.get('caretakerId') != caretaker_id or path in seen or len(out) >= 20):
+                raise ValueError('Invalid recent-alert document binding.')
+            seen.add(path)
+            out.append((path, StoredDocument(data=data, version=str(doc['updateTime']))))
+        return out
 
     def list_documents(self, collection_path: str) -> list[tuple[str, StoredDocument]]:
         """List one collection level via Firestore REST (paginated)."""

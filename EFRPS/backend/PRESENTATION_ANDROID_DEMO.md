@@ -303,7 +303,52 @@ observations. No new identifiers, timestamps, screenshot or raw output were
 supplied. This documentation-only checkpoint reused the existing fake tests,
 analysis and APK; no tests/build or provider operations were repeated.
 
-Next planned work is caretaker incident reopening after app restart, with
-fresh account/link authorization and no repeat send. The existing demo's
-opened-notification reference is held in memory; this follow-up does not
-claim restart recovery passed. Hardware remains paused.
+The next milestone below adds recent-incident discovery with fresh account/
+link authorization. The handoff report above does not establish phone
+restart recovery. Hardware remains paused.
+
+### Recent emergencies update — 2026-11-09
+
+The Caretaker page can now load recent authorized incidents from the saved
+emulator and reopen one without a new notification, including after a fresh
+app start. Opening reuses the existing authorized incident/hospital view
+and its periodic access checks; no incident snapshot is restored from phone
+storage. Loading does not send messages or require a fresh enrollment.
+Backend query/authorization limits and focused fake evidence (34 Python,
+33 Flutter/presentation, clean analysis) are in the
+[reader record](AUTHENTICATED_EMERGENCY_ANDROID_DEMO.md#recent-emergencies-implementation--2026-11-09).
+
+Phone check, pending; preserve Firestore 8280 and the completed shared run:
+
+1. Install the updated named presentation APK with `adb install -r`. Restart
+   only the known caretaker backend in CMD 2 with its existing startup
+   configuration so 18273 exposes the new recent endpoint. Keep Firestore
+   and its saved data; no new shared run or provider send is needed.
+2. Confirm the phone mapping for 18273. Open Caretaker alerts with the same
+   account, scroll to **Recent emergencies**, and tap **Load recent
+   emergencies**. Find the completed shared incident and tap its **Open
+   incident** button. Scroll back to **Emergency incident / Hospital
+   response** if needed and compare its full incident ID, assigned hospital,
+   latest response and exact dispatch timestamp with the prior result.
+3. Fully close and reopen the app (do not uninstall, clear app data, sign out
+   or deactivate). If sign-in is required, use the same account. Load recent
+   emergencies again and reopen the same incident without tapping an Android
+   notification. Verify its saved hospital response/time again. This is the
+   new physical-device restart check; fake recreated-scope evidence is separate.
+4. A normal sign-out should hide the list and details; it also deactivates
+   registration, so leave it until after any required notification tests.
+   Account/link-revocation races were tested with fakes, not by changing live
+   roles or production records. The recent list is manually refreshed and
+   bounded, rather than a complete offline history.
+
+No new phone result is claimed yet. Hardware remains paused; existing services,
+emulator data and unrelated local work were preserved during implementation.
+
+Build-only evidence: the updated presentation debug APK built successfully
+and was copied to the existing named path
+`frontend/build/app/outputs/flutter-apk/app-presentation-demo-debug.apk`.
+SHA-256: `8a4bf99c8f05bd577add479c823c96dcbe202056528b7f491b7a97d7c04edced`.
+Offline aapt inspection confirmed `com.example.efrps_mobile`, MainActivity,
+debug flag, minimum SDK 24 and target SDK 36. No APK installation, credential
+read, real Auth/OAuth request, send or production write was performed by the
+agent. APKs, logs, credentials and emulator exports are excluded from Git.

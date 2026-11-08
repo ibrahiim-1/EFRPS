@@ -450,6 +450,71 @@ Dispatched in Caretaker, with matching Hospital/Caretaker incident ID and
 dispatch timestamp. It is user-reported evidence, not a new automated or
 agent-observed check. The user later reported passing the separate
 [caretaker handoff follow-up](SHARED_EMERGENCY_DEMO.md#caretaker-handoff-phone-result--2026-11-09),
-without supplying new identifiers or raw evidence. Caretaker incident
-reopening after app restart remains planned work; this report does not
-establish that recovery behavior.
+without supplying new identifiers or raw evidence. That report did not
+establish caretaker recovery after app restart. The following milestone
+implements server-backed discovery; its new phone check remains pending.
+
+### Recent emergencies implementation — 2026-11-09
+
+Caretaker now has **Recent emergencies → Load recent emergencies**, followed
+by an **Open incident** button for each accessible result. A fresh app scope
+can rediscover saved emergencies without a notification replay or cached
+incident details. Opening uses the existing version-2 read, so hospital
+assignment, latest response and dispatch timestamp are read again under the
+current verified account/profile and exact active caretaker relationship.
+Loading or opening does not enroll a device, mutate the incident, advance
+hospital routing, or send push/email.
+
+The new bearer-protected `POST /v1/emergency-incidents:recent` on 18273 accepts
+only `{}`. The verified UID supplies the query owner; caller-supplied owner,
+path, run, limit and pagination inputs are not accepted. Old 18272 and GET
+routes do not expose this method. The fixed Firestore-emulator query selects
+at most 20 owner-matching alert candidates, newest `createdAt` first with a
+document-name tie-break. It uses the existing demo-project/loopback adapter,
+not production Firestore or cloud credentials. The query follows Firebase's
+[runQuery](https://firebase.google.com/docs/firestore/reference/rest/v1/projects.databases.documents/runQuery)
+and [StructuredQuery](https://firebase.google.com/docs/firestore/reference/rest/v1/StructuredQuery)
+contract; no production index, rules, IAM or billing settings changed.
+
+Each candidate must pass the existing full alert/fall/account/link read
+validation. Before return, the service rechecks alert versions, relationships
+and caretaker profile version. Ended links, other owners and invalid records
+produce no row. The response contains only project/owner/schema and minimal
+incident references, patient ID and alert-created UTC time. The list has no
+hospital snapshot, GPS, contact data, credentials or proof fields. The client
+rejects extra/malformed/duplicate rows and incorrect owner/project/version.
+Its credential release, account fences, timeout, redirect rejection and
+32-KiB response cap are shared with the existing incident reader.
+
+Discovery is an explicit load, not an automatically refreshed inbox. It
+checks the newest 20 candidates before authorization filtering, so fewer
+than 20 accessible entries may appear even if older eligible alerts exist;
+there is no older-history pagination. A row is a last-authorized observation,
+not a continuing access grant. Opening always rechecks server access. Lists
+clear on account/profile/lifecycle changes, errors and disposal; late list
+responses cannot restore another account's data. Neither list nor authorized
+incident data is persisted on the phone. Emulator data must remain saved and
+the backend must be reachable after restart; there is no offline recovery.
+
+Automated/fake: seven new Python checks passed across focused runs, plus 27
+affected reader/authorization/HTTP regressions (34 distinct total). They cover
+fresh service reopening with changed hospital status, exact list whitelist,
+owner/profile/input gates, ended/malformed/other-owner records, a late unlink,
+newest-20 ordering, new-route protection, and the emulator query request/path
+contract with its HTTP boundary mocked. One multi-record fixture initially
+omitted its new alert ID; that fixture was corrected and only that test rerun.
+Across focused Flutter runs, 33 distinct checks passed, including fresh-app
+and recreated-scope recovery without FCM, current hospital reopening, denied
+open after discovery, sign-out/account-switch late results, background/error
+clearing, strict list parsing and credential/redirect handling. One UI test
+initially missed an off-screen button; the test now scrolls before tapping,
+and only the affected check was rerun. Scoped analysis is clean after one
+controller brace-style correction. Python compilation passed.
+
+No live emulator query, production Auth verification, real provider send,
+installation or physical-phone restart check was performed by the agent.
+Prior manual hospital/handoff results remain separate evidence. Updated
+presentation build evidence and the pending phone check are recorded in
+[the presentation runbook](PRESENTATION_ANDROID_DEMO.md#recent-emergencies-update--2026-11-09).
+Hardware remains paused; production Patient/Hospital/Admin role integration
+and ambulance-system integration remain outside this demo milestone.

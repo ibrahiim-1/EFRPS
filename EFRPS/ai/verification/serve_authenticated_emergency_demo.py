@@ -11,6 +11,7 @@ from http.server import ThreadingHTTPServer
 from ai.runtime.records.authorized_emergency_incident import (
     AuthorizedEmergencyIncidentService, READ_ACTION, READ_PATH,
     BINDING_READ_ACTION, BINDING_READ_PATH,
+    RECENT_ACTION, RECENT_PATH,
 )
 from ai.runtime.records.production_auth_verifier import ProductionAuthRejected
 from ai.verification import serve_authenticated_enrollment as enrollment
@@ -21,7 +22,8 @@ PORT = 18273
 
 class EmergencyDemoHandler(enrollment.AuthenticatedEnrollmentHandler):
     actions = {**enrollment.AuthenticatedEnrollmentHandler.actions,
-               READ_PATH: READ_ACTION, BINDING_READ_PATH: BINDING_READ_ACTION}
+               READ_PATH: READ_ACTION, BINDING_READ_PATH: BINDING_READ_ACTION,
+               RECENT_PATH: RECENT_ACTION}
 
 
 class EmergencyDemoServer(enrollment.AuthenticatedEnrollmentServer):

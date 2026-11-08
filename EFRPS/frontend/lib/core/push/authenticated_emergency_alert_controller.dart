@@ -17,7 +17,9 @@ enum AuthenticatedEmergencyPhase {
   unavailable,
 }
 
-/// Message intake only. Enrollment owns permission, token and cleanup.
+enum RecentEmergencyPhase { idle, loading, ready, unavailable }
+
+/// Authorized notification/recent-incident navigation. Enrollment owns cleanup.
 /// Never trusts message title/body as incident content or changes registration.
 class AuthenticatedEmergencyAlertController extends ChangeNotifier {
   AuthenticatedEmergencyAlertController({
@@ -66,6 +68,57 @@ class AuthenticatedEmergencyAlertController extends ChangeNotifier {
   EmergencyAlertPushPayload? _banner, _pending;
   AuthorizedEmergencyIncident? _incident;
   AuthenticatedEmergencyPhase _phase = AuthenticatedEmergencyPhase.idle;
+  int _recentOperation = 0;
+  List<RecentEmergencyItem> _recentItems = const [];
+  RecentEmergencyPhase _recentPhase = RecentEmergencyPhase.idle;
+
+  List<RecentEmergencyItem> get recentItems => _recentItems;
+  RecentEmergencyPhase get recentPhase => _recentPhase;
+  bool get canLoadRecent =>
+      !_disposed &&
+      _foreground &&
+      _readyUid != null &&
+      reader is RecentEmergencyReader;
+
+  void _clearRecent() {
+    _recentOperation++;
+    _recentItems = const [];
+    _recentPhase = RecentEmergencyPhase.idle;
+  }
+
+  Future<void> loadRecent() async {
+    if (!canLoadRecent) return;
+    final uid = _readyUid!;
+    final operation = ++_recentOperation;
+    _recentItems = const [];
+    _recentPhase = RecentEmergencyPhase.loading;
+    notifyListeners();
+    bool current() =>
+        canLoadRecent && _readyUid == uid && operation == _recentOperation;
+    try {
+      final items = await (reader as RecentEmergencyReader).recent(uid: uid);
+      if (!current()) return;
+      _recentItems = List.unmodifiable(items);
+      _recentPhase = RecentEmergencyPhase.ready;
+    } catch (_) {
+      if (!current()) return;
+      _recentPhase = RecentEmergencyPhase.unavailable;
+    }
+    if (current()) notifyListeners();
+  }
+
+  void openRecent(RecentEmergencyItem item) {
+    if (!canLoadRecent ||
+        _recentPhase != RecentEmergencyPhase.ready ||
+        !_recentItems.contains(item)) {
+      return;
+    }
+    _pending = item.payload;
+    _banner = null;
+    _remember(item.payload);
+    // Always authorize afresh; list rows never contain a cached view.
+    unawaited(_load());
+  }
 
   EmergencyAlertPushPayload? get banner => _banner;
   AuthorizedEmergencyIncident? get incident => _incident;
@@ -160,6 +213,7 @@ class AuthenticatedEmergencyAlertController extends ChangeNotifier {
   void setForeground(bool value) {
     if (_disposed || value == _foreground) return;
     _foreground = value;
+    _clearRecent();
     _operation++;
     _poll?.cancel();
     _incident = null;
@@ -172,6 +226,7 @@ class AuthenticatedEmergencyAlertController extends ChangeNotifier {
 
   void _accountChanged() {
     if (_disposed) return;
+    _clearRecent();
     final uid = _identityUid;
     if (_knownUid != null && uid != _knownUid) {
       _epoch++;
@@ -228,6 +283,7 @@ class AuthenticatedEmergencyAlertController extends ChangeNotifier {
       if (!current()) return;
       _incident = null;
       _phase = AuthenticatedEmergencyPhase.unavailable;
+      _clearRecent();
     }
     if (current()) notifyListeners();
   }
@@ -244,6 +300,7 @@ class AuthenticatedEmergencyAlertController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _clearRecent();
     _operation++;
     _poll?.cancel();
     accountSession.removeListener(_accountChanged);
