@@ -206,7 +206,7 @@ the authenticated caretaker reader has not gained hospital-status fields.
 Fifteen focused Python checks passed using fake providers, in-memory storage
 and loopback HTTP; one timed Firestore check was skipped. Ten mocked
 Flutter/presentation checks passed, and scoped analysis is clean. New phone
-decline, dispatch and restart checks remain pending. The updated debug build
+decline, dispatch and restart results are recorded below. The updated debug build
 passed and was copied to the existing named presentation APK path. SHA-256:
 `0ac1ae8cc539b46024ec676d2b9408b814a55207258323601f5c4e49259c8bed`.
 Offline APK inspection confirmed the EFRPS package, launcher and debug flag.
@@ -214,3 +214,25 @@ No installation or real send was performed by the agent. Use the focused
 [manual rehearsal](HOSPITAL_ADMIN_DEMO.md#hospital-response-updates--2026-11-08)
 with a fresh standalone location run before another live shared rehearsal.
 Hardware remains paused.
+
+### Hospital response phone result — 2026-11-09
+
+The user reported that the planned response journey passed on the updated
+presentation APK: first-hospital inability handed off the same incident,
+the next hospital saved a dispatch report, prior responses remained in
+history, Patient could see the report, and the previous hospital was denied
+access. After restarting both app and Hospital backend with the same run,
+they explicitly confirmed matching incident ID, assigned hospital, dispatch
+timestamp and history.
+
+These are user-reported device/local-emulator results, not new automated
+checks. No screenshot or timestamp value was supplied. This standalone run
+did not send real push/email, and emulator restart was not tested. See the
+[hospital record](HOSPITAL_ADMIN_DEMO.md#hospital-response-phone-and-restart-result--2026-11-09)
+for the preparation IDs and evidence limits. The previous tests and APK
+build were reused for this documentation-only checkpoint.
+
+Next, add read-only matched hospital assignment/response information to the
+authenticated caretaker incident view, preserving account/link/incident
+authorization and clear hospital-reported wording. That reader change and
+its phone verification are planned work. Hardware remains paused.

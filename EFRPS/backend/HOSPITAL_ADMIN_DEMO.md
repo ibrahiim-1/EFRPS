@@ -87,11 +87,12 @@ without duplicate fake sends. Ten Flutter/presentation checks passed with
 mocked HTTP/Android channels, including the response journey, history,
 Patient visibility, dispatch controls and reopening. The scrolling helper in
 the new widget journey was corrected and only that failed case was rerun.
-Scoped analysis passed. No new live-emulator or physical-device response
-check has been performed. The updated APK build is tracked in the
+Scoped analysis passed. These were automated checks at the implementation
+checkpoint; the subsequent user-reported phone result is recorded below.
+The updated APK build is tracked in the
 [presentation document](PRESENTATION_ANDROID_DEMO.md#hospital-response-update--2026-11-08).
 
-For the next manual check, use the updated presentation APK and restart only
+To repeat the manual check, use the updated presentation APK and restart only
 Hospital backend 18274 with a fresh `--prepare-location` run and the existing
 approved/active directory. Patient captures location in the foreground;
 there is no monitoring-session timer or real delivery in this standalone
@@ -101,6 +102,42 @@ assigned hospital and access denial at the previous one. Acknowledge at the
 new hospital and record **Ambulance Dispatched**. Verify the timestamp/history
 in Patient and after reopening the app/backend with the same run. The saved
 emulator and caretaker server stay running. Hardware remains paused.
+
+### Hospital response phone and restart result — 2026-11-09
+
+The user supplied these preparation identifiers for the standalone
+foreground-location run:
+
+```text
+run_id=e6c869a8dd294b0cb8f380fb26f9744f
+incident_id=9aa0a49ad5f6e70eb737f6584e9c9fb79cc3c2a5500b9bad4ad7b57701722e52
+```
+
+They reported that the expected response journey passed: the first hospital
+acknowledged/prepared then recorded **Unable to Respond**, the incident went
+to the next eligible hospital, and that hospital acknowledged and recorded
+**Ambulance Dispatched**. The journey included previous-hospital access
+denial, retained response history and Patient visibility of the reported
+dispatch. The user subsequently confirmed that reopening the app and
+restarting Hospital backend 18274 with the same run preserved the incident
+ID, assigned hospital, dispatch timestamp and complete history.
+
+This is user-reported physical-device evidence with local emulator storage.
+No screenshot, final inspect output, actual timestamp value or measured
+handoff latency was supplied. App/backend restart was tested; emulator
+restart and export/import persistence were not part of this rehearsal.
+The standalone backend sent no real caretaker push or family email, and the
+recorded dispatch does not establish actual ambulance operation or arrival.
+
+This documentation-only checkpoint reuses the previous 15 focused Python
+checks, 10 mocked Flutter/presentation checks, clean analysis and debug APK
+build. No tests/build were repeated. Hardware remains paused.
+
+Next planned boundary: expose the matched hospital assignment and latest
+hospital-reported response/timestamp in the authenticated caretaker incident
+view. Reuse the existing account, active-link and incident-access checks;
+notification identifiers alone must not grant access. Begin with focused
+fake access/read tests, then prepare the APK for a separate phone check.
 
 ### Focused verification and phone rehearsal
 

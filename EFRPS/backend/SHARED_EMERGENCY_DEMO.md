@@ -416,10 +416,20 @@ incident ID. No real credentials, OAuth requests, provider sends or phone
 interaction were performed by the agent. The earlier actual receipt result
 above remains separate evidence.
 
-The next manual check uses the updated presentation APK and a fresh
-standalone location run to verify decline/handoff, dispatch and reopening.
-It reuses the saved emulator, directory and caretaker server and does not
-send real push/email. See the [response policy and focused checks](HOSPITAL_ADMIN_DEMO.md#hospital-response-updates--2026-11-08).
+The user subsequently reported passing the standalone location-run response
+journey and restart check on 2026-11-09. They confirmed that app and Hospital
+backend restart preserved the incident ID, assigned hospital, dispatch
+timestamp and history. This is user-reported phone/local-emulator evidence;
+that standalone run sent no real push/email. It does not add new live shared
+delivery evidence to the earlier fake integration or location-recovery run.
+See the [phone and restart record](HOSPITAL_ADMIN_DEMO.md#hospital-response-phone-and-restart-result--2026-11-09)
+for the preparation IDs and limits. No unchanged suites or APK build were
+repeated for this documentation-only checkpoint.
+
+Next planned boundary: read-only hospital assignment/response visibility in
+the authenticated caretaker incident reader, scoped to the same authorized
+incident and active caretaker relationship. The existing emergency messages
+remain separate from hospital-reported response state.
 Hardware remains paused; real Hospital/Admin authentication, continuous
 production monitoring and ambulance-system integration remain outside this
 demo milestone.
