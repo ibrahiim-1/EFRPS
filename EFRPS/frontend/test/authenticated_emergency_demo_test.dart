@@ -69,12 +69,31 @@ Map<String, dynamic> _body() => {
   },
 };
 
+Map<String, dynamic> _withHospital() => {
+  ..._body(),
+  'schemaVersion': 2,
+  'hospital': <String, dynamic>{
+    'patientId': 'patient-fixture',
+    'incidentId': 'fall-fixture',
+    'assignedHospital': {'id': 'hreg-care-city', 'name': 'Care City'},
+    'routingStatus': 'ambulance_dispatched',
+    'latestResponse': {
+      'hospitalId': 'hreg-care-city',
+      'hospitalName': 'Care City',
+      'status': 'ambulance_dispatched',
+      'recordedAt': '2026-11-09T10:00:00.000000Z',
+    },
+    'dispatchedAt': '2026-11-09T10:00:00.000000Z',
+  },
+};
+
 AuthorizedEmergencyIncident _incident() =>
     parseAuthorizedEmergencyIncident(_body(), uid: _uid, payload: _payload);
 
 class _Reader implements EmergencyIncidentReader {
   final calls = <String>[];
   bool fail = false;
+  Map<String, dynamic>? response;
   Completer<AuthorizedEmergencyIncident>? pending;
   @override
   Future<AuthorizedEmergencyIncident> read({
@@ -86,7 +105,13 @@ class _Reader implements EmergencyIncidentReader {
     pending = null;
     if (wait != null) return wait.future;
     if (fail) throw StateError('synthetic-secret-never-render');
-    return _incident();
+    return response == null
+        ? _incident()
+        : parseAuthorizedEmergencyIncident(
+            response,
+            uid: uid,
+            payload: payload,
+          );
   }
 }
 
@@ -121,7 +146,11 @@ class _Transport implements PushBridgeTransport {
     return PushBridgeResponse(
       statusCode: status,
       redirected: redirected,
-      bodyBytes: utf8.encode(jsonEncode(response ?? _body())),
+      bodyBytes: utf8.encode(
+        jsonEncode(
+          response ?? {..._body(), 'schemaVersion': 2, 'hospital': null},
+        ),
+      ),
     );
   }
 }
@@ -186,6 +215,69 @@ Future<void> _pump(WidgetTester tester) async {
 }
 
 void main() {
+  test(
+    'versioned hospital projection binds patient/incident and recorded dispatch',
+    () {
+      final result = parseAuthorizedEmergencyIncident(
+        _withHospital(),
+        uid: _uid,
+        payload: _payload,
+        expectedVersion: 2,
+      );
+      expect(result.hospital!.assignedHospital!.name, 'Care City');
+      expect(
+        result.hospital!.latestResponse!.status.label,
+        'Ambulance Dispatched',
+      );
+      expect(result.hospital!.dispatchedAt, '2026-11-09T10:00:00.000000Z');
+      expect(
+        parseAuthorizedEmergencyIncident(
+          _body(),
+          uid: _uid,
+          payload: _payload,
+        ).hospital,
+        isNull,
+      );
+      final absent = {..._body(), 'schemaVersion': 2, 'hospital': null};
+      expect(
+        parseAuthorizedEmergencyIncident(
+          absent,
+          uid: _uid,
+          payload: _payload,
+        ).hospital,
+        isNull,
+      );
+    },
+  );
+
+  test(
+    'hospital projection rejects cross-incident, unknown, private and inconsistent fields',
+    () {
+      for (final change in <void Function(Map<String, dynamic>)>[
+        (data) => data['patientId'] = 'other-patient',
+        (data) => data['incidentId'] = 'other-fall',
+        (data) => data['coordinates'] = {'latitude': 33.7},
+        (data) => (data['assignedHospital'] as Map)['id'] = '../other',
+        (data) => (data['latestResponse'] as Map)['hospitalId'] = 'hreg-other',
+        (data) => (data['latestResponse'] as Map)['status'] = 'vehicle_arrived',
+        (data) => (data['latestResponse'] as Map)['recordedAt'] =
+            '2026-11-09T10:00:00',
+        (data) => data['dispatchedAt'] = null,
+        (data) => data['latestResponse'] = null,
+      ]) {
+        final body = _withHospital();
+        change(body['hospital'] as Map<String, dynamic>);
+        expect(
+          () => parseAuthorizedEmergencyIncident(
+            body,
+            uid: _uid,
+            payload: _payload,
+          ),
+          throwsA(isA<EmergencyIncidentReadFailure>()),
+        );
+      }
+    },
+  );
   test(
     'equivalent clinical timestamp precision retains the original source text',
     () {
@@ -469,6 +561,7 @@ void main() {
     tester,
   ) async {
     final h = _Harness();
+    h.reader.response = _withHospital();
     addTearDown(h.dispose);
     await _pump(tester);
     h.messaging.openedController.add(_message);
@@ -477,13 +570,90 @@ void main() {
     h.reader.pending = pending;
     await tester.pump(const Duration(seconds: 5));
     expect(h.controller.incident, isNotNull);
+    expect(h.controller.incident!.hospital, isNotNull);
     await h.scope.authSession.signOut();
     await _pump(tester);
     expect(h.controller.incident, isNull);
-    pending.complete(_incident());
+    pending.complete(
+      parseAuthorizedEmergencyIncident(
+        _withHospital(),
+        uid: _uid,
+        payload: _payload,
+      ),
+    );
     await _pump(tester);
     expect(h.controller.incident, isNull);
   });
+
+  testWidgets(
+    'caretaker refresh displays hospital handoff and dispatch then clears revoked details',
+    (tester) async {
+      final h = _Harness();
+      addTearDown(h.dispose);
+      final preparing = _withHospital();
+      final initial = preparing['hospital'] as Map;
+      initial['routingStatus'] = 'acknowledged';
+      initial['dispatchedAt'] = null;
+      (initial['latestResponse'] as Map)['status'] = 'preparing_response';
+      h.reader.response = preparing;
+      await tester.pumpWidget(AuthenticatedEnrollmentDemoApp(scope: h.scope));
+      await _pump(tester);
+      h.messaging.openedController.add(_message);
+      await _pump(tester);
+      expect(find.text('Assigned hospital: Care City'), findsOneWidget);
+      expect(
+        find.text('Latest hospital-reported response: Preparing Response'),
+        findsOneWidget,
+      );
+      final pending = Completer<AuthorizedEmergencyIncident>();
+      h.reader.pending = pending;
+      await tester.pump(const Duration(seconds: 5));
+      expect(find.text('Assigned hospital: Care City'), findsOneWidget);
+      expect(find.text('Checking current incident access…'), findsNothing);
+      final handoff = _withHospital();
+      final offered = handoff['hospital'] as Map;
+      offered['assignedHospital'] = {
+        'id': 'hreg-care-next',
+        'name': 'Care Next',
+      };
+      offered['routingStatus'] = 'awaiting_response';
+      offered['dispatchedAt'] = null;
+      (offered['latestResponse'] as Map)['status'] = 'unable_to_respond';
+      pending.complete(
+        parseAuthorizedEmergencyIncident(handoff, uid: _uid, payload: _payload),
+      );
+      await _pump(tester);
+      expect(find.text('Assigned hospital: Care Next'), findsOneWidget);
+      expect(find.text('Reported by: Care City'), findsOneWidget);
+      final dispatched = _withHospital();
+      final response = dispatched['hospital'] as Map;
+      response['assignedHospital'] = {
+        'id': 'hreg-care-next',
+        'name': 'Care Next',
+      };
+      (response['latestResponse'] as Map).addAll(<String, String>{
+        'hospitalId': 'hreg-care-next',
+        'hospitalName': 'Care Next',
+      });
+      h.reader.response = dispatched;
+      await tester.pump(const Duration(seconds: 5));
+      await _pump(tester);
+      expect(
+        find.text('Latest hospital-reported response: Ambulance Dispatched'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Dispatch reported (UTC): 2026-11-09T10:00:00.000000Z'),
+        findsOneWidget,
+      );
+      h.reader.fail = true;
+      await tester.pump(const Duration(seconds: 5));
+      await _pump(tester);
+      expect(find.text('Assigned hospital: Care Next'), findsNothing);
+      expect(find.textContaining('Dispatch reported (UTC)'), findsNothing);
+      expect(h.controller.incident, isNull);
+    },
+  );
 
   testWidgets('access revocation on periodic read hides details', (
     tester,
@@ -546,7 +716,13 @@ void main() {
       expect(credentials.credential.released, true);
       expect(transport.calls.single.url.path, '/v1/emergency-incidents:read');
       final body = jsonDecode(utf8.decode(transport.calls.single.body)) as Map;
-      expect(body.keys.toSet(), {'pushDispatchId', 'linkId', 'fallDocumentId'});
+      expect(body.keys.toSet(), {
+        'pushDispatchId',
+        'linkId',
+        'fallDocumentId',
+        'viewVersion',
+      });
+      expect(body['viewVersion'], 2);
     },
   );
 
@@ -565,6 +741,21 @@ void main() {
       );
     }
   });
+
+  test(
+    'new HTTP reader refuses an old response instead of silently omitting hospital state',
+    () async {
+      final transport = _Transport()..response = _body();
+      await expectLater(
+        HttpEmergencyIncidentReader(
+          base: Uri.parse('http://127.0.0.1:18273'),
+          credentials: _Credentials(),
+          transport: transport,
+        ).read(uid: _uid, payload: _payload),
+        throwsA(isA<EmergencyIncidentReadFailure>()),
+      );
+    },
+  );
 
   test('HTTP reader rejects owner and incident mismatches', () async {
     for (final change in [

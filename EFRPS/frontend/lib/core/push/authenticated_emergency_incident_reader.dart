@@ -9,6 +9,7 @@ import 'proof_of_receipt_enrollment_backend.dart';
 import 'push_bridge_transport.dart';
 import 'push_notification_payload.dart';
 import 'push_registration_credentials.dart';
+import 'caretaker_hospital_response.dart';
 
 class EmergencyIncidentReadFailure implements Exception {
   const EmergencyIncidentReadFailure();
@@ -17,9 +18,14 @@ class EmergencyIncidentReadFailure implements Exception {
 }
 
 class AuthorizedEmergencyIncident {
-  const AuthorizedEmergencyIncident({required this.alert, required this.fall});
+  const AuthorizedEmergencyIncident({
+    required this.alert,
+    required this.fall,
+    this.hospital,
+  });
   final EmergencyAlert alert;
   final AuthenticatedFallEvent fall;
+  final CaretakerHospitalResponse? hospital;
 }
 
 abstract class EmergencyIncidentReader {
@@ -103,6 +109,7 @@ class HttpEmergencyIncidentReader implements EmergencyIncidentReader {
                   'pushDispatchId': payload.pushDispatchId,
                   'linkId': payload.linkId,
                   'fallDocumentId': payload.fallDocumentId,
+                  'viewVersion': 2,
                 }),
               ),
               timeout: remaining(),
@@ -120,6 +127,7 @@ class HttpEmergencyIncidentReader implements EmergencyIncidentReader {
         jsonDecode(utf8.decode(response.bodyBytes)),
         uid: uid,
         payload: payload,
+        expectedVersion: 2,
       );
     } catch (_) {
       throw const EmergencyIncidentReadFailure();
@@ -134,21 +142,27 @@ AuthorizedEmergencyIncident parseAuthorizedEmergencyIncident(
   Object? value, {
   required String uid,
   required EmergencyAlertPushPayload payload,
+  int? expectedVersion,
 }) {
   try {
-    const keys = {
+    final version = value is Map<String, dynamic>
+        ? value['schemaVersion']
+        : null;
+    final keys = {
       'schemaVersion',
       'projectId',
       'ownerUid',
       'pushDispatchId',
       'alert',
       'fall',
+      if (version == 2) 'hospital',
     };
     if (value is! Map<String, dynamic> ||
         value.keys.toSet().difference(keys).isNotEmpty ||
         value.length != keys.length ||
         value['schemaVersion'] is! int ||
-        value['schemaVersion'] != 1 ||
+        (version != 1 && version != 2) ||
+        (expectedVersion != null && version != expectedVersion) ||
         value['projectId'] != kEnrollmentHttpProjectId ||
         value['ownerUid'] != uid ||
         value['pushDispatchId'] != payload.pushDispatchId ||
@@ -181,7 +195,18 @@ AuthorizedEmergencyIncident parseAuthorizedEmergencyIncident(
         ).isAtSameMomentAs(alert.clinicalResolvedAt)) {
       throw const EmergencyIncidentReadFailure();
     }
-    return AuthorizedEmergencyIncident(alert: alert, fall: fall);
+    final hospital = version == 2 && value['hospital'] != null
+        ? CaretakerHospitalResponse.parse(
+            value['hospital'],
+            patientId: patient,
+            incidentId: payload.fallDocumentId,
+          )
+        : null;
+    return AuthorizedEmergencyIncident(
+      alert: alert,
+      fall: fall,
+      hospital: hospital,
+    );
   } catch (_) {
     throw const EmergencyIncidentReadFailure();
   }

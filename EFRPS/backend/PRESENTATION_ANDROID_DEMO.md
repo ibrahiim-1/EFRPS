@@ -232,7 +232,41 @@ did not send real push/email, and emulator restart was not tested. See the
 for the preparation IDs and evidence limits. The previous tests and APK
 build were reused for this documentation-only checkpoint.
 
-Next, add read-only matched hospital assignment/response information to the
-authenticated caretaker incident view, preserving account/link/incident
-authorization and clear hospital-reported wording. That reader change and
-its phone verification are planned work. Hardware remains paused.
+The following reader update adds that hospital information. Its new phone
+verification remains separate from the completed hospital-only rehearsal.
+Hardware remains paused.
+
+### Caretaker hospital response view — 2026-11-09
+
+The authorized caretaker incident now displays the assigned hospital name,
+routing state, latest hospital-reported response and its reporting hospital,
+response time, and dispatch-report timestamp in UTC. During handoff the new
+assignment and previous hospital's inability report remain distinct. Missing
+hospital data is explicitly unavailable, rather than an invented assignment
+or dispatch. Dispatch remains a hospital report, not evidence of vehicle arrival.
+
+The existing five-second authorized refresh updates these fields without
+clearing the view during a pending scheduled read. A denied read or session
+change still clears the incident. This is a read-only shared-demo projection;
+it adds no sends, hospital controls, coordinates or contact details.
+
+Automated/fake evidence: 28 focused Python checks passed, including one
+real-processor/fake-provider shared integration. Across focused Flutter runs,
+27 distinct reader/UI/presentation checks passed; two nullable/typed fixture
+errors were corrected and only the affected tests rerun. Scoped analysis
+reported no issues. No new physical-phone, live-emulator or provider-receipt
+result is claimed for these fields.
+
+Build-only evidence: the updated debug APK built successfully and was copied
+to `frontend/build/app/outputs/flutter-apk/app-presentation-demo-debug.apk`.
+SHA-256: `be68de0675708e09e90fd2326dd1a35b4b1eb4ab4a572f443a260f70cd40ebc1`.
+Offline aapt inspection confirmed `com.example.efrps_mobile`, MainActivity,
+debug flag, minimum SDK 24 and target SDK 36. The APK is generated/ignored,
+not committed or installed by the agent. No credentials were read or real
+messages sent, and no running services or saved emulator data were changed.
+
+Next manual boundary: install the updated named presentation APK, restart
+only the caretaker backend in CMD 2 with the existing configuration to load
+the version-2 reader, and verify a shared incident's hospital updates in
+Caretaker alerts. Preserve Firestore 8280 and the active registration. See the
+[shared checklist](SHARED_EMERGENCY_DEMO.md#caretaker-hospital-response-check--2026-11-09).

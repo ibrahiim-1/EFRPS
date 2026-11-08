@@ -15,6 +15,7 @@ from ai.runtime.records.caretaker_emergency_alert_push import (
     push_dispatch_document_id, upsert_android_device_registration,
 )
 from datetime import datetime, timezone
+from copy import deepcopy
 from ai.runtime.records.caretaker_emergency_alerts import emergency_alert_path
 from ai.runtime.records.fcm_http_v1 import FCM_PROJECT_ID
 from ai.runtime.records.production_registration_confirmation import RegistrationConfirmationRejected
@@ -169,6 +170,159 @@ class EmergencyHttpTests(unittest.TestCase):
             status, service = self.request(path=BINDING_READ_PATH, **kwargs)
             self.assertEqual(status, expected)
             service.handle.assert_not_called()
+
+
+class CaretakerHospitalReadTests(unittest.TestCase):
+    def setUp(self):
+        self.storage = InMemoryRecordStorage()
+        self.run = 'c' * 32
+        self.patient = f'emu_emergency_{self.run}'
+        self.run_path = f'hospitalDemoRuns/{self.run}'
+        self.hospital = 'hreg-care-city'
+        self.next_hospital = 'hreg-care-next'
+        self.stamp = '2026-11-09T10:00:00.000000Z'
+        _seed_profiles(self.storage, patient_id=self.patient)
+        _seed_link(self.storage, patient_id=self.patient)
+        _publish_created_alert(self.storage, patient_id=self.patient)
+        self.storage.commit([WriteOp(f'patients/{self.patient}/fallEvents/{FALL_DOC}', {
+            'schemaVersion': 1, 'patientId': self.patient, 'sourceNamespace': NAMESPACE,
+            'sourceRecordKey': RUNTIME_EVENT, 'runtimeEventId': RUNTIME_EVENT,
+            'startedAt': '2026-03-02T10:00:00.995000', 'resolvedAt': CLINICAL_RESOLVED,
+            'status': 'EMERGENCY_USER_REQUESTED', 'confirmationResult': 'CALL_FOR_HELP',
+        }, require_absent=True)])
+        for hospital, name in ((self.hospital, 'Care City'), (self.next_hospital, 'Care Next')):
+            self.storage.commit([WriteOp(f'hospitalDemoRegistrations/{hospital}', {
+                'name': name, 'email': 'SYNTHETIC-PRIVATE-CONTACT', 'latitude': 33.71,
+            }, require_absent=True)])
+        self.enrollment = mock.Mock(project_id=FCM_PROJECT_ID)
+        self.enrollment._verified_uid.return_value = CARETAKER
+        self.service = AuthorizedEmergencyIncidentService(self.enrollment, self.storage)
+        self.body = {'linkId': LINK_ID, 'fallDocumentId': FALL_DOC, 'viewVersion': 2,
+                     'pushDispatchId': push_dispatch_document_id(
+                         project_id=FCM_PROJECT_ID, link_id=LINK_ID, fall_document_id=FALL_DOC)}
+
+    def state(self):
+        return {
+            'schemaVersion': 1, 'runId': self.run, 'patientId': self.patient, 'fallDocumentId': FALL_DOC,
+            'registeredHospitals': True, 'assignedHospital': self.hospital,
+            'acknowledgedAt': None, 'preparingAt': None, 'dispatchedAt': None, 'responseHistory': [],
+            'patientLocation': {'status': 'captured', 'latitude': 33.71, 'longitude': 73.05, 'accuracyM': 15},
+            'dispatch': {'candidates': [self.hospital, self.next_hospital], 'noResponse': [], 'deadline': self.stamp},
+            'ignoredSecret': 'SYNTHETIC-PRIVATE-RUN',
+        }
+
+    def put(self, data, path=None):
+        path = path or self.run_path
+        old = self.storage.get(path)
+        self.storage.commit([WriteOp(path, data, expected_version=None if old is None else old.version,
+                                     require_absent=old is None)])
+
+    def read(self, body=None):
+        return self.service.handle(READ_ACTION, id_token='synthetic-id-token', body=self.body if body is None else body)
+
+    def test_v2_projects_progress_and_strips_private_fields_without_writes(self):
+        state = self.state()
+        for field, reported in ((None, None), ('acknowledgedAt', 'acknowledged'),
+                                ('preparingAt', 'preparing_response'), ('dispatchedAt', 'ambulance_dispatched')):
+            if field:
+                state[field] = self.stamp
+                state['responseHistory'].append({'hospitalId': self.hospital, 'status': reported,
+                                                 'recordedAt': self.stamp, 'private': 'SYNTHETIC-PRIVATE-HISTORY'})
+            self.put(state)
+            before = self.storage.commit_count
+            status, result = self.read()
+            self.assertEqual((status, result['schemaVersion']), (200, 2))
+            hospital = result['hospital']
+            self.assertEqual(hospital['assignedHospital'], {'id': self.hospital, 'name': 'Care City'})
+            self.assertEqual(hospital['patientId'], self.patient)
+            self.assertEqual(hospital['incidentId'], FALL_DOC)
+            self.assertEqual(None if hospital['latestResponse'] is None else hospital['latestResponse']['status'], reported)
+            self.assertEqual(hospital['dispatchedAt'], state['dispatchedAt'])
+            for excluded in ('SYNTHETIC-PRIVATE', 'latitude', 'patientLocation', 'responseHistory', 'registrationToken'):
+                self.assertNotIn(excluded, json.dumps(result))
+            self.assertEqual(self.storage.commit_count, before)
+
+    def test_legacy_contract_missing_run_and_invalid_version_inputs(self):
+        before = self.storage.commit_count
+        self.assertIsNone(self.read()[1]['hospital'])
+        legacy = {key: value for key, value in self.body.items() if key != 'viewVersion'}
+        status, result = self.read(legacy)
+        self.assertEqual((status, result['schemaVersion']), (200, 1))
+        self.assertNotIn('hospital', result)
+        for version in (True, 2.0, '2', 1, 3):
+            self.assertEqual(self.read(dict(self.body, viewVersion=version))[0], 400)
+        self.assertEqual(self.read(dict(self.body, runId=self.run))[0], 400)
+        self.assertEqual(self.storage.commit_count, before)
+
+    def test_unauthorized_owner_link_and_profile_never_read_hospital_records(self):
+        self.put(self.state())
+        actual_get = self.storage.get
+        for reason in ('owner', 'link', 'profile'):
+            self.enrollment._verified_uid.return_value = 'other-owner' if reason == 'owner' else CARETAKER
+            link_path = f'patientLinkState/{self.patient}'
+            link = actual_get(link_path)
+            self.put({**link.data, 'phase': 'unlinked' if reason == 'link' else 'linked'}, link_path)
+            profile_path = f'users/{CARETAKER}'
+            profile = actual_get(profile_path)
+            self.put({**profile.data, 'status': 'disabled' if reason == 'profile' else 'active'}, profile_path)
+            with mock.patch.object(self.storage, 'get', wraps=actual_get) as reads:
+                self.assertEqual(self.read()[0], 403)
+                self.assertFalse(any(call.args[0].startswith('hospitalDemo') for call in reads.call_args_list))
+
+    def test_cross_incident_binding_and_malformed_response_are_denied(self):
+        base = self.state()
+        changes = [
+            {'patientId': 'other-patient'}, {'runId': 'd' * 32}, {'fallDocumentId': 'other-fall'},
+            {'schemaVersion': True}, {'assignedHospital': '../other'},
+            {'dispatchedAt': self.stamp},
+            {'responseHistory': [{'hospitalId': self.hospital, 'status': 'acknowledged', 'recordedAt': 'invalid'}]},
+            {'responseHistory': [{'hospitalId': 'hreg-other', 'status': 'unable_to_respond', 'recordedAt': self.stamp}]},
+        ]
+        for change in changes:
+            with self.subTest(change=change):
+                self.put({**deepcopy(base), **change})
+                self.assertEqual(self.read()[0], 403)
+
+    def test_handoff_distinguishes_last_reporting_hospital_from_new_assignment(self):
+        state = self.state()
+        state['assignedHospital'] = self.next_hospital
+        state['dispatch']['unableToRespond'] = [self.hospital]
+        state['responseHistory'] = [{'hospitalId': self.hospital, 'status': 'unable_to_respond', 'recordedAt': self.stamp}]
+        self.put(state)
+        response = self.read()[1]['hospital']
+        self.assertEqual(response['assignedHospital']['name'], 'Care Next')
+        self.assertEqual(response['latestResponse']['hospitalName'], 'Care City')
+        self.assertEqual(response['routingStatus'], 'awaiting_response')
+        state['assignedHospital'] = None
+        self.put(state)
+        self.assertEqual(self.read()[1]['hospital']['routingStatus'], 'no_hospital_accepted')
+        state.update(responseHistory=[], dispatch=None, patientLocation={'status': 'unavailable'})
+        self.put(state)
+        self.assertEqual(self.read()[1]['hospital']['routingStatus'], 'waiting_for_location')
+
+    def test_concurrent_hospital_change_or_late_unlink_is_denied(self):
+        actual_get = self.storage.get
+        for changed_path in (self.run_path, f'hospitalDemoRegistrations/{self.hospital}',
+                             f'patientLinkState/{self.patient}'):
+            self.put(self.state())
+            link_path = f'patientLinkState/{self.patient}'
+            self.put({**actual_get(link_path).data, 'phase': 'linked'}, link_path)
+            counts = {}
+
+            def racing_get(path):
+                record = actual_get(path)
+                counts[path] = counts.get(path, 0) + 1
+                watched = self.run_path if changed_path == link_path else changed_path
+                if path == watched and counts[path] == 2:
+                    changed = actual_get(changed_path)
+                    self.storage.commit([WriteOp(changed_path, {
+                        **changed.data, **({'phase': 'unlinked'} if changed_path == link_path else {'revisionMarker': 'changed'}),
+                    }, expected_version=changed.version)])
+                    return actual_get(path)
+                return record
+
+            with mock.patch.object(self.storage, 'get', side_effect=racing_get):
+                self.assertEqual(self.read()[0], 403)
 
 
 class OwnedBindingReadTests(unittest.TestCase):

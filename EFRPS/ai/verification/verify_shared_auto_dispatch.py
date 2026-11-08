@@ -7,9 +7,10 @@ import uuid
 from datetime import datetime, timezone
 from tempfile import TemporaryDirectory
 from threading import Thread
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-from ai.runtime.records.caretaker_emergency_alert_push import upsert_android_device_registration
+from ai.runtime.records.caretaker_emergency_alert_push import upsert_android_device_registration, push_dispatch_document_id
+from ai.runtime.records.authorized_emergency_incident import AuthorizedEmergencyIncidentService, READ_ACTION
 from ai.runtime.records.emulator_storage import EmulatorFirestoreStorage
 from ai.runtime.records.fall_response import FixedClock
 from ai.runtime.records.fcm_http_v1 import FCM_PROJECT_ID
@@ -197,8 +198,29 @@ class AutomaticSharedDispatchTest(unittest.TestCase):
             'status': 'captured', 'latitude': 33.71, 'longitude': 73.05, 'accuracyM': 15,
         })
         self.worker().tick()
+        enrollment = Mock(project_id=FCM_PROJECT_ID)
+        enrollment._verified_uid.return_value = self.uid
+        reader = AuthorizedEmergencyIncidentService(enrollment, self.storage)
+
+        def caretaker_read():
+            before = self.storage.commit_count
+            status, result = reader.handle(READ_ACTION, id_token='synthetic-auth', body={
+                'linkId': self.manifest['linkId'], 'fallDocumentId': self.manifest['fallDocumentId'],
+                'pushDispatchId': push_dispatch_document_id(project_id=FCM_PROJECT_ID,
+                    link_id=self.manifest['linkId'], fall_document_id=self.manifest['fallDocumentId']),
+                'viewVersion': 2,
+            })
+            self.assertEqual(status, 200)
+            self.assertEqual(self.storage.commit_count, before)
+            return result['hospital']
+
+        self.assertEqual(caretaker_read()['assignedHospital']['id'], 'hreg-response-near')
         self.hospital.execute(actor='hreg-response-near', action='acknowledge', run_id=self.run)
         self.hospital.execute(actor='hreg-response-near', action='unable_to_respond', run_id=self.run)
+        handoff = caretaker_read()
+        self.assertEqual(handoff['assignedHospital']['id'], 'hreg-response-next')
+        self.assertEqual(handoff['latestResponse']['status'], 'unable_to_respond')
+        self.assertEqual(handoff['latestResponse']['hospitalId'], 'hreg-response-near')
         self.hospital.execute(actor='hreg-response-next', action='acknowledge', run_id=self.run)
         self.hospital.execute(actor='hreg-response-next', action='ambulance_dispatched', run_id=self.run)
         reopened = HospitalDemoWorkflow(self.storage, self.run, clock=self.clock.now, shared_emergency=True)
@@ -206,6 +228,7 @@ class AutomaticSharedDispatchTest(unittest.TestCase):
         self.assertEqual(saved['incidentId'], self.manifest['fallDocumentId'])
         self.assertEqual(saved['assignedHospital'], 'hreg-response-next')
         self.assertTrue(saved['dispatchedAt'])
+        self.assertEqual(caretaker_read()['dispatchedAt'], saved['dispatchedAt'])
         self.worker().tick()
         self.assertEqual([payload['fallDocumentId'] for payload in self.fcm.payloads], [saved['incidentId']])
         self.assertEqual(self.emails, [('family@example.invalid', saved['incidentId'])])

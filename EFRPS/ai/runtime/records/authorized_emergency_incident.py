@@ -17,6 +17,7 @@ from .projection import ProjectedDocument
 from .production_registration_confirmation import RegistrationConfirmationRejected
 from .validation import validate_projected_document, require_safe_patient_id
 from .timestamps import parse_naive_timestamp_text
+from .caretaker_hospital_response import read_caretaker_hospital_response
 
 READ_ACTION = 'read_emergency_incident'
 READ_PATH = '/v1/emergency-incidents:read'
@@ -76,7 +77,10 @@ class AuthorizedEmergencyIncidentService:
                 'installationId': installation, 'registration': public}
 
     def _read(self, uid, body):
-        if not isinstance(body, dict) or set(body) != _FIELDS:
+        if not isinstance(body, dict) or set(body) not in (_FIELDS, _FIELDS | {'viewVersion'}):
+            raise RegistrationConfirmationRejected(400, 'invalid_argument')
+        include_hospital = 'viewVersion' in body
+        if include_hospital and (type(body['viewVersion']) is not int or body['viewVersion'] != 2):
             raise RegistrationConfirmationRejected(400, 'invalid_argument')
         for field in _FIELDS:
             if not isinstance(body[field], str) or body[field] != body[field].strip():
@@ -123,7 +127,14 @@ class AuthorizedEmergencyIncidentService:
             != parse_naive_timestamp_text(alert['clinicalResolvedAt'], field='clinicalResolvedAt')
         ):
             raise PublicationValidationError('Incident does not match alert.')
-        # Recheck mutable access and versions before returning this observation.
+        hospital, observations = (read_caretaker_hospital_response(
+            self.storage, patient_id=patient, fall_document_id=fall_id,
+        ) if include_hospital else (None, []))
+        # Recheck mutable access and versions, including hospital/name observations.
+        for observed_path, version in observations:
+            live = self.storage.get(observed_path)
+            if (None if live is None else live.version) != version:
+                raise RegistrationConfirmationRejected(403, 'incident_unavailable')
         live_alert, live_fall = self.storage.get(alert_path), self.storage.get(path)
         if (
             live_alert is None or live_alert.version != stored.version
@@ -134,8 +145,9 @@ class AuthorizedEmergencyIncidentService:
         ):
             raise RegistrationConfirmationRejected(403, 'incident_unavailable')
         return {
-            'schemaVersion': 1, 'projectId': self.enrollment.project_id,
+            'schemaVersion': 2 if include_hospital else 1, 'projectId': self.enrollment.project_id,
             'ownerUid': uid, 'pushDispatchId': body['pushDispatchId'],
             'alert': alert,
             'fall': {key: value for key, value in snapshot.items() if key in _FALL_FIELDS},
+            **({'hospital': hospital} if include_hospital else {}),
         }

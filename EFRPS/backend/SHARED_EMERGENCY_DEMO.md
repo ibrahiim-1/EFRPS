@@ -426,10 +426,9 @@ See the [phone and restart record](HOSPITAL_ADMIN_DEMO.md#hospital-response-phon
 for the preparation IDs and limits. No unchanged suites or APK build were
 repeated for this documentation-only checkpoint.
 
-Next planned boundary: read-only hospital assignment/response visibility in
-the authenticated caretaker incident reader, scoped to the same authorized
-incident and active caretaker relationship. The existing emergency messages
-remain separate from hospital-reported response state.
+The next reader milestone below adds read-only hospital assignment/response
+visibility for the same authorized incident and active caretaker relationship.
+The existing emergency messages remain separate from hospital-reported state.
 Hardware remains paused; real Hospital/Admin authentication, continuous
 production monitoring and ambulance-system integration remain outside this
 demo milestone.
@@ -444,3 +443,55 @@ restrictions also apply. See [Gmail sending limits](https://support.google.com/m
 These provider limits are separate from [Cloud Firestore database quotas](https://firebase.google.com/docs/firestore/pricing).
 Local emulator records do not turn the Gmail account into an unlimited sender.
 No billing plan or provider configuration was changed for this checkpoint.
+
+### Caretaker hospital response check — 2026-11-09
+
+The shared hospital response now has a bounded, read-only projection through
+the authenticated caretaker backend on 18273. It includes assignment/name,
+routing, the latest reporting hospital/status/time, and dispatch time. An
+inability report from hospital A is not relabelled as a response by newly
+assigned hospital B. A read neither advances hospital offers nor sends again.
+The hospital backend remains responsible for its existing routing transitions.
+
+Fake evidence: the existing shared integration now reads the caretaker view
+at initial assignment, A's inability/B's offer, and B's saved dispatch. The
+projection agrees with the same processed fall and dispatch timestamp, adds
+no writes, and a later worker tick still has exactly one fake push and one
+fake email. It passed alongside 27 focused authorization/reader checks (28
+Python checks total). Flutter parsing/UI evidence is recorded in the
+[presentation update](PRESENTATION_ANDROID_DEMO.md#caretaker-hospital-response-view--2026-11-09).
+No new live receipt or physical-device status result was collected here.
+
+Manual check, pending; use the current presentation APK for all menu screens:
+
+1. Install the updated presentation APK with `adb install -r`. Restart the
+   known caretaker backend in its own CMD 2 using the existing real-auth and
+   real-delivery startup command. Leave Firestore 8280/data intact; confirm
+   the phone's reverse mappings for 18273 and 18274 and one active caretaker
+   registration. The new APK requires the updated version-2 reader on 18273.
+2. Once the inbox, sender credentials and phone are ready, prepare a fresh
+   shared monitoring run with `--prepare-monitoring --caretaker-uid` and start
+   its `--serve-auto` backend in CMD 4 as in the automatic-delivery rehearsal.
+   Stop only an older known 18274 backend before replacing it. A standalone
+   hospital run has no shared caretaker relationship/alert and cannot prove
+   these caretaker fields. Keep the three-minute monitoring and five-minute
+   delivery demo windows in mind before preparing.
+3. Start Patient monitoring with Location ON, lock the phone and trigger the
+   demo fall once. Confirm the shared incident and notification/inbox receipt
+   separately from provider acceptance. Open Caretaker alerts' received alert
+   and compare its assignment with Hospital/Admin for that same incident.
+4. At the assigned hospital, acknowledge then save Preparing Response. Return
+   to the caretaker incident, reopening the received alert if returning to
+   the menu cleared its authorized view. Confirm response/name/time after a
+   refresh. Record Unable to Respond and compare hospital B's new assignment
+   with hospital A's latest report. B acknowledges then records Ambulance
+   Dispatched; compare the exact stored dispatch time in both views.
+5. Reopening the incident should preserve the saved report, without repeated
+   push/email sends. Sign-out should clear caretaker details; it also
+   deactivates the registration, so perform it only after delivery checks.
+
+Hospital actors are still fictional emulator actors, account roles/links are
+operator fixtures, and the fall is synthetic. Hospital names are read from
+the demo directory; GPS/contact fields and full response history are excluded
+from this caretaker projection. Real Hospital/Admin authentication, vehicle
+tracking and hardware remain outside this milestone; hardware stays paused.

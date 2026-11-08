@@ -62,6 +62,34 @@ class AuthenticatedEmergencyPanel extends StatelessWidget {
             SelectableText('Incident: ${incident.alert.fallDocumentId}'),
             Text('Started: ${incident.fall.record.startedAt}'),
             Text('Resolved: ${incident.fall.record.resolvedAt}'),
+            const SizedBox(height: 12),
+            const Text(
+              'Hospital response',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+            ),
+            if (incident.hospital case final hospital?) ...[
+              Text(
+                'Assigned hospital: ${hospital.assignedHospital?.name ?? 'Not assigned'}',
+              ),
+              Text('Routing: ${hospital.routingLabel}'),
+              if (hospital.latestResponse case final response?) ...[
+                Text(
+                  'Latest hospital-reported response: ${response.status.label}',
+                ),
+                Text('Reported by: ${response.hospitalName}'),
+                Text('Response recorded (UTC): ${response.recordedAt}'),
+              ] else
+                const Text('No hospital response recorded yet.'),
+              if (hospital.dispatchedAt case final dispatchedAt?) ...[
+                Text('Dispatch reported (UTC): $dispatchedAt'),
+                const Text(
+                  'Dispatch is hospital-reported; vehicle arrival is not confirmed.',
+                ),
+              ],
+            ] else
+              const Text(
+                'Hospital response information is unavailable for this incident.',
+              ),
             const Text('Access is rechecked while this view is open.'),
             OutlinedButton(
               onPressed: controller.closeIncident,

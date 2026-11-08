@@ -411,3 +411,34 @@ and normal-app production integration remain separate work.
 The [family email demo](FAMILY_EMAIL_ALERT_DEMO.md) has separate offline and
 manual verification, including user-confirmed inbox receipt for a synthetic
 incident. Hospital/Admin remains a separate slice.
+
+### Version-2 caretaker hospital view — 2026-11-09
+
+The current presentation APK explicitly adds `viewVersion: 2` to the same
+three-ID incident-read request. The updated 18273 service returns
+`schemaVersion: 2` with a `hospital` field; old three-ID requests retain the
+unchanged version-1 response. New HTTP clients require the requested version,
+so restart the known caretaker backend when installing the updated APK.
+Other routes, enrollment, binding lookup and delivery policies are unchanged.
+
+After existing owner/profile/link/alert/fall authorization, a fixed shared
+patient namespace identifies one hospital run. Its run/patient/fall bindings
+must match. Only assignment identity/name, routing, latest response and
+dispatch time are projected, with observed run/name versions and current
+relationship checked again before return. No arbitrary run/path input,
+directory listing, coordinates, contacts, history, mutation or resend is added.
+Missing hospital data returns null and is labelled unavailable in the UI.
+The current five-second foreground authorization refresh and lifecycle
+fences also cover hospital data; updates are observations, not instantaneous
+revocation or live ambulance tracking.
+
+Focused fake evidence: 28 Python checks and 27 distinct mocked Flutter/
+presentation checks passed across scoped runs; affected analysis is clean.
+Coverage includes legacy compatibility, cross-incident and malformed-data
+refusal, wrong owner/ended link/disabled profile, changed run/name versions,
+late unlink, shared handoff/dispatch without writes or repeat sends, strict
+client parsing, no refresh flicker, and clearing on denied access/sign-out.
+This new projection has no physical-device/live-emulator result yet. See the
+[shared manual checklist](SHARED_EMERGENCY_DEMO.md#caretaker-hospital-response-check--2026-11-09)
+and [presentation build record](PRESENTATION_ANDROID_DEMO.md#caretaker-hospital-response-view--2026-11-09).
+Hardware remains paused.
