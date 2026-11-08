@@ -463,9 +463,9 @@ Python checks total). Flutter parsing/UI evidence is recorded in the
 No live receipt or physical-device status result was collected at that
 implementation checkpoint. The later user-run result is recorded below.
 
-Manual checklist; the response progression result is recorded below, while
-caretaker handoff and restart checks remain separate. Use the current
-presentation APK for all menu screens:
+Manual checklist; the user-reported response progression and later handoff
+results are recorded below. Caretaker recovery after app restart remains
+separate. Use the current presentation APK for all menu screens:
 
 1. Install the updated presentation APK with `adb install -r`. Restart the
    known caretaker backend in its own CMD 2 using the existing real-auth and
@@ -535,10 +535,41 @@ debug APK build. No unchanged checks or build were repeated. The agent did
 not access credentials, send messages, install the APK or operate the phone.
 Saved emulator data and running services were preserved; hardware is paused.
 
-Next planned manual boundary: on a fresh shared run, hospital A reports
+The next proposed manual check was: on a fresh shared run, hospital A reports
 **Unable to Respond**, hospital B receives the same incident, and Caretaker
 must show B as assigned while naming A as the latest reporting hospital.
 Then B acknowledges/reports dispatch and its timestamp must match in both
 views. Reuse the existing APK; do not prepare until the setup is ready for
 the five-minute delivery window. This handoff check is not claimed passed
 by the single-hospital response progression above.
+
+### Caretaker handoff phone result — 2026-11-09
+
+The user subsequently reported independently completing the handoff test
+described in the previous checkpoint and said it passed. That checklist
+covered hospital A's **Unable to Respond**, hospital B becoming assigned to
+the same incident while A remained the latest reporting hospital in Caretaker,
+and B's acknowledgement/dispatch with matching timestamp in both views.
+This records the user's pass report for that journey, not agent observation
+of each transition.
+
+No new run/incident ID, hospital names, timestamp value, screenshot, command
+output or separate push/email receipt report was supplied for this follow-up.
+It must not be attributed to the earlier `377b016225c04878b0504ba449938e96`
+run, which had already reached dispatch. Provider attempts, restart recovery
+and actual ambulance movement/arrival are not established by this report.
+
+Only documentation changed. The existing 28 Python fake checks, 27 mocked
+Flutter/presentation checks, clean scoped analysis and presentation APK build
+were reused; no unchanged suite/build or live operation was repeated.
+Unrelated local work, saved emulator data and running services were preserved.
+Hardware remains paused.
+
+Next planned development boundary: let the signed-in caretaker reopen a
+recent emergency after app restart, without depending on another FCM message.
+The current demo keeps the opened notification reference in memory. Recovery
+must obtain fresh server authorization for the current account/relationship
+before showing incident or hospital data, and must not restore a cached
+authorized view or resend notifications. Begin with focused fake tests for
+restart/reopen, wrong account and ended relationship, then a short phone check.
+This recovery behavior is planned, not implemented or verified here.

@@ -288,7 +288,22 @@ APK build were reused; no suites or build were repeated for this
 documentation-only checkpoint. Hospital dispatch remains a reported action,
 not confirmed ambulance movement or arrival. Hardware remains paused.
 
-Next, manually verify caretaker handoff visibility on a fresh shared run:
+The next proposed check was caretaker handoff visibility on a fresh shared run:
 hospital A's inability must remain attributed to A while B becomes assigned
-to the same incident, followed by B's saved response/dispatch. This is planned
-work using the existing APK; it was not part of the completed comparison.
+to the same incident, followed by B's saved response/dispatch. That proposed
+check reused the existing APK and was separate from the comparison above.
+
+### Caretaker handoff follow-up — 2026-11-09
+
+The user reported independently completing that proposed handoff test and
+said it passed. The [shared handoff record](SHARED_EMERGENCY_DEMO.md#caretaker-handoff-phone-result--2026-11-09)
+records the intended A-to-B assignment/report attribution and B dispatch
+comparison, and distinguishes the general user pass report from direct
+observations. No new identifiers, timestamps, screenshot or raw output were
+supplied. This documentation-only checkpoint reused the existing fake tests,
+analysis and APK; no tests/build or provider operations were repeated.
+
+Next planned work is caretaker incident reopening after app restart, with
+fresh account/link authorization and no repeat send. The existing demo's
+opened-notification reference is held in memory; this follow-up does not
+claim restart recovery passed. Hardware remains paused.

@@ -448,4 +448,8 @@ The later [2026-11-09 shared phone report](SHARED_EMERGENCY_DEMO.md#caretaker-ho
 confirms user-observed Acknowledged, Preparing Response and Ambulance
 Dispatched in Caretaker, with matching Hospital/Caretaker incident ID and
 dispatch timestamp. It is user-reported evidence, not a new automated or
-agent-observed check; caretaker handoff and restart recovery remain separate.
+agent-observed check. The user later reported passing the separate
+[caretaker handoff follow-up](SHARED_EMERGENCY_DEMO.md#caretaker-handoff-phone-result--2026-11-09),
+without supplying new identifiers or raw evidence. Caretaker incident
+reopening after app restart remains planned work; this report does not
+establish that recovery behavior.
