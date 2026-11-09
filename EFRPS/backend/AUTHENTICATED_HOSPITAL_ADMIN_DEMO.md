@@ -174,3 +174,21 @@ manually create Hospital A and B accounts/live profiles, then provision the
 missing local role/binding fixtures and perform the authenticated access
 check. Existing accounts, local changes, running services and saved emulator
 data are preserved; hardware remains paused.
+
+## Hospital A account/profile setup evidence — 2026-11-09
+
+The user supplied Hospital A Auth UID `6svwmfvv1lesmkRPflmoKuVxdQ62`.
+Their screenshot shows the saved live Firestore `users/{uid}` profile with
+displayName **EFRPS Demo Hospital A**, email `efrps.pk+hospitala@gmail.com`,
+role `hospital`, status `active`, and createdAt/updatedAt both November 9,
+2026 at 5:00:42 PM UTC+5. The UID is user-supplied, while the saved profile
+fields and timestamp display are screenshot-supported. This does not yet
+establish sign-in, verified token, local hospital binding or 18275 access.
+
+This documentation-only checkpoint reuses the existing fake checks and
+APK build; no unchanged suite/build or agent live operation was repeated.
+No passwords or key contents were received/read or committed. Admin and
+Hospital A live-profile setup are now recorded; next create Hospital B's
+account/live profile, then the missing local role/binding fixtures and the
+authenticated access phone check. Unrelated local work, running services
+and saved emulator data are preserved. Hardware remains paused.
