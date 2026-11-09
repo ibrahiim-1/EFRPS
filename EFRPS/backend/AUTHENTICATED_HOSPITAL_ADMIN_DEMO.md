@@ -192,3 +192,25 @@ Hospital A live-profile setup are now recorded; next create Hospital B's
 account/live profile, then the missing local role/binding fixtures and the
 authenticated access phone check. Unrelated local work, running services
 and saved emulator data are preserved. Hardware remains paused.
+
+## Hospital B account/profile setup evidence — 2026-11-09
+
+The user reported creating Hospital B's Firebase account and supplied UID
+`1XLWW6E369hHOXS5vbXUXGxYnZN2`. Their screenshot shows the saved live
+Firestore `users/{uid}` profile: displayName **EFRPS Demo Hospital B**,
+email `efrps.pk+hospitalb@gmail.com`, role `hospital`, status `active`, and
+createdAt/updatedAt both November 9, 2026 at 5:05:51 PM UTC+5. Account
+creation/UID are user-reported; the saved profile fields/timestamp display
+are screenshot-supported. Sign-in, verified token and authenticated hospital
+access are not established by this screenshot.
+
+All three live-profile setup records are now present. Next inspect the saved
+emulator's hospital IDs/current assignment, create only missing local Admin
+and Hospital role/binding fixtures, then run the 18275 and phone access check.
+No bindings are inferred from display names or account labels alone.
+
+This is a documentation-only checkpoint, reusing the previous fake checks,
+analysis and APK build without repeating unchanged checks. No password/key
+contents were received/read or committed, and no agent live operation occurred.
+Unrelated work, running services and saved emulator data are preserved;
+hardware remains paused.
