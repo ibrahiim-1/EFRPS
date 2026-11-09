@@ -1,0 +1,145 @@
+"""Opt-in bearer-only Hospital/Admin listener, 18275; no provider sends.
+
+Real Firebase identity, operator-emulator roles/bindings, local incident data.
+The older 18274 operator/patient fixture is separate and is not authenticated.
+"""
+
+import json
+import os
+import sys
+from dataclasses import dataclass
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from ai.runtime.records.authenticated_hospital_access import AuthenticatedHospitalAccess
+from ai.runtime.records.emulator_storage import EmulatorFirestoreStorage
+from ai.runtime.records.fall_response import SystemUtcClock
+from ai.runtime.records.hospital_demo_workflow import HospitalDemoWorkflow
+from ai.runtime.records.production_auth_verifier import ProductionFirebaseIdTokenVerifier
+from ai.runtime.records.fcm_http_v1 import load_service_account_info, service_account_readiness
+from ai.verification.authenticated_enrollment_local import EMULATOR_PROJECT, parse_options, require_firestore_host
+from ai.verification import serve_authenticated_enrollment as enrollment
+
+PORT = 18275
+PATH = '/v1/hospital-access'
+
+
+@dataclass(frozen=True)
+class HospitalAccessPlan:
+    credential: Path
+    run: str
+    shared: bool
+
+
+def parse_args(argv):
+    args = list(argv)
+    shared = '--shared-run' in args
+    if shared:
+        args.remove('--shared-run')
+    options = parse_options(args, switches={'--real-auth'}, values={'--auth-credentials', '--run'})
+    credential = enrollment._external_path(options['--auth-credentials'])
+    HospitalDemoWorkflow(None, options['--run'], clock=lambda: None, shared_emergency=shared)
+    return HospitalAccessPlan(credential, options['--run'], shared)
+
+
+class HospitalAccessHandler(BaseHTTPRequestHandler):
+    def log_message(self, *_args):
+        pass
+
+    def do_GET(self):
+        self._send(404, {'error': 'not_found'})
+
+    def do_POST(self):
+        if self.path != PATH:
+            self._send(404, {'error': 'not_found'})
+            return
+        try:
+            auth = self.headers.get_all('Authorization') or []
+            if (len(auth) != 1 or not auth[0].startswith('Bearer ')
+                    or not 0 < len(auth[0][7:]) <= 8192 or any(c.isspace() for c in auth[0][7:])):
+                self._send(401, {'error': 'unauthenticated'})
+                return
+            lengths = self.headers.get_all('Content-Length') or []
+            length = int(lengths[0]) if len(lengths) == 1 else 0
+            if (not 0 < length <= 8192 or self.headers.get('Transfer-Encoding') is not None
+                    or self.headers.get_content_type() != 'application/json'):
+                raise ValueError
+            raw = self.rfile.read(length)
+            body = json.loads(raw)
+            if len(raw) != length or not isinstance(body, dict):
+                raise ValueError
+            status, result = self.server.service.handle(auth[0][7:], body)
+        except (ValueError, RecursionError):
+            self._send(400, {'error': 'invalid_request'})
+        except Exception:
+            self._send(503, {'error': 'access_unavailable'})
+        else:
+            self._send(status, result)
+
+    def _send(self, status, payload):
+        encoded = json.dumps(payload).encode()
+        self.send_response(status)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(encoded)))
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('Connection', 'close')
+        self.end_headers()
+        self.close_connection = True
+        try:
+            self.wfile.write(encoded)
+        except OSError:
+            pass
+
+
+class HospitalAccessServer(ThreadingHTTPServer):
+    def __init__(self, service, workflow, *, port=PORT):
+        self.service, self.workflow = service, workflow
+        super().__init__(('127.0.0.1', port), HospitalAccessHandler)
+
+    def service_actions(self):
+        try:
+            self.workflow.execute(actor='admin', action='view')  # Internal automatic routing tick.
+        except Exception:
+            pass
+
+    def handle_error(self, *_args):
+        pass
+
+
+def main(argv=None):
+    try:
+        plan = parse_args(sys.argv[1:] if argv is None else argv)
+        host = require_firestore_host(os.environ.get('FIRESTORE_EMULATOR_HOST', ''))
+        if os.environ.get('FIREBASE_AUTH_EMULATOR_HOST', '').strip():
+            raise ValueError('auth_emulator_rejected')
+        storage = EmulatorFirestoreStorage(project_id=EMULATOR_PROJECT, emulator_host=host)
+        clock = SystemUtcClock()
+        workflow = HospitalDemoWorkflow(storage, plan.run, clock=clock.now, shared_emergency=plan.shared)
+        stored = storage.get(workflow.path)
+        if stored is None or stored.data.get('patientId') != workflow.patient_id:
+            raise ValueError('run_unavailable')
+        # Bind before credential access, so an occupied port cannot cause a key read.
+        with HospitalAccessServer(None, workflow) as server:
+            enrollment._require_fresh_auth_app()
+            info = load_service_account_info(plan.credential)
+            if service_account_readiness(info) != 'ready':
+                raise ValueError('credential_unavailable')
+            from firebase_admin import credentials
+            verifier = ProductionFirebaseIdTokenVerifier(credentials.Certificate(info))
+            server.service = AuthenticatedHospitalAccess(storage, verifier, plan.run, clock=clock.now,
+                                                         shared_emergency=plan.shared)
+            print(f'authenticated_hospital_ready port={PORT} run_id={plan.run}', flush=True)
+            print('identity=real_firebase role_source=operator_emulator_fixture not_production_role_verification no_send', flush=True)
+            try:
+                server.serve_forever()
+            finally:
+                enrollment._delete_owned_auth_app()
+    except KeyboardInterrupt:
+        pass
+    except Exception:
+        print('FAIL authenticated_hospital_unavailable', file=sys.stderr)
+        raise SystemExit(2) from None
+
+
+if __name__ == '__main__':
+    main()

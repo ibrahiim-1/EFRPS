@@ -160,7 +160,12 @@ void main() {
       await tester.pumpAndSettle();
       await tester.pump(const Duration(seconds: 3));
       expect(nativeCalls, ['startMonitoring']);
-      expect(h.hospital.actors, containsAll(['patient', 'admin']));
+      expect(h.hospital.actors, contains('patient'));
+      expect(h.hospital.actors, isNot(contains('admin')));
+      expect(
+        find.textContaining('An existing active Hospital or Admin account'),
+        findsOneWidget,
+      );
       expect(
         h.scope.authSession.currentIdentity?.uid,
         'presentation-caretaker',

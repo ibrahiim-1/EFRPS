@@ -1,5 +1,18 @@
 # Hospital / Admin workflow demo
 
+## Authenticated presentation access — 2026-11-09
+
+The current presentation APK's Hospital/Admin entry now requires an existing
+Hospital/Admin Firebase login and the bearer-only **18275** backend. Server
+UID bindings select the hospital; only Admin can approve/activate registrations.
+Roles/bindings and incidents are local emulator fixtures. The old 18274
+operator/patient endpoint is preserved and remains unauthenticated, so the
+historical actor-selection instructions below are not authentication evidence.
+The [authenticated access runbook](AUTHENTICATED_HOSPITAL_ADMIN_DEMO.md)
+records eleven Python fake checks, nine scoped Flutter checks, build evidence,
+remaining trust limits and the pending real-login phone procedure. Hardware
+remains paused; no production roles/IAM/billing or saved emulator data changed.
+
 ## Current location and automatic-routing policy — 2026-11-08
 
 This policy supersedes the historical manual-assignment instructions below.

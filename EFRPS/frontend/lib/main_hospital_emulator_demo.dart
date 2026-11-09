@@ -54,11 +54,18 @@ class HospitalEmulatorDemoPage extends StatefulWidget {
     this.initialActor = 'admin',
     this.active = true,
     this.patientOnly = false,
+    this.fixedActor,
+    this.authenticatedSend,
+    this.accountLabel,
   }) : assert(initialActor == 'admin' || initialActor == 'patient');
   final PushBridgeTransport transport;
   final String initialActor;
   final bool active;
   final bool patientOnly;
+  final String? fixedActor;
+  final String? accountLabel;
+  final Future<PushBridgeResponse> Function(Map<String, Object?>)?
+  authenticatedSend;
 
   @override
   State<HospitalEmulatorDemoPage> createState() => _WorkflowPageState();
@@ -90,7 +97,7 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
   @override
   void initState() {
     super.initState();
-    _actor = widget.initialActor;
+    _actor = widget.fixedActor ?? widget.initialActor;
     WidgetsBinding.instance.addObserver(this);
     _request();
     _refresh = Timer.periodic(
@@ -160,16 +167,20 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
     });
   }
 
-  Future<PushBridgeResponse> _post(Map<String, Object?> body) =>
-      widget.transport.send(
-        PushBridgeRequest(
-          url: _endpoint,
-          headers: const {'Content-Type': 'application/json'},
-          body: utf8.encode(jsonEncode(body)),
-          timeout: const Duration(seconds: 5),
-          maxResponseBytes: 65536,
-        ),
-      );
+  Future<PushBridgeResponse> _post(Map<String, Object?> body) {
+    if (widget.authenticatedSend case final send?) {
+      return send(Map<String, Object?>.from(body)..remove('actor'));
+    }
+    return widget.transport.send(
+      PushBridgeRequest(
+        url: _endpoint,
+        headers: const {'Content-Type': 'application/json'},
+        body: utf8.encode(jsonEncode(body)),
+        timeout: const Duration(seconds: 5),
+        maxResponseBytes: 65536,
+      ),
+    );
+  }
 
   Future<void> _openDirectory(String runId) async {
     await Navigator.of(context).push<void>(
@@ -255,7 +266,9 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
               recorded?.status != 'unable_to_respond') {
             throw const FormatException('Missing hospital response');
           }
-          error = result.assignedHospital == null
+          error = widget.authenticatedSend != null
+              ? 'Unable to Respond recorded. Access to this incident is now closed; routing continues automatically.'
+              : result.assignedHospital == null
               ? 'Unable to Respond recorded. No eligible hospital has accepted the incident.'
               : 'Unable to Respond recorded. The incident was offered to the next eligible hospital.';
           handedOff = true;
@@ -333,33 +346,42 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
           hospital.key: hospital.value,
     };
     return Scaffold(
-      appBar: AppBar(title: const Text('Hospital / Admin emulator demo')),
+      appBar: AppBar(
+        title: Text(
+          widget.authenticatedSend == null
+              ? 'Hospital / Admin emulator demo'
+              : 'Hospital / Admin account',
+        ),
+      ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(20),
           children: [
-            const Text(
-              'Fictional roles and a simulated fall. Updates are saved in '
-              'the local Firestore emulator.',
+            Text(
+              widget.authenticatedSend == null
+                  ? 'Fictional roles and a simulated fall. Updates are saved in the local Firestore emulator.'
+                  : 'Real Firebase login; roles, hospital bindings and synthetic incidents use the local emulator.',
             ),
+            if (widget.accountLabel != null) Text(widget.accountLabel!),
             const SizedBox(height: 16),
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final actor in actors.entries.where(
-                  (actor) => !widget.patientOnly || actor.key == 'patient',
-                ))
-                  ChoiceChip(
-                    label: Text(actor.value),
-                    selected: _actor == actor.key,
-                    onSelected: _busy
-                        ? null
-                        : (selected) {
-                            if (selected) _request(actor: actor.key);
-                          },
-                  ),
-              ],
-            ),
+            if (widget.authenticatedSend == null)
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final actor in actors.entries.where(
+                    (actor) => !widget.patientOnly || actor.key == 'patient',
+                  ))
+                    ChoiceChip(
+                      label: Text(actor.value),
+                      selected: _actor == actor.key,
+                      onSelected: _busy
+                          ? null
+                          : (selected) {
+                              if (selected) _request(actor: actor.key);
+                            },
+                    ),
+                ],
+              ),
             const SizedBox(height: 16),
             if (_busy) const LinearProgressIndicator(),
             if (_message case final message?) Text(message),

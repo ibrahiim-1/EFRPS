@@ -2,11 +2,13 @@
 
 The debug entry point `frontend/lib/main_presentation_demo.dart` opens one
 menu for Patient monitoring, caretaker alerts and Hospital/Admin. It uses
-one Firebase caretaker scope for the lifetime of the app. Changing menu
-screens preserves the signed-in caretaker session and alert listeners.
-Patient and Hospital/Admin remain fictional emulator roles.
+one Firebase account scope for the lifetime of the app. Changing menu
+screens preserves the signed-in account and caretaker alert listeners.
+Patient remains a fictional emulator role. The current Hospital/Admin entry
+uses existing Firebase login and the separate authenticated backend on 18275;
+its role/binding authority and incident data are still local emulator fixtures.
 
-Patient and Hospital/Admin reuse the existing Hospital emulator page.
+Patient and authenticated Hospital/Admin reuse the existing workflow page.
 Only the selected page polls the hospital backend or starts a foreground
 location request. A started Android monitoring service continues when the
 user returns to the menu. A notification tap opens the caretaker screen,
@@ -379,5 +381,29 @@ may approve/activate registrations; a caller-supplied actor must not grant
 access. Preserve automatic assignment and the current working demo. Real
 account provisioning, credential use and live manual verification are a
 later explicitly scoped step; no IAM/billing/deployment or production writes
-are authorized by this checkpoint. This access integration is planned, not
-implemented or tested here.
+are authorized by that documentation checkpoint. At that point access
+integration was planned; its implementation is recorded below.
+
+### Hospital/Admin login implementation — 2026-11-09
+
+The planned access milestone now has a bearer-only backend on **18275** and
+a role-gated Hospital/Admin entry in the presentation APK. The signed-in
+hospital identity comes from the backend's UID binding, with no actor picker
+or fallback to 18274. Only Admin sees/manages registration review. Protected
+screens and nested directory routes are discarded on sign-out/account or
+lifecycle changes. Patient monitoring retains the existing 18274 fixture.
+
+Eleven Python fake checks and nine distinct scoped Flutter checks passed;
+analysis is clean and the updated debug APK built. Its SHA-256 is
+`92e5b6c89396ed904d4ba89c5d20359a274463121bb7ea4d901dcc9d39398a1a`.
+The APK was not installed by the agent. Real login, emulator masked commits
+and physical-device access checks remain pending. Backend roles/bindings
+are operator fixtures, not verified production Firestore grants; 18274 is
+still an unauthenticated operator/patient fixture. See the
+[new access runbook](AUTHENTICATED_HOSPITAL_ADMIN_DEMO.md) for the precise
+boundary, focused evidence and reviewable manual setup.
+
+Next: identify separate test Admin/Hospital accounts and live profiles,
+provision only their missing local role/binding fixtures, then start 18275
+and perform the assigned-hospital/other-hospital/Admin phone check. No new
+FCM/email is needed for an existing completed case. Hardware remains paused.

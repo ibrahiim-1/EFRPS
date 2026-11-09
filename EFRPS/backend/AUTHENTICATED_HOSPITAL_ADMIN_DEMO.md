@@ -1,0 +1,157 @@
+# Authenticated Hospital / Admin local demo
+
+## Current milestone — 2026-11-09
+
+The presentation menu's **Hospital / Admin** entry now uses existing Firebase
+login and the bearer-only `127.0.0.1:18275/v1/hospital-access` backend. It has
+no hospital/Admin actor picker or fallback to the older actor API. The one
+Firebase account session is shared with Caretaker; changing tabs keeps that
+account, rather than signing in a second identity automatically.
+
+Identity uses the existing real Firebase token verifier with revocation/user
+checks. Authorization reads active `users/{verifiedUid}` roles and
+`hospitalAccountBindings/{verifiedUid}` from **demo-efrps-accounts on 8280**.
+Those are operator emulator fixtures, not server verification of production
+Firestore roles. The Flutter shell additionally requires a server-confirmed
+live profile with the matching Hospital/Admin role; it never creates one.
+Missing role/profile/binding and inconsistent owner/role observations deny.
+
+An active hospital binding has exactly `schemaVersion: 1`, `ownerUid`, an
+existing approved `hospitalId` (`hreg-...`), and boolean `active: true`.
+The verified UID selects it; caller-supplied `actor`, owner and arbitrary
+hospital overrides are refused. Only the currently assigned bound hospital
+can view the selected incident/location or acknowledge, prepare, decline and
+report dispatch. After declining it receives only its own receipt, without
+the next hospital's assignment/location, and loses incident access. A repeated
+dispatch preserves its saved timestamp. Inactive directory availability stops
+new offers; it does not itself remove access to an already assigned case.
+
+Only Admin can list/manage registrations, submit a pending registration for
+this demo, review approval/rejection and change approved availability. Admin
+cannot report a hospital response or manually assign incidents. Binding
+creation and role provisioning have no HTTP endpoint.
+
+Role/binding versions join each mutation's atomic preconditions. Conditional
+no-op guards update only their selected fields; profile role/status use a
+[Firestore update mask](https://firebase.google.com/docs/firestore/reference/rest/v1/Write)
+so unrelated metadata and timestamp types are preserved. Reads recheck
+authority before returning. Revocation observed after a successful commit
+can hide its response; that does not roll back the committed action.
+
+The client fences credentials/account/context, releases credentials on every
+path, rejects redirects, validates the response owner/project/role/binding,
+limits responses to 64 KiB and has no automatic mutation retry. Account,
+profile, lifecycle and tab changes remove protected UI; a private nested
+navigator also removes an open directory on sign-out. A denied refresh clears
+the incident. Following an unassigned-hospital denial, use **Check Hospital/
+Admin access** after assignment to reopen; there is no new hospital push or
+multi-incident hospital inbox in this single-run milestone.
+
+## Trust boundary and preserved services
+
+18275 authenticates every exposed operation; GET and `/v1/hospital-demo` are
+not exposed there. The launcher takes one explicit run and a separate existing
+Auth-reader key, and loads it only on operator opt-in after local preflight
+and port binding. It has no FCM/email transport or production write path.
+The older **18274 patient/shared/operator fixture remains unauthenticated**,
+as does privileged local emulator access. It is preserved for the existing
+monitoring/delivery rehearsal, not a secure public application API. These
+fixtures must not be exposed to untrusted users or represented as production
+access control over every path to that same local data.
+
+No service, saved export, live account, credential or billing/IAM/rules setting
+was changed during implementation. Patient monitoring is still a fictional
+operator-triggered fixture; hardware remains paused.
+
+## Focused verification
+
+Eleven Python fake checks passed: verified binding/owner, actor spoof refusal,
+Hospital-versus-Admin permissions, same-incident handoff/dispatch, binding and
+profile denial, role revocation racing with response/approval, late binding
+change discarding a read, bearer-only routing, explicit launcher arguments,
+missing-only setup, and metadata-preserving masked guard writes. Storage is
+in memory and HTTP/wire boundaries are mocked; no real Auth, emulator, key,
+provider or phone operation occurred. Early fake fixtures were corrected to
+include the authoritative completed workflow record; invalid binding IDs
+were normalized to access denial. The guard-mask correction was then verified
+with the focused eleven-check set. Python compilation passed.
+
+Nine distinct Flutter checks passed across scoped runs: five new client/UI
+checks, two affected presentation checks and two legacy widget regressions.
+They cover credentials/context/redirects, no actor picker, role blocking,
+denied-refresh clearing, late session after sign-out, Admin review and clearing
+its nested directory. One test selector was corrected to the existing
+**Manage hospital registrations** label; only that check was rerun. Scoped
+analysis is clean. No unchanged broader suite was repeated.
+
+The presentation debug build passed and the existing named APK was updated:
+`frontend/build/app/outputs/flutter-apk/app-presentation-demo-debug.apk`.
+SHA-256: `92e5b6c89396ed904d4ba89c5d20359a274463121bb7ea4d901dcc9d39398a1a`.
+Offline aapt confirmed package `com.example.efrps_mobile`, MainActivity,
+debug flag, minimum SDK 24 and target SDK 36. APKs/exports/keys/logs are not
+committed. The real-login phone test and actual Firestore masked-guard commit
+remain pending; prior operator-phone results do not prove this new path.
+
+## Manual setup boundary and CMD reference
+
+First identify **three distinct existing test accounts**: Admin, assigned
+hospital A and another approved hospital B. Their real Firebase Auth UIDs and
+server-confirmed live profiles must exist; profiles need the existing
+`displayName`, `email`, string `role` (`admin` or `hospital`), string
+`status: active`, and actual Firestore timestamp `createdAt`/`updatedAt` fields.
+Provisioning those live accounts/profiles is a separate operator step, not
+performed by this milestone. Do not share passwords or JSON contents. No new
+service account/key is expected: reuse the separate Auth-reader selection.
+
+Use the saved Firestore 8280 data and an existing completed registered-hospital
+shared run. No new push/email is necessary. In an operator CMD:
+
+```cmd
+cd /d "D:\BAHRIA\SEMESTER #07\Project - 1\EFRPS"
+set "FIRESTORE_EMULATOR_HOST=127.0.0.1:8280"
+set "EFRPS_PYTHON=C:\Users\muham\AppData\Local\Programs\Python\Python311\python.exe"
+"%EFRPS_PYTHON%" -m ai.verification.setup_hospital_access_profile --list-hospitals
+```
+
+Match the assigned hospital ID using the run's existing `--inspect-monitoring`
+command. Replace placeholders before running these **local missing-only**
+fixture commands; conflicting profiles/bindings are refused, not overwritten:
+
+```cmd
+"%EFRPS_PYTHON%" -m ai.verification.setup_hospital_access_profile --create-missing-emulator-account --uid ADMIN_UID --role admin
+"%EFRPS_PYTHON%" -m ai.verification.setup_hospital_access_profile --create-missing-emulator-account --uid HOSPITAL_A_UID --role hospital --hospital-id ASSIGNED_HREG_ID
+"%EFRPS_PYTHON%" -m ai.verification.setup_hospital_access_profile --create-missing-emulator-account --uid HOSPITAL_B_UID --role hospital --hospital-id OTHER_APPROVED_HREG_ID
+```
+
+Open a new CMD for 18275; preserve existing 8280/18273/18274 windows. Replace
+the run ID. `--shared-run` selects shared `emu_emergency_...` data; omit only
+for a standalone `emu_hospital_...` fixture:
+
+```cmd
+cd /d "D:\BAHRIA\SEMESTER #07\Project - 1\EFRPS"
+set "FIRESTORE_EMULATOR_HOST=127.0.0.1:8280"
+set "FIREBASE_AUTH_EMULATOR_HOST="
+"C:\Users\muham\AppData\Local\Programs\Python\Python311\python.exe" -m ai.verification.serve_authenticated_hospital --real-auth --shared-run --auth-credentials "C:\Users\muham\.efrps-secrets\efrps-development-auth-reader.json" --run REPLACE_WITH_SHARED_RUN_ID
+```
+
+Wait for `authenticated_hospital_ready port=18275`. In the operator CMD,
+after the phone is listed as `device`, install the named presentation APK
+with the existing `adb install -r` procedure and add this unused port mapping:
+
+```cmd
+"C:\Users\muham\AppData\Local\Android\Sdk\platform-tools\adb.exe" -s R5CRC06R39Y reverse --no-rebind tcp:18275 tcp:18275
+```
+
+Phone checklist, pending: sign out the current caretaker if switching roles
+(this deactivates its notification registration). Sign in as Admin through
+**Hospital / Admin**, register/review a pending fictional hospital and verify
+approval/availability. Sign out and use A to read the matching assigned
+incident/dispatch report with no picker or approval controls. B must not read
+or respond to A's case. On a fresh synthetic run, also verify A decline/B
+handoff with separate logins, and that sign-out/background removes protected
+details and directory pages. Keep provider receipt, actual API/masked-commit
+output and user-observed phone results separate from the fake evidence above.
+
+After switching back, Caretaker **Recent emergencies** can reopen authorized
+cases without enrollment; a future notification test needs its active binding
+checked/re-enrolled separately. Hardware stays paused.

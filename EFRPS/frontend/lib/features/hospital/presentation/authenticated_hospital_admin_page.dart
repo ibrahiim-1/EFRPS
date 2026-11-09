@@ -1,0 +1,267 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+
+import '../../../core/accounts/account_profile_schema.dart';
+import '../../../core/accounts/account_session_state.dart';
+import '../../../core/hospital_access/authenticated_hospital_client.dart';
+import '../../../core/push/io_push_bridge_transport.dart';
+import '../../../core/push/push_bridge_transport.dart';
+import '../../../main_hospital_emulator_demo.dart';
+import '../../auth/presentation/login_screen.dart';
+import '../../authenticated_enrollment_demo/authenticated_enrollment_demo_scope.dart';
+
+/// One shared Firebase session; server-derived role/hospital, never an actor picker.
+class AuthenticatedHospitalAdminPage extends StatefulWidget {
+  const AuthenticatedHospitalAdminPage({
+    required this.scope,
+    this.active = true,
+    this.transport = const IoPushBridgeTransport(),
+    this.client,
+    super.key,
+  });
+  final AuthenticatedEnrollmentDemoScope scope;
+  final bool active;
+  final PushBridgeTransport transport;
+  final HospitalAccessClient? client;
+  @override
+  State<AuthenticatedHospitalAdminPage> createState() =>
+      _AuthenticatedHospitalAdminPageState();
+}
+
+class _AuthenticatedHospitalAdminPageState
+    extends State<AuthenticatedHospitalAdminPage>
+    with WidgetsBindingObserver {
+  HospitalAccessContext? _context;
+  bool _busy = false, _error = false, _foreground = true;
+  int _generation = 0;
+  late HospitalAccessClient _client;
+
+  AccountSessionReady? get _ready {
+    final state = widget.scope.accountSession.state;
+    return state is AccountSessionReady &&
+            state.profile.status == AccountStatus.active &&
+            (state.profile.role == AccountRole.admin ||
+                state.profile.role == AccountRole.hospital)
+        ? state
+        : null;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _client =
+        widget.client ??
+        HttpHospitalAccessClient(
+          credentials: widget.scope.credentials,
+          transport: widget.transport,
+        );
+    WidgetsBinding.instance.addObserver(this);
+    _foreground =
+        WidgetsBinding.instance.lifecycleState == null ||
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    widget.scope.accountSession.addListener(_accountChanged);
+    if (_ready != null) unawaited(_refresh());
+  }
+
+  void _clear() {
+    _generation++;
+    _context = null;
+    _busy = false;
+  }
+
+  void _accountChanged() {
+    if (!mounted) return;
+    setState(() {
+      _clear();
+      _error = false;
+    });
+    if (_ready != null && widget.active && _foreground) unawaited(_refresh());
+  }
+
+  @override
+  void didUpdateWidget(AuthenticatedHospitalAdminPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.active != widget.active) _accountChanged();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    _accountChanged();
+  }
+
+  bool _current(int generation, String uid) =>
+      mounted &&
+      widget.active &&
+      _foreground &&
+      _generation == generation &&
+      _ready?.identity.uid == uid;
+
+  Future<void> _refresh() async {
+    final ready = _ready;
+    if (ready == null || !widget.active || !_foreground) return;
+    final generation = ++_generation;
+    final uid = ready.identity.uid;
+    setState(() {
+      _context = null;
+      _busy = true;
+      _error = false;
+    });
+    try {
+      final reply = await _client.request(
+        uid: uid,
+        body: const {'action': 'session'},
+      );
+      if (!_current(generation, uid)) return;
+      if (reply.context.uid != uid || reply.context.role != ready.profile.role) {
+        throw const HospitalAccessFailure(403);
+      }
+      setState(() {
+        _context = reply.context;
+        _busy = false;
+      });
+    } catch (_) {
+      if (_current(generation, uid)) {
+        setState(() {
+          _clear();
+          _error = true;
+        });
+      }
+    }
+  }
+
+  Future<PushBridgeResponse> _send(Map<String, Object?> body) async {
+    final context = _context;
+    final generation = _generation;
+    if (context == null || !_current(generation, context.uid)) {
+      throw const HospitalAccessFailure(403);
+    }
+    try {
+      final reply = await _client.request(
+        uid: context.uid,
+        body: body,
+        expected: context,
+      );
+      if (!_current(generation, context.uid) || _context != context) {
+        throw const HospitalAccessFailure(403);
+      }
+      return PushBridgeResponse(
+        statusCode: 200,
+        bodyBytes: utf8.encode(jsonEncode(reply.result)),
+        redirected: false,
+      );
+    } on HospitalAccessFailure catch (error) {
+      if (_current(generation, context.uid) &&
+          (error.status == 401 || error.status == 403)) {
+        setState(() {
+          _clear();
+          _error = true;
+        });
+      }
+      return PushBridgeResponse(
+        statusCode: error.status,
+        bodyBytes: const [],
+        redirected: false,
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _clear();
+    widget.scope.accountSession.removeListener(_accountChanged);
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = widget.scope.accountSession.state;
+    if (state is AccountSessionSignedOut) {
+      return LoginScreen(
+        authSession: widget.scope.authSession,
+        allowAccountActions: false,
+        header: const Text('Hospital / Admin login — existing accounts only'),
+      );
+    }
+    final session = _context;
+    return Scaffold(
+      body: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Padding(
+              padding: EdgeInsets.all(12),
+              child: Text(
+                'Authenticated Hospital / Admin — local incident storage',
+              ),
+            ),
+            if (widget.scope.authSession.currentIdentity != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: OutlinedButton(
+                  onPressed: () async {
+                    try {
+                      await widget.scope.authSession.signOut();
+                    } catch (_) {
+                      if (mounted) {
+                        setState(() {
+                          _clear();
+                          _error = true;
+                        });
+                      }
+                    }
+                  },
+                  child: const Text('Sign out of this account'),
+                ),
+              ),
+            if (_ready == null)
+              const Padding(
+                padding: EdgeInsets.all(12),
+                child: Text(
+                  'An existing active Hospital or Admin account with a verified live profile is required. No role is created or changed here.',
+                ),
+              ),
+            if (_busy)
+              const Padding(
+                padding: EdgeInsets.all(12),
+                child: Text('Checking Hospital/Admin backend access…'),
+              ),
+            if (_error)
+              const Padding(
+                padding: EdgeInsets.all(12),
+                child: Text(
+                  'Hospital access unavailable. Check the authenticated backend, account role and hospital binding.',
+                ),
+              ),
+            if (_ready != null && !_busy && session == null)
+              TextButton(
+                onPressed: _refresh,
+                child: const Text('Check Hospital/Admin access'),
+              ),
+            if (session != null)
+              Expanded(
+                child: Navigator(
+                  key: ValueKey('hospital-${session.uid}-$_generation'),
+                  onGenerateRoute: (_) => MaterialPageRoute<void>(
+                    builder: (_) => HospitalEmulatorDemoPage(
+                      fixedActor: session.role == AccountRole.admin
+                          ? 'admin'
+                          : session.hospitalId,
+                      accountLabel: session.role == AccountRole.admin
+                          ? 'Signed-in role: Admin'
+                          : 'Signed-in hospital: ${session.hospitalName}',
+                      authenticatedSend: _send,
+                      active: widget.active,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}

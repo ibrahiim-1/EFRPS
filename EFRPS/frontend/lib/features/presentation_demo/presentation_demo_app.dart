@@ -6,8 +6,9 @@ import '../../core/theme/app_theme.dart';
 import '../../main_hospital_emulator_demo.dart';
 import '../authenticated_enrollment_demo/authenticated_enrollment_demo_app.dart';
 import '../authenticated_enrollment_demo/authenticated_enrollment_demo_scope.dart';
+import '../hospital/presentation/authenticated_hospital_admin_page.dart';
 
-/// Borrows the bootstrap's one caretaker scope for the whole presentation.
+/// Borrows the bootstrap's one Firebase account scope for the presentation.
 class PresentationDemoApp extends StatefulWidget {
   const PresentationDemoApp({
     super.key,
@@ -85,8 +86,8 @@ class _PresentationDemoAppState extends State<PresentationDemoApp>
       ),
       const SizedBox(height: 12),
       const Text(
-        'Patient and Hospital/Admin use fictional roles and local emulator data. '
-        'Caretaker alerts use real Firebase login and FCM.',
+        'Patient monitoring uses a synthetic local fixture. Caretaker and '
+        'Hospital/Admin use real Firebase login with local incident data and role fixtures.',
       ),
       const SizedBox(height: 20),
       for (var index = 1; index < _labels.length; index++)
@@ -167,8 +168,9 @@ class _PresentationDemoAppState extends State<PresentationDemoApp>
                   else
                     const SizedBox.shrink(),
                   if (_visited.contains(3))
-                    HospitalEmulatorDemoPage(
+                    AuthenticatedHospitalAdminPage(
                       key: const ValueKey('presentation-hospital'),
+                      scope: widget.scope,
                       transport: widget.hospitalTransport,
                       active: _selected == 3,
                     )

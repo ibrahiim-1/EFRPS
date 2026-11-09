@@ -366,6 +366,7 @@ class EmulatorFirestoreStorage:
             self.fail_before_commit(ops)
         writes = []
         for op in ops:
+            op.validate_merge()
             name = (
                 f'projects/{self.project_id}/databases/(default)/documents/{op.path}'
             )
@@ -383,6 +384,8 @@ class EmulatorFirestoreStorage:
                 raise ValueError(
                     'WriteOp must set require_absent or expected_version'
                 )
+            if op.merge_fields is not None:
+                write['updateMask'] = {'fieldPaths': list(op.merge_fields)}
             writes.append(write)
 
         commit_url = (

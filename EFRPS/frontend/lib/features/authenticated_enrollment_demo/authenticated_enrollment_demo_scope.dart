@@ -29,7 +29,7 @@ class AuthenticatedEnrollmentDemoScope {
     required this.config,
     required AuthService authService,
     required AccountProfileService profileService,
-    required PushRegistrationCredentialProvider credentials,
+    required this.credentials,
     required FcmTokenSource tokens,
     required Stream<Map<String, String>> messages,
     required PushBridgeTransport transport,
@@ -131,6 +131,7 @@ class AuthenticatedEnrollmentDemoScope {
 
   final AuthenticatedEnrollmentDemoConfig config;
   final ExistingAccountOnlyAuthService auth;
+  final PushRegistrationCredentialProvider credentials;
   final ReadOnlyEnrollmentProfileService profiles;
   late final AuthSessionController authSession;
   late final AccountSessionController accountSession;

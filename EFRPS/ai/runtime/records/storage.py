@@ -27,12 +27,23 @@ class WriteOp:
     - ``require_absent`` → create-only (exists == false)
     - ``expected_version`` → update only if the live version still matches the
       version observed when the publisher validated the read
+    - ``merge_fields`` → versioned top-level partial update; omitted fields
+      retain their stored values/types rather than being re-encoded
     """
 
     path: str
     data: dict
     require_absent: bool = False
     expected_version: Optional[str] = None
+    merge_fields: Optional[tuple[str, ...]] = None
+
+    def validate_merge(self) -> None:
+        if self.merge_fields is not None and (
+            self.require_absent or self.expected_version is None or not self.merge_fields
+            or set(self.merge_fields) != set(self.data)
+            or any(not isinstance(field, str) or not field.isidentifier() for field in self.merge_fields)
+        ):
+            raise ValueError('Masked writes require exact top-level fields and an observed version.')
 
 
 class RecordStorage(Protocol):
@@ -114,6 +125,7 @@ class InMemoryRecordStorage:
         pending_data: dict[str, dict] = {}
         pending_versions: dict[str, int] = {}
         for op in ops:
+            op.validate_merge()
             current = self._docs.get(op.path)
             current_version = self._versions.get(op.path)
             if op.require_absent:
@@ -130,7 +142,7 @@ class InMemoryRecordStorage:
                     '(server-enforced precondition required).'
                 )
             self._clock += 1
-            pending_data[op.path] = deepcopy(op.data)
+            pending_data[op.path] = deepcopy({**current, **op.data} if op.merge_fields is not None else op.data)
             pending_versions[op.path] = self._clock
         self._docs.update(pending_data)
         self._versions.update(pending_versions)

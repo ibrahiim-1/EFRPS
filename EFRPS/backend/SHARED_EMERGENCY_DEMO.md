@@ -583,3 +583,15 @@ is user-reported evidence, with no new identifiers, screenshot or raw output.
 Use an existing completed shared incident for
 [that check](PRESENTATION_ANDROID_DEMO.md#recent-emergencies-update--2026-11-09);
 no new fixture, FCM send or email is required. Hardware remains paused.
+
+### Authenticated Hospital/Admin boundary — 2026-11-09
+
+The new presentation Hospital/Admin entry reads/responds through the
+[authenticated 18275 backend](AUTHENTICATED_HOSPITAL_ADMIN_DEMO.md), bound to
+the operator-selected shared run. The existing 18274 monitoring/automatic
+delivery/operator fixture is preserved and remains unauthenticated. The new
+screen has no fallback to that actor API. Role/binding checks have focused
+fake evidence; a real-login shared phone rehearsal is still pending. Switching
+accounts signs out the caretaker and can deactivate its registration, so
+verify/re-enroll that binding before another live notification rehearsal.
+No new provider delivery is claimed by this access implementation.
