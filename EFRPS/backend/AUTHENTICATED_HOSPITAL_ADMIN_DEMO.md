@@ -155,3 +155,22 @@ output and user-observed phone results separate from the fake evidence above.
 After switching back, Caretaker **Recent emergencies** can reopen authorized
 cases without enrollment; a future notification test needs its active binding
 checked/re-enrolled separately. Hardware stays paused.
+
+## Admin account/profile setup evidence — 2026-11-09
+
+The user supplied Admin Auth UID `ZXRHAqDOevOYsOHe4826ALXvhEk1` during
+manual console account creation. Their subsequent screenshot shows the
+saved live Firestore `users/{uid}` document with displayName **EFRPS Demo
+Admin**, email `efrps.pk+admin@gmail.com`, role `admin`, status `active`,
+and createdAt/updatedAt both November 9, 2026 at 4:53:56 PM UTC+5.
+The UID report is user-supplied; the profile fields and saved timestamp
+display are screenshot-supported. No actual sign-in, token verification,
+local Admin fixture or 18275 access result is established by this screenshot.
+
+This documentation-only checkpoint reuses the existing fake verification
+and APK build; no unchanged test/build or agent live operation was repeated.
+No password or credential contents were received/read or committed. Next:
+manually create Hospital A and B accounts/live profiles, then provision the
+missing local role/binding fixtures and perform the authenticated access
+check. Existing accounts, local changes, running services and saved emulator
+data are preserved; hardware remains paused.
