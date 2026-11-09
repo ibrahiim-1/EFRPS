@@ -1,5 +1,8 @@
 # Authenticated Hospital / Admin local demo
 
+Daily Windows command reference: [WINDOWS_CMD_STARTUP.txt](../WINDOWS_CMD_STARTUP.txt).
+Use this runbook for one-time account/binding setup and evidence boundaries.
+
 ## Current milestone — 2026-11-09
 
 The presentation menu's **Hospital / Admin** entry now uses existing Firebase
@@ -214,3 +217,20 @@ analysis and APK build without repeating unchanged checks. No password/key
 contents were received/read or committed, and no agent live operation occurred.
 Unrelated work, running services and saved emulator data are preserved;
 hardware remains paused.
+
+## Reusable Windows startup reference — 2026-11-09
+
+At the user's request, `../WINDOWS_CMD_STARTUP.txt` now groups the repeatable
+CMD 1–5 setup, saved-state startup/export, phone forwarding, optional APK
+installation and explicitly optional fresh/live-send rehearsal. Run/request/
+wireless identifiers remain placeholders rather than stale fixed values.
+The emulator block stops if saved export metadata is missing; it does not
+silently start an empty database. Existing services are reused/identified,
+not killed. Password/key contents are not stored in the guide.
+
+Static verification checked eleven Python command lines against five current
+launcher modules, the 8280 configuration and both runbook links. No actual
+CMD startup, emulator query, key read, OAuth/provider send, install or phone
+operation was performed. Existing suites/build were reused for this guide-only
+checkpoint. The next live setup step is still listing local hospitals/current
+assignment before creating missing account bindings. Hardware remains paused.

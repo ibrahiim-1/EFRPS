@@ -1,5 +1,9 @@
 # Single presentation APK
 
+For repeatable, numbered Windows CMD startup and shutdown, use
+[WINDOWS_CMD_STARTUP.txt](../WINDOWS_CMD_STARTUP.txt). It separates saved-data
+startup from optional fresh/live-delivery rehearsals and APK installation.
+
 The debug entry point `frontend/lib/main_presentation_demo.dart` opens one
 menu for Patient monitoring, caretaker alerts and Hospital/Admin. It uses
 one Firebase account scope for the lifetime of the app. Changing menu
