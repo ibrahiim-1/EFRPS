@@ -452,7 +452,7 @@ agent-observed check. The user later reported passing the separate
 [caretaker handoff follow-up](SHARED_EMERGENCY_DEMO.md#caretaker-handoff-phone-result--2026-11-09),
 without supplying new identifiers or raw evidence. That report did not
 establish caretaker recovery after app restart. The following milestone
-implements server-backed discovery; its new phone check remains pending.
+implements server-backed discovery; its later phone result is recorded below.
 
 ### Recent emergencies implementation — 2026-11-09
 
@@ -514,7 +514,27 @@ controller brace-style correction. Python compilation passed.
 No live emulator query, production Auth verification, real provider send,
 installation or physical-phone restart check was performed by the agent.
 Prior manual hospital/handoff results remain separate evidence. Updated
-presentation build evidence and the pending phone check are recorded in
+presentation build evidence and the subsequent user-run phone check are recorded in
 [the presentation runbook](PRESENTATION_ANDROID_DEMO.md#recent-emergencies-update--2026-11-09).
 Hardware remains paused; production Patient/Hospital/Admin role integration
 and ambulance-system integration remain outside this demo milestone.
+
+### Recent emergencies phone result — 2026-11-09
+
+The user explicitly confirmed that after closing and reopening the app,
+**Recent emergencies** opened the same incident. They confirmed matching
+incident ID, assigned hospital and dispatch timestamp. This is user-reported
+physical-device evidence using the saved local emulator data and existing
+caretaker backend, separate from the fake fresh/recreated-scope tests above.
+No new screenshot, raw HTTP/inspection output, actual timestamp value or
+run/incident identifier was supplied for this follow-up, so it is not
+attributed to a particular earlier run.
+
+This confirms the reported app close/reopen journey. It does not establish
+device reboot, backend/emulator restart, offline recovery, or new phone
+account/link-revocation checks. Those access failures retain their existing
+fake-test evidence. No new provider receipt or absence-of-duplicate-attempt
+measurement was reported. The agent performed no live query/Auth/send or
+phone operation for this documentation-only checkpoint; the prior 34 Python
+and 33 Flutter/presentation checks, analysis and APK build were reused.
+Hardware remains paused. See the [next boundary](PRESENTATION_ANDROID_DEMO.md#recent-emergencies-phone-result--2026-11-09).

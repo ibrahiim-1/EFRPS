@@ -318,7 +318,8 @@ Backend query/authorization limits and focused fake evidence (34 Python,
 33 Flutter/presentation, clean analysis) are in the
 [reader record](AUTHENTICATED_EMERGENCY_ANDROID_DEMO.md#recent-emergencies-implementation--2026-11-09).
 
-Phone check, pending; preserve Firestore 8280 and the completed shared run:
+Phone checklist; the subsequent user-reported result is recorded below.
+Preserve Firestore 8280 and the completed shared run:
 
 1. Install the updated named presentation APK with `adb install -r`. Restart
    only the known caretaker backend in CMD 2 with its existing startup
@@ -341,8 +342,9 @@ Phone check, pending; preserve Firestore 8280 and the completed shared run:
    roles or production records. The recent list is manually refreshed and
    bounded, rather than a complete offline history.
 
-No new phone result is claimed yet. Hardware remains paused; existing services,
-emulator data and unrelated local work were preserved during implementation.
+The implementation checkpoint did not collect a phone result. Hardware
+remains paused; existing services, emulator data and unrelated local work
+were preserved during implementation.
 
 Build-only evidence: the updated presentation debug APK built successfully
 and was copied to the existing named path
@@ -352,3 +354,30 @@ Offline aapt inspection confirmed `com.example.efrps_mobile`, MainActivity,
 debug flag, minimum SDK 24 and target SDK 36. No APK installation, credential
 read, real Auth/OAuth request, send or production write was performed by the
 agent. APKs, logs, credentials and emulator exports are excluded from Git.
+
+### Recent emergencies phone result — 2026-11-09
+
+The user confirmed that closing/reopening the app and using **Recent
+emergencies** opened the same incident, with matching incident ID, assigned
+hospital and dispatch timestamp. This is user-reported physical-device/local-
+emulator evidence, with no new screenshot, identifier or timestamp value
+supplied. See the [reader evidence record](AUTHENTICATED_EMERGENCY_ANDROID_DEMO.md#recent-emergencies-phone-result--2026-11-09)
+for the limits; backend/emulator restart and offline recovery were not tested
+in this report. It does not add new provider-delivery evidence.
+
+This documentation-only checkpoint reuses the existing 34 Python fake
+checks, 33 mocked Flutter/presentation checks, clean scoped analysis and
+APK build. No unchanged test/build or live operation was repeated. Unrelated
+work, running services and saved emulator data were preserved; hardware is paused.
+
+Next planned development boundary: authenticated Hospital/Admin access.
+The demo still lets the operator select fictional actors. Start by reviewing
+the existing account-role/login flow and introducing backend-verified role
+and hospital-account binding with focused fake-identity tests. A hospital
+must read/respond only for its assigned hospital identity, and only Admin
+may approve/activate registrations; a caller-supplied actor must not grant
+access. Preserve automatic assignment and the current working demo. Real
+account provisioning, credential use and live manual verification are a
+later explicitly scoped step; no IAM/billing/deployment or production writes
+are authorized by this checkpoint. This access integration is planned, not
+implemented or tested here.

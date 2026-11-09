@@ -575,7 +575,11 @@ restart/reopen, wrong account and ended relationship, then a short phone check.
 That handoff checkpoint did not implement or verify recovery. The subsequent
 [Recent emergencies implementation](AUTHENTICATED_EMERGENCY_ANDROID_DEMO.md#recent-emergencies-implementation--2026-11-09)
 now adds a bounded, owner-authorized recent list and a fresh incident/hospital
-read on open. Fake fresh/recreated-app tests passed; its phone restart check
-remains pending. Use an existing completed shared incident for
+read on open. Fake fresh/recreated-app tests passed. The user subsequently
+confirmed that app close/reopen and Recent emergencies opened the same
+incident with matching hospital and dispatch timestamp; the
+[phone result](AUTHENTICATED_EMERGENCY_ANDROID_DEMO.md#recent-emergencies-phone-result--2026-11-09)
+is user-reported evidence, with no new identifiers, screenshot or raw output.
+Use an existing completed shared incident for
 [that check](PRESENTATION_ANDROID_DEMO.md#recent-emergencies-update--2026-11-09);
 no new fixture, FCM send or email is required. Hardware remains paused.
