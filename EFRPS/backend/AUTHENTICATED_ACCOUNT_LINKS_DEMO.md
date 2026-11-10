@@ -481,3 +481,40 @@ Next planned boundary: a short paired-APK/backend rehearsal of name/email
 selection through Caretaker acceptance and Patient monitoring access, using
 the existing link-authority checks. No new hardware work or sends are needed
 to verify that boundary.
+
+## Manual continuation checkpoint — 2026-11-10
+
+Recovered the latest messages from **Review Android enrollment demo** after
+the conversation stopped responding. Implementation baseline is `6b52185`.
+The following results are user-reported, not agent-observed phone/emulator
+checks or screenshot-supported evidence:
+
+- APK replacement installation returned `Success`.
+- Restarted backend reported `authenticated_hospital_ready port=18275 run_id=all`.
+- Caretaker published name/email and saw the expected searchable-by-Patients
+  confirmation.
+- Patient **My caretaker link** displayed `Link status: linked`.
+
+The last message also asked about showing name/email after two search letters.
+Do not treat that question as confirmed live search/selection evidence.
+Source inspection confirms a case-insensitive name-prefix search with at
+least two characters, submitted using **Search Caretakers**. The current UI
+renders search/selection only when Patient state is `free`. Directory
+publication does not create a link; the reported existing `linked` state
+does not establish that this new directory request/acceptance flow was tested.
+Phone port mappings were instructed previously, but their exact output has
+not been independently verified in this continuation.
+
+Next manual boundary: preserve the existing link; open **Caretaker alerts →
+Patient link requests**, use **Reload link status**, and check **Linked
+Patients** for the intended Patient. If present, **Open Patient emergencies**
+can inspect saved cases for that exact link. An empty history may be valid
+when no completed incident belongs to that link. New directory selection and
+acceptance remain pending for a free-state Patient; do not unlink the existing
+Patient merely to populate that check. Monitoring execution, provider sends,
+and physical hardware are not part of this read-only roster/history step.
+
+This checkpoint changes documentation only. Existing automated/mocked
+evidence above is reused; no test suite or APK build was rerun. No agent phone
+UI action, credential read, service restart, emulator mutation, or provider
+send occurred. Saved services/state and unrelated local changes are preserved.
