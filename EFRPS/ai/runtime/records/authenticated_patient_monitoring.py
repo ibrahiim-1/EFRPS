@@ -13,6 +13,7 @@ from .hospital_demo_workflow import stored_run_workflow
 from .production_auth_verifier import ProductionAuthRejected, PRODUCTION_AUTH_PROJECT_ID
 from .validation import require_safe_patient_id
 from .patient_emergency_history import PatientEmergencyHistory
+from .patient_family_contact import PatientFamilyContact
 
 
 def _reply(uid, result):
@@ -52,12 +53,19 @@ class AuthenticatedPatientMonitoring:
                 raise HospitalDemoRefused('invalid_request')
             action = body.get('action')
             fields = {'session': {'action'}, 'view': {'action', 'runId'},
-                      'recent': {'action'}, 'read_history': {'action', 'fallDocumentId'}, **{
+                      'recent': {'action'}, 'read_history': {'action', 'fallDocumentId'},
+                      'family_contact': {'action'},
+                      'save_family_contact': {'action', 'email', 'enabled', 'revision'}, **{
                 action: {'action', 'runId', 'location'} for action in
                 ('location', 'monitoring_ready', 'monitoring_health', 'monitoring_location')
             }}
             if not isinstance(action, str) or set(body) != fields.get(action):
                 raise HospitalDemoRefused('invalid_request')
+            if action in ('family_contact', 'save_family_contact'):
+                contact = PatientFamilyContact(self.storage)
+                result = contact.read(uid) if action == 'family_contact' else contact.save(
+                    uid, email=body['email'], enabled=body['enabled'], revision=body['revision'])
+                return _reply(uid, result)
             if action in ('recent', 'read_history'):
                 history = PatientEmergencyHistory(self.storage)
                 result = history.recent(uid) if action == 'recent' else history.read(uid, body['fallDocumentId'])

@@ -78,3 +78,58 @@ documentation update that reuses the five offline checks and dry-run result.
 Patient-side email setup and automatic dispatch from the normal app remain
 separate work. The next presentation slice is the Hospital/Admin workflow,
 starting with the existing role, assignment and incident access rules.
+
+## Patient-owned contact settings — 2026-11-10
+
+The presentation APK now provides **Patient monitoring → Family email
+contact** for the signed-in Patient's primary address and explicit enabled
+switch. It uses the same local contact document as the existing worker.
+Server email/role/owner checks, revision-conditional atomic saves and reload
+after stale/uncertain save protect against another editor being overwritten.
+Contact editing sends no message and does not reset claims. No mailbox
+ownership verification is added: use an inbox you control for demo checks.
+
+Account-owned `--prepare-patient-monitoring` now takes its family destination
+from saved settings, with no interactive inbox prompt and no contact overwrite
+or automatic enabling. Missing/disabled contact leaves other channels running;
+the email worker refuses before transport. An enabled address edited before an
+unattempted fresh send is resolved from current saved data. Existing opt-out,
+five-minute eligibility, one-attempt claim/recheck and no automatic retry
+semantics remain. Older synthetic fixture modes retain their test inbox prompt.
+Existing phone-only emergency contacts are unchanged.
+
+Six new plus three affected Python fake checks passed; five selected mocked
+Flutter checks passed across focused runs and scoped analysis is clean. The
+fake processor integration delivered to the edited saved email with the same
+incident ID and blocked replay. Opt-out preserved monitoring readiness/fall
+release while preventing transport creation. No new live contact-save, login,
+phone restart or inbox receipt was performed. Prior manual SMTP receipt above
+is evidence for the earlier implementation, not this new settings UI.
+
+The generated presentation debug APK is
+`frontend/build/app/outputs/flutter-apk/app-presentation-demo-debug.apk`.
+Final SHA-256:
+`b039b5d6832c244e0747dc4f8e043c64b118cf4ace664ee6c34e3d296c0d9ea1`.
+The APK is ignored, not staged.
+Hardware stays paused. Existing services/emulator state and unrelated files
+remain preserved; no credential read, provider send, installation or billing
+change was performed by the agent.
+
+When manual checks resume:
+
+1. Keep emulator 8280 and the phone's 18275 mapping; restart only the identified
+   existing `serve_authenticated_hospital --real-auth --all-runs` backend with
+   its usual external key path. No extra server or port is needed for settings.
+2. Install the new APK manually. In Patient, load/save a controlled inbox,
+   enable family emails and reopen the screen/app to check persistence. Toggle
+   OFF and save to check opt-out persistence; restore ON before a live test.
+3. For a separately authorized fresh shared rehearsal, the normal account-owned
+   prepare command now prints `family_recipient=saved_patient_contact
+   no_inbox_prompt`. Keep the existing explicit automatic-worker startup and
+   hidden Gmail credential entry. No new send command is introduced.
+4. Compare the fresh incident across channels and record provider acceptance
+   separately from inbox/phone receipt. Do not retry a reserved/uncertain send
+   or reuse an expired run just to test an edited contact.
+
+These are future manual steps, not completed results. The next planned work is
+app-managed Patient–Caretaker linking in the presentation monitoring flow.

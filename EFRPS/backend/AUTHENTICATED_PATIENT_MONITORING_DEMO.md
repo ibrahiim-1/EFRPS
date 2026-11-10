@@ -41,8 +41,10 @@ remain available.
 
 The current-run binding is replaced only by an explicit operator preparation;
 old incidents, mappings and relationships are preserved. Existing conflicting
-roles/links are refused rather than overwritten. A conflicting family contact
-refuses before creating a new incident. Guarded mutations condition on account,
+roles/links are refused rather than overwritten. Account-owned preparation now
+uses the saved family email without replacing it; an explicit conflicting
+operator-supplied recipient still refuses before creating an incident.
+Guarded mutations condition on account,
 link-state, relationship and binding versions, updating only authority fields
 so timestamp metadata is preserved. A post-commit access loss can hide the
 response; it does not undo the committed write.
@@ -136,7 +138,11 @@ local relationship, retain its real local link ID instead of the illustrative
 "%EFRPS_PYTHON%" -m ai.verification.shared_emergency_demo --prepare-patient-monitoring --patient-uid "%EFRPS_PATIENT_UID%"
 ```
 
-Enter a test inbox you control (the same configured contact on later runs).
+In the latest APK, save/enable a controlled test inbox under **Patient
+monitoring → Family email contact** before a family-delivery rehearsal.
+Account-owned preparation no longer prompts for an inbox or creates/enables
+that contact. Missing/disabled email does not block monitoring or hospital/
+caretaker flow; the email attempt refuses without initializing its transport.
 Record the printed new `run_id` and `incident_id`. Monitoring preparation does
 not require an active caretaker registration, but live push still does. Before
 a live rehearsal verify/enroll Caretaker once; **do not sign out of Caretaker
@@ -359,3 +365,62 @@ Next planned development boundary: let the Patient manage their family email
 contact in the app, validate it on the backend and use that saved destination
 for family alerts, reducing per-run operator inbox entry. That integration is
 not part of this history checkpoint.
+
+## Patient-managed family email — 2026-11-10
+
+The new **Family email contact** entry lets an authenticated active Patient
+load, save/edit and enable/disable their single primary family email. It is
+available without a prepared monitoring run or caretaker link. Backend actions
+`family_contact` and `save_family_contact` use the existing bearer-only 18275
+Patient endpoint; the verified UID selects the path, never a client owner.
+The destination is the same local `users/{uid}/familyEmailContacts/primary`
+record already consumed by family delivery, not a new parallel contact store.
+
+The backend validates one email, rejects header/list injection and non-boolean
+enabled values, and conditions a save on the loaded contact revision plus
+the active Patient profile version in the same atomic batch. The profile's
+other fields/metadata are preserved. A stale editor gets 409; the UI requires
+reload before another save after conflict/uncertain failure. Invalid address
+input stays editable. A save does not send mail or reset any delivery attempt.
+Account/lifecycle/menu generation fences discard late contact replies; the
+screen does not persist the address locally. Backend settings remain emulator
+data; this adds neither production contact writes nor production role grants.
+
+`shared_emergency_demo --prepare-patient-monitoring --patient-uid ...` now
+prepares without an inbox prompt and leaves the saved contact/opt-out intact.
+The worker resolves the latest enabled saved address immediately before its
+existing fresh-incident, claim-once send path and rechecks after claiming.
+Absent/disabled email blocks only that email attempt; monitoring, caretaker
+push and hospital routing retain their independent eligibility rules. A
+refused/cancelled/uncertain attempt stays reserved; later saving/enabling a
+contact does not retry it. Synthetic-patient modes still ask for a controlled
+test inbox; explicit fixture-recipient conflict protection remains available.
+
+Focused automated evidence: six new offline Python checks and three directly
+affected regressions passed. They cover settings after service recreation,
+profile metadata, stale editor denial, invalid/injected inputs, owner/role and
+revoked identity, atomic role-revocation denial, actual processor incident
+delivery to the edited saved address through a fake sender, replay refusal,
+opt-out preservation, no inbox prompt, and opt-out racing a delivery claim.
+The initial restricted-sandbox processor temp-file rename failed; the same
+offline checks passed with scoped execution permission. No live provider or
+saved emulator data was involved in those checks.
+
+Five selected mocked Flutter checks passed across focused runs: three new
+cases cover save/opt-out/reopen, late save after sign-out, and invalid input/
+conflict reload; two affected cases cover history reopening and native Patient
+owner binding. A compact wrapping menu fixed the initially off-screen Start
+monitoring regression. The final three contact checks were rerun after the
+invalid-input UX adjustment; scoped Dart analysis is clean. The presentation
+APK was rebuilt for the final UI. Its hash and the physical-test boundary are
+recorded in the [family email runbook](FAMILY_EMAIL_ALERT_DEMO.md#patient-owned-contact-settings--2026-11-10).
+
+No new phone or live emulator contact-save/receipt result is claimed. No
+agent credential access, real Auth/OAuth, email/FCM send, installation or
+emulator/production write occurred. Services, prior incidents, saved emulator
+state and unrelated changes were preserved; hardware remains paused.
+
+Next planned boundary: connect Patient–Caretaker request/accept linking to
+this presentation monitoring flow, starting with concise emulator/fake
+authorization checks so normal setup needs fewer operator link fixtures.
+That linking work has not started in this checkpoint.

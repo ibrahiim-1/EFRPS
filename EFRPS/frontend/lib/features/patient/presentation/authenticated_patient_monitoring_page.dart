@@ -13,6 +13,7 @@ import '../../../main_hospital_emulator_demo.dart';
 import '../../auth/presentation/login_screen.dart';
 import 'patient_monitoring_session.dart';
 import 'patient_emergency_history_page.dart';
+import 'patient_family_contact_page.dart';
 
 /// Uses the Patient session; backend chooses the exact patient/link/run.
 class AuthenticatedPatientMonitoringPage extends StatefulWidget {
@@ -41,6 +42,7 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
   bool _busy = false, _error = false, _foreground = true;
   int _generation = 0;
   bool _historyOpen = false;
+  bool _familyOpen = false;
 
   AccountSessionReady? get _ready {
     final state = widget.scope.accountSession.state;
@@ -85,6 +87,7 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
     _run = _caretaker = _caretakerUid = _link = null;
     _busy = false;
     _historyOpen = false;
+    _familyOpen = false;
   }
 
   void _accountChanged() {
@@ -275,23 +278,58 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
                   'Patient monitoring unavailable. Check the linked caretaker and prepared monitoring run.',
                 ),
               ),
-            if (_ready != null && !_historyOpen)
-              OutlinedButton(
-                onPressed: () {
-                  setState(() {
-                    _clear();
-                    _error = false;
-                    _historyOpen = true;
-                  });
-                },
-                child: const Text('Recent emergencies'),
+            if (_ready != null && !_historyOpen && !_familyOpen)
+              Wrap(
+                spacing: 8,
+                alignment: WrapAlignment.center,
+                children: [
+                  OutlinedButton(
+                    onPressed: () {
+                      setState(() {
+                        _clear();
+                        _error = false;
+                        _historyOpen = true;
+                      });
+                    },
+                    child: const Text('Recent emergencies'),
+                  ),
+                  OutlinedButton(
+                    onPressed: () {
+                      setState(() {
+                        _clear();
+                        _error = false;
+                        _familyOpen = true;
+                      });
+                    },
+                    child: const Text('Family email contact'),
+                  ),
+                ],
               ),
-            if (_ready != null && !_busy && account == null && !_historyOpen)
+            if (_ready != null &&
+                !_busy &&
+                account == null &&
+                !_historyOpen &&
+                !_familyOpen)
               TextButton(
                 onPressed: _refresh,
                 child: const Text('Check patient monitoring access'),
               ),
-            if (_historyOpen && historyUid != null)
+            if (_familyOpen && historyUid != null)
+              Expanded(
+                child: PatientFamilyContactPage(
+                  key: ValueKey(
+                    'patient-family-$historyUid-$historyGeneration',
+                  ),
+                  uid: historyUid,
+                  client: _client,
+                  isCurrent: () => _current(historyGeneration, historyUid),
+                  onClose: () {
+                    setState(() => _familyOpen = false);
+                    unawaited(_refresh());
+                  },
+                ),
+              )
+            else if (_historyOpen && historyUid != null)
               Expanded(
                 child: PatientEmergencyHistoryPage(
                   key: ValueKey(

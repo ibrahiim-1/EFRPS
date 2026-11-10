@@ -509,3 +509,23 @@ and hardware remain paused. Full ownership policy, evidence and optional
 later steps are in the [Patient history record](AUTHENTICATED_PATIENT_MONITORING_DEMO.md#patient-recent-emergency-history--2026-11-10).
 Next planned work is app-managed Patient family email contacts and validated
 saved alert destinations; that work has not started.
+
+### Patient family email contact — 2026-11-10
+
+**Patient monitoring → Family email contact** now loads/saves the owner's
+primary address and email opt-in through the authenticated 18275 backend.
+Settings work without a current monitoring run; saves validate the address,
+active Patient role and loaded revision. Stale/uncertain saves require reload,
+and late replies cannot restore contact data after sign-out. Saving does not
+send mail or reset an attempt. Account-owned shared preparation no longer asks
+for an inbox or replaces saved settings. The worker uses the current enabled
+saved contact, with its existing fresh-incident/one-attempt/recheck rules;
+opting out of email leaves caretaker/hospital flow independent.
+
+Six new and three affected Python fake checks, five selected mocked Flutter
+checks and scoped analysis passed. The presentation debug APK built; no new
+phone/live contact-save or email receipt is claimed. No extra port, provider
+setup or billing change is required. Hardware remains paused. The canonical
+[family email record](FAMILY_EMAIL_ALERT_DEMO.md#patient-owned-contact-settings--2026-11-10)
+contains final artifact hash and optional later manual steps. Next planned
+development is Patient–Caretaker request/accept linking for monitoring.

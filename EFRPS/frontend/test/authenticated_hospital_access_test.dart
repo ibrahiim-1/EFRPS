@@ -244,6 +244,63 @@ class _PatientClient implements HospitalAccessClient {
   }
 }
 
+class _FamilyClient extends _PatientClient {
+  Map<String, dynamic> saved = {
+    'email': null,
+    'enabled': false,
+    'revision': null,
+  };
+  Completer<HospitalAccessReply>? savePending;
+  bool conflict = false;
+  bool invalidEmail = false;
+  HospitalAccessReply contactReply() => HospitalAccessReply(
+    context: const HospitalAccessContext(uid: _uid, role: AccountRole.patient),
+    result: Map.of(saved),
+  );
+  @override
+  Future<HospitalAccessReply> request({
+    required String uid,
+    required Map<String, Object?> body,
+    HospitalAccessContext? expected,
+  }) async {
+    if (body['action'] == 'session') throw const HospitalAccessFailure(403);
+    if (body['action'] == 'family_contact' ||
+        body['action'] == 'save_family_contact') {
+      calls.add(body);
+      if (body['action'] == 'save_family_contact') {
+        if (invalidEmail) throw const HospitalAccessFailure(400);
+        if (conflict) throw const HospitalAccessFailure(409);
+        if (savePending != null) return savePending!.future;
+        saved = {
+          'email': body['email'],
+          'enabled': body['enabled'],
+          'revision': 'saved-version',
+        };
+      }
+      return contactReply();
+    }
+    return super.request(uid: uid, body: body, expected: expected);
+  }
+}
+
+Future<void> _openFamily(
+  WidgetTester tester,
+  _Harness h,
+  _FamilyClient client,
+) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      home: AuthenticatedPatientMonitoringPage(
+        scope: PatientMonitoringSession.borrow(h.scope),
+        client: client,
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Family email contact'));
+  await tester.pumpAndSettle();
+}
+
 class _HistoryClient extends _PatientClient {
   bool wrongHistoryOwner = false;
   Completer<HospitalAccessReply>? historyPending;
@@ -310,6 +367,140 @@ class _HistoryClient extends _PatientClient {
 }
 
 void main() {
+  testWidgets(
+    'patient family contact saves opts out and reopens without a current run',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final h = _Harness(AccountRole.patient);
+      final client = _FamilyClient();
+      addTearDown(h.dispose);
+      await _openFamily(tester, h, client);
+      await tester.enterText(find.byType(TextField), 'family@example.invalid');
+      await tester.tap(find.byType(SwitchListTile));
+      await tester.ensureVisible(find.text('Save family email'));
+      await tester.tap(find.text('Save family email'));
+      await tester.pumpAndSettle();
+      expect(find.text('Family email saved. Alerts enabled.'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _openFamily(tester, h, client);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        'family@example.invalid',
+      );
+      expect(
+        tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+        true,
+      );
+      await tester.tap(find.byType(SwitchListTile));
+      await tester.ensureVisible(find.text('Save family email'));
+      await tester.tap(find.text('Save family email'));
+      await tester.pumpAndSettle();
+      expect(find.text('Family email saved. Alerts disabled.'), findsOneWidget);
+      final saves = client.calls
+          .where((body) => body['action'] == 'save_family_contact')
+          .toList();
+      expect(saves.last['revision'], 'saved-version');
+      expect(
+        saves.every(
+          (body) => !body.containsKey('ownerUid') && !body.containsKey('runId'),
+        ),
+        true,
+      );
+      expect(find.text('Start monitoring'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'patient family contact late save after signout cannot restore email',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final h = _Harness(AccountRole.patient);
+      final client = _FamilyClient();
+      addTearDown(h.dispose);
+      await _openFamily(tester, h, client);
+      await tester.enterText(find.byType(TextField), 'family@example.invalid');
+      client.savePending = Completer<HospitalAccessReply>();
+      await tester.ensureVisible(find.text('Save family email'));
+      await tester.tap(find.text('Save family email'));
+      await tester.pump();
+      await h.scope.authSession.signOut();
+      await tester.pumpAndSettle();
+      client.saved = {
+        'email': 'family@example.invalid',
+        'enabled': true,
+        'revision': 'late-version',
+      };
+      client.savePending!.complete(client.contactReply());
+      await tester.pumpAndSettle();
+      expect(find.text('Family email saved. Alerts enabled.'), findsNothing);
+      expect(
+        find.text('Patient login — existing accounts only'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'patient family contact conflict requires reload before another save',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final h = _Harness(AccountRole.patient);
+      final client = _FamilyClient();
+      addTearDown(h.dispose);
+      await _openFamily(tester, h, client);
+      await tester.enterText(find.byType(TextField), 'family@example.invalid');
+      client.invalidEmail = true;
+      await tester.ensureVisible(find.text('Save family email'));
+      await tester.tap(find.text('Save family email'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Enter one valid family email address.'),
+        findsOneWidget,
+      );
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        'family@example.invalid',
+      );
+      client.invalidEmail = false;
+      client.conflict = true;
+      await tester.ensureVisible(find.text('Save family email'));
+      await tester.tap(find.text('Save family email'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Save not confirmed. Reload saved contact before trying again.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Save family email'),
+            )
+            .onPressed,
+        null,
+      );
+      client.saved = {
+        'email': 'other-editor@example.invalid',
+        'enabled': false,
+        'revision': 'new-version',
+      };
+      await tester.ensureVisible(find.text('Reload saved contact'));
+      await tester.tap(find.text('Reload saved contact'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        'other-editor@example.invalid',
+      );
+      expect(
+        client.calls
+            .where((body) => body['action'] == 'save_family_contact')
+            .length,
+        2,
+      );
+    },
+  );
+
   testWidgets(
     'patient history reopens saved dispatch after widget restart without a current run',
     (tester) async {

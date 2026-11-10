@@ -18,6 +18,7 @@ from ai.runtime.records.family_email_alerts import (
 from ai.runtime.records.fcm_http_v1 import FCM_PROJECT_ID, FcmHttpResponse
 from ai.runtime.records.hospital_demo_workflow import HospitalDemoRefused, HospitalDemoWorkflow, stored_run_workflow
 from ai.runtime.records.authenticated_patient_monitoring import patient_link
+from ai.runtime.records.patient_family_contact import saved_family_contact
 from ai.runtime.records.authenticated_hospital_access import _GuardedStorage
 from ai.runtime.records.storage import InMemoryRecordStorage, PreconditionFailed, WriteOp
 from ai.verification import authenticated_emergency_phone_demo as phone
@@ -51,30 +52,34 @@ class SharedDemoRefused(RuntimeError):
 
 
 def prepare_shared_run(
-    storage, *, uid, recipient, clock, state_root, run_id,
+    storage, *, uid, recipient=None, clock, state_root, run_id,
     engine_for_patient=None, locked_monitoring=False, patient_uid=None,
 ):
-    recipient = require_email_address(recipient)
+    saved_contact_only = patient_uid is not None and recipient is None
     if patient_uid is not None:
         caretaker, link, guards = patient_link(storage, patient_uid)
         if caretaker != uid or not locked_monitoring:
             raise SharedDemoRefused('patient_link_mismatch')
-        contact = storage.get(family_email_contact_path(patient_uid))
-        if contact is not None and contact.data != {'patientId': patient_uid, 'email': recipient, 'enabled': True}:
+        contact = saved_family_contact(storage, patient_uid)
+        if not saved_contact_only and contact is not None and contact.data != {
+                'patientId': patient_uid, 'email': recipient, 'enabled': True}:
             raise SharedDemoRefused('existing_family_contact_conflict')
         storage = _GuardedStorage(storage, guards)
+    if not saved_contact_only:
+        recipient = require_email_address(recipient)
     manifest = phone.prepare_fixture(
         storage, uid=uid, clock=clock, state_root=state_root, run_id=run_id,
         engine_for_patient=engine_for_patient, patient_uid=patient_uid,
     )
     patient = manifest['patientId']
-    contact_path = family_email_contact_path(patient)
-    existing_contact = storage.get(contact_path)
-    contact = {'patientId': patient, 'email': recipient, 'enabled': True}
-    if existing_contact is None:
-        storage.commit([WriteOp(contact_path, contact, require_absent=True)])
-    elif existing_contact.data != contact:
-        raise SharedDemoRefused('existing_family_contact_conflict')
+    if not saved_contact_only:
+        contact_path = family_email_contact_path(patient)
+        existing_contact = storage.get(contact_path)
+        contact = {'patientId': patient, 'email': recipient, 'enabled': True}
+        if existing_contact is None:
+            storage.commit([WriteOp(contact_path, contact, require_absent=True)])
+        elif existing_contact.data != contact:
+            raise SharedDemoRefused('existing_family_contact_conflict')
     hospital = HospitalDemoWorkflow(storage, run_id, clock=clock.now, shared_emergency=True, patient_id=patient_uid)
     hospital.create(
         manifest['fallDocumentId'],
@@ -395,9 +400,9 @@ def main(argv=None):
         if mode in ('--prepare', '--prepare-monitoring', '--prepare-patient-monitoring'):
             if not sys.stdin.isatty():
                 raise SharedDemoRefused('interactive_usage_required')
-            recipient = input('Test inbox you control (email): ').strip()
             run_id = uuid.uuid4().hex
             patient_uid = options.get('--patient-uid')
+            recipient = None if patient_uid is not None else input('Test inbox you control (email): ').strip()
             caretaker_uid = options.get('--caretaker-uid')
             if patient_uid is not None:
                 caretaker_uid, _, _ = patient_link(storage, patient_uid)
@@ -411,6 +416,7 @@ def main(argv=None):
                 print('monitoring=waiting_for_phone release=operator_trigger')
             if patient_uid is not None:
                 print('patient_identity=existing_uid link_source=operator_emulator_fixture not_production_link_verification')
+                print('family_recipient=saved_patient_contact no_inbox_prompt')
             print(f'run_id={run_id}')
             print(f"incident_id={result['fallDocumentId']}")
             return
