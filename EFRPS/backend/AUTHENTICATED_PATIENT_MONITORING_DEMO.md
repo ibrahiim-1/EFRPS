@@ -25,9 +25,10 @@ All subsequent view/location/monitoring updates recheck those authorities.
 Roles, relationships, monitoring bindings and incidents are **operator fixtures
 in demo-efrps-accounts, Firestore 8280**, not verified production relationship
 grants. Live profiles are read by the client; neither this backend nor the
-setup tool changes a production profile/link. This milestone does not add
-production link creation or patient self-service registration. The existing
-main-app link workflow is not copied into the presentation UI.
+setup tool changes a production profile/link. This does not add production
+link creation or patient self-service registration. The latest presentation
+UI adds a scoped local request/accept adapter using the existing link model;
+see the [account linking runbook](AUTHENTICATED_ACCOUNT_LINKS_DEMO.md).
 
 The prepared synthetic fall now belongs to the actual Patient UID, borrowing
 the exact existing local caretaker relationship instead of creating a new
@@ -424,3 +425,31 @@ Next planned boundary: connect Patient–Caretaker request/accept linking to
 this presentation monitoring flow, starting with concise emulator/fake
 authorization checks so normal setup needs fewer operator link fixtures.
 That linking work has not started in this checkpoint.
+
+## App-managed local link approval — 2026-11-10
+
+Patient can now send a request to a shared Caretaker UID under **My caretaker
+link**; **Caretaker alerts → Patient link requests** lets only that addressed
+Caretaker accept/reject it. Both use the existing 18275 bearer listener in
+`--all-runs` mode, with no new port or SDK login. A server-generated request,
+Patient state and active relationship are atomically bound; pending cannot
+authorize monitoring. For the new `rel_applink_...` namespace, `patient_link`
+also requires its exact accepted source request and joins its version to
+monitoring mutation guards. Approval/state/profile changes deny access.
+Authority-field masks preserve request timestamp types during those guards.
+
+Existing operator links remain valid under their earlier explicit demo policy
+and are not overwritten or presented as newly accepted production links. A
+currently linked Patient cannot send a replacement request in this slice.
+For a free/new Patient a profile-only missing fixture mode avoids creating an
+operator link. Shared preparation labels app-approved local links separately,
+still explicitly denying production link verification. Prepared runs, login,
+location and provider eligibility requirements remain unchanged.
+
+Seven new plus two affected Python fake checks and eight selected mocked
+Flutter/navigation checks passed across focused runs. Scoped analysis is clean
+and the new presentation APK built. No new phone acceptance/restart or live
+provider result is claimed; services/data/unrelated work and hardware pause
+are preserved. The [canonical linking record](AUTHENTICATED_ACCOUNT_LINKS_DEMO.md)
+has the exact artifact hash, manual setup limits and next planned unlink/
+approval-revocation boundary. No manual test is requested by this checkpoint.

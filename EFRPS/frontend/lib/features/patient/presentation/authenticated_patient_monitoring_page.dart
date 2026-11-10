@@ -14,6 +14,7 @@ import '../../auth/presentation/login_screen.dart';
 import 'patient_monitoring_session.dart';
 import 'patient_emergency_history_page.dart';
 import 'patient_family_contact_page.dart';
+import 'account_links_page.dart';
 
 /// Uses the Patient session; backend chooses the exact patient/link/run.
 class AuthenticatedPatientMonitoringPage extends StatefulWidget {
@@ -43,6 +44,7 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
   int _generation = 0;
   bool _historyOpen = false;
   bool _familyOpen = false;
+  bool _linksOpen = false;
 
   AccountSessionReady? get _ready {
     final state = widget.scope.accountSession.state;
@@ -88,6 +90,7 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
     _busy = false;
     _historyOpen = false;
     _familyOpen = false;
+    _linksOpen = false;
   }
 
   void _accountChanged() {
@@ -278,11 +281,21 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
                   'Patient monitoring unavailable. Check the linked caretaker and prepared monitoring run.',
                 ),
               ),
-            if (_ready != null && !_historyOpen && !_familyOpen)
+            if (_ready != null && !_historyOpen && !_familyOpen && !_linksOpen)
               Wrap(
                 spacing: 8,
                 alignment: WrapAlignment.center,
                 children: [
+                  OutlinedButton(
+                    onPressed: () {
+                      setState(() {
+                        _clear();
+                        _error = false;
+                        _linksOpen = true;
+                      });
+                    },
+                    child: const Text('My caretaker link'),
+                  ),
                   OutlinedButton(
                     onPressed: () {
                       setState(() {
@@ -309,12 +322,25 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
                 !_busy &&
                 account == null &&
                 !_historyOpen &&
-                !_familyOpen)
+                !_familyOpen &&
+                !_linksOpen)
               TextButton(
                 onPressed: _refresh,
                 child: const Text('Check patient monitoring access'),
               ),
-            if (_familyOpen && historyUid != null)
+            if (_linksOpen && historyUid != null)
+              Expanded(
+                child: AccountLinksPage(
+                  scope: widget.scope,
+                  transport: widget.transport,
+                  active: widget.active,
+                  onClose: () {
+                    setState(() => _linksOpen = false);
+                    unawaited(_refresh());
+                  },
+                ),
+              )
+            else if (_familyOpen && historyUid != null)
               Expanded(
                 child: PatientFamilyContactPage(
                   key: ValueKey(

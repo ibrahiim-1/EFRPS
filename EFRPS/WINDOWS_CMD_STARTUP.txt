@@ -157,6 +157,10 @@ setup honi chahiye. Ye startup command role ya binding create nahi karti.
 Isi --all-runs backend par naya authenticated Patient monitoring API bhi hai.
 Patient ka login Caretaker se alag hai; local link/run setup ke liye dekho:
 backend\AUTHENTICATED_PATIENT_MONITORING_DEMO.md
+Nayi APK ka Patient "My caretaker link" aur Caretaker "Patient link requests"
+bhi isi 18275 --all-runs backend par hain; koi naya port/window nahi chahiye.
+Existing link delete/reset mat karo. Free test Patient aur profile-only setup:
+backend\AUTHENTICATED_ACCOUNT_LINKS_DEMO.md
 Naye assigned-emergency inbox mein run ID dene ki zarurat nahi.
 Sirf saved Hospital/Admin read test ke liye CMD 4 running hona zaroori nahi.
 Live patient monitoring/routing ke liye uska worker running rehna chahiye.

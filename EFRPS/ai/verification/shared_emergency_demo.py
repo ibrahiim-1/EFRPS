@@ -415,7 +415,9 @@ def main(argv=None):
             if mode != '--prepare':
                 print('monitoring=waiting_for_phone release=operator_trigger')
             if patient_uid is not None:
-                print('patient_identity=existing_uid link_source=operator_emulator_fixture not_production_link_verification')
+                source = ('authenticated_app_emulator_approval' if result.get('linkId', '').startswith('rel_applink_')
+                          else 'operator_emulator_fixture')
+                print(f'patient_identity=existing_uid link_source={source} not_production_link_verification')
                 print('family_recipient=saved_patient_contact no_inbox_prompt')
             print(f'run_id={run_id}')
             print(f"incident_id={result['fallDocumentId']}")

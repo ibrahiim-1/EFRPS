@@ -11,6 +11,20 @@ from ai.runtime.records.validation import require_safe_patient_id
 from ai.verification.authenticated_enrollment_local import EMULATOR_PROJECT, require_firestore_host
 
 
+def create_missing_patient_profile(storage, patient):
+    patient = require_safe_patient_id(patient)
+    if patient.startswith('emu_'):
+        raise ValueError('existing_account_uid_required')
+    path = f'users/{patient}'
+    current = storage.get(path)
+    if current is not None:
+        if current.data.get('role') != 'patient' or current.data.get('status') != 'active':
+            raise ValueError('existing_patient_profile_conflict')
+        return 'left_existing'
+    storage.commit([WriteOp(path, {'role': 'patient', 'status': 'active'}, require_absent=True)])
+    return 'created_missing'
+
+
 def create_missing_patient_link(storage, patient, caretaker, link):
     patient, caretaker = require_safe_patient_id(patient), require_safe_patient_id(caretaker)
     link = require_safe_document_id(link, field='linkId')
@@ -45,17 +59,28 @@ def create_missing_patient_link(storage, patient, caretaker, link):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--create-missing-emulator-link', action='store_true', required=True)
+    modes = parser.add_mutually_exclusive_group(required=True)
+    modes.add_argument('--create-missing-emulator-link', action='store_true')
+    modes.add_argument('--create-missing-emulator-patient-profile', action='store_true')
     parser.add_argument('--patient-uid', required=True)
-    parser.add_argument('--caretaker-uid', required=True)
-    parser.add_argument('--link-id', required=True)
+    parser.add_argument('--caretaker-uid')
+    parser.add_argument('--link-id')
     args = parser.parse_args()
     try:
         host = require_firestore_host(os.environ.get('FIRESTORE_EMULATOR_HOST', ''))
         storage = EmulatorFirestoreStorage(project_id=EMULATOR_PROJECT, emulator_host=host)
-        outcome = create_missing_patient_link(storage, args.patient_uid, args.caretaker_uid, args.link_id)
-        print(f'patient_link_setup={outcome} storage=firestore_emulator host={host}')
-        print('role_and_link_source=operator_emulator_fixture not_production_link_verification')
+        if args.create_missing_emulator_patient_profile:
+            if args.caretaker_uid is not None or args.link_id is not None:
+                raise ValueError('profile_only_arguments_required')
+            outcome = create_missing_patient_profile(storage, args.patient_uid)
+            print(f'patient_profile_setup={outcome} storage=firestore_emulator host={host}')
+            print('role_source=operator_emulator_fixture link_creation=none not_production_role_verification')
+        else:
+            if args.caretaker_uid is None or args.link_id is None:
+                raise ValueError('caretaker_and_link_required')
+            outcome = create_missing_patient_link(storage, args.patient_uid, args.caretaker_uid, args.link_id)
+            print(f'patient_link_setup={outcome} storage=firestore_emulator host={host}')
+            print('role_and_link_source=operator_emulator_fixture not_production_link_verification')
     except Exception:
         print('FAIL patient_link_fixture_refused')
         raise SystemExit(2) from None

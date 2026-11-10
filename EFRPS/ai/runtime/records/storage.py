@@ -47,6 +47,10 @@ class WriteOp:
 
 
 class RecordStorage(Protocol):
+    def pending_caretaker_link_requests(self, caretaker_id: str) -> list[tuple[str, StoredDocument]]:
+        """At most 20 pending requests addressed to this caretaker."""
+        ...
+
     def patient_emergency_candidates(self, patient_id: str) -> list[tuple[str, StoredDocument]]:
         """Newest 20 completed workflow candidates in one patient's collection."""
         ...
@@ -93,6 +97,14 @@ class InMemoryRecordStorage:
         if data is None:
             return None
         return StoredDocument(data=deepcopy(data), version=str(self._versions[path]))
+
+    def pending_caretaker_link_requests(self, caretaker_id):
+        from .validation import require_safe_patient_id
+        require_safe_patient_id(caretaker_id)
+        rows = [(key, doc) for key, doc in self.list_documents('linkRequests')
+                if doc.data.get('caretakerId') == caretaker_id and doc.data.get('status') == 'pending']
+        rows.sort(key=lambda item: (str(item[1].data.get('createdAt', '')), item[0]), reverse=True)
+        return rows[:20]
 
     def hospital_run_candidates(self, hospital_id: str | None) -> list[tuple[str, StoredDocument]]:
         candidates = [(run, doc) for run, doc in self.list_documents('hospitalDemoRuns')

@@ -3,12 +3,15 @@ import 'package:flutter/material.dart';
 import '../../core/push/io_push_bridge_transport.dart';
 import '../../core/push/push_bridge_transport.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/accounts/account_profile_schema.dart';
+import '../../core/accounts/account_session_state.dart';
 import '../authenticated_enrollment_demo/authenticated_enrollment_demo_app.dart';
 import '../authenticated_enrollment_demo/authenticated_enrollment_demo_scope.dart';
 import '../authenticated_enrollment_demo/demo_account_session.dart';
 import '../hospital/presentation/authenticated_hospital_admin_page.dart';
 import '../patient/presentation/authenticated_patient_monitoring_page.dart';
 import '../patient/presentation/patient_monitoring_session.dart';
+import '../patient/presentation/account_links_page.dart';
 
 /// Borrows the Caretaker scope; owns separate Patient/Hospital login entries.
 class PresentationDemoApp extends StatefulWidget {
@@ -35,6 +38,7 @@ class _PresentationDemoAppState extends State<PresentationDemoApp>
   final _visited = <int>{0};
   int _selected = 0;
   String? _openedAlertKey;
+  bool _caretakerLinksOpen = false;
   static const _labels = [
     'Demo menu',
     'Patient monitoring',
@@ -47,6 +51,7 @@ class _PresentationDemoAppState extends State<PresentationDemoApp>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     widget.scope.emergency?.addListener(_alertChanged);
+    widget.scope.accountSession.addListener(_caretakerAccountChanged);
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     if (lifecycle != null) didChangeAppLifecycleState(lifecycle);
     WidgetsBinding.instance.addPostFrameCallback((_) => _alertChanged());
@@ -63,6 +68,10 @@ class _PresentationDemoAppState extends State<PresentationDemoApp>
     });
   }
 
+  void _caretakerAccountChanged() {
+    if (mounted) setState(() => _caretakerLinksOpen = false);
+  }
+
   void _alertChanged() {
     final key = widget.scope.emergency?.openedAlertKey;
     if (key == _openedAlertKey) return;
@@ -71,6 +80,7 @@ class _PresentationDemoAppState extends State<PresentationDemoApp>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || widget.scope.emergency?.openedAlertKey != key) return;
       _navigator.currentState?.popUntil((route) => route.isFirst);
+      _caretakerLinksOpen = false;
       _select(2);
     });
     WidgetsBinding.instance.ensureVisualUpdate();
@@ -79,6 +89,7 @@ class _PresentationDemoAppState extends State<PresentationDemoApp>
   @override
   void dispose() {
     widget.scope.emergency?.removeListener(_alertChanged);
+    widget.scope.accountSession.removeListener(_caretakerAccountChanged);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -174,10 +185,7 @@ class _PresentationDemoAppState extends State<PresentationDemoApp>
                   else
                     const SizedBox.shrink(),
                   if (_visited.contains(2))
-                    AuthenticatedEnrollmentDemoApp(
-                      scope: widget.scope,
-                      embedded: true,
-                    )
+                    _caretakerArea()
                   else
                     const SizedBox.shrink(),
                   if (_visited.contains(3))
@@ -209,4 +217,34 @@ class _PresentationDemoAppState extends State<PresentationDemoApp>
       ),
     ),
   );
+
+  Widget _caretakerArea() {
+    final state = widget.scope.accountSession.state;
+    final eligible =
+        state is AccountSessionReady &&
+        state.profile.role == AccountRole.caretaker &&
+        state.profile.status == AccountStatus.active;
+    return Column(
+      children: [
+        if (eligible && !_caretakerLinksOpen)
+          OutlinedButton(
+            onPressed: () => setState(() => _caretakerLinksOpen = true),
+            child: const Text('Patient link requests'),
+          ),
+        Expanded(
+          child: _caretakerLinksOpen && eligible
+              ? AccountLinksPage(
+                  scope: DemoAccountSession.borrow(widget.scope),
+                  transport: widget.hospitalTransport,
+                  active: _selected == 2,
+                  onClose: () => setState(() => _caretakerLinksOpen = false),
+                )
+              : AuthenticatedEnrollmentDemoApp(
+                  scope: widget.scope,
+                  embedded: true,
+                ),
+        ),
+      ],
+    );
+  }
 }

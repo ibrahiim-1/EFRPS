@@ -43,11 +43,13 @@ class HttpHospitalAccessClient implements HospitalAccessClient {
     required this.transport,
     this.timeout = const Duration(seconds: 12),
     this.patientMonitoring = false,
+    this.accountLinks = false,
   });
   final PushRegistrationCredentialProvider credentials;
   final PushBridgeTransport transport;
   final Duration timeout;
   final bool patientMonitoring;
+  final bool accountLinks;
   static final endpoint = Uri.parse(
     'http://127.0.0.1:18275/v1/hospital-access',
   );
@@ -93,7 +95,9 @@ class HttpHospitalAccessClient implements HospitalAccessClient {
       final response = await transport
           .send(
             PushBridgeRequest(
-              url: patientMonitoring
+              url: accountLinks
+                  ? Uri.parse('http://127.0.0.1:18275/v1/account-links')
+                  : patientMonitoring
                   ? Uri.parse('http://127.0.0.1:18275/v1/patient-monitoring')
                   : endpoint,
               headers: {
@@ -134,7 +138,9 @@ class HttpHospitalAccessClient implements HospitalAccessClient {
       }
       final role = AccountRole.tryParse(data['role']);
       final hospital = data['hospitalId'];
-      if ((patientMonitoring
+      if ((accountLinks
+              ? role != AccountRole.patient && role != AccountRole.caretaker
+              : patientMonitoring
               ? role != AccountRole.patient
               : role != AccountRole.admin && role != AccountRole.hospital) ||
           (role != AccountRole.hospital
@@ -154,6 +160,7 @@ class HttpHospitalAccessClient implements HospitalAccessClient {
           ? result['hospitalName']
           : expected?.hospitalName;
       if (!patientMonitoring &&
+          !accountLinks &&
           body['action'] == 'session' &&
           ((result.length != 1 && result.length != 2) ||
               result.keys.any(

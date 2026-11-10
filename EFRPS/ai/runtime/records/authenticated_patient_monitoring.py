@@ -24,7 +24,7 @@ def _reply(uid, result):
 def patient_link(storage, uid):
     uid = require_safe_patient_id(uid)
     state = storage.get(f'patientLinkState/{uid}')
-    if state is None:
+    if state is None or state.data.get('phase') not in ('linked', 'pending_unlink'):
         raise HospitalDemoRefused('caretaker_link_required', 403)
     link, caretaker = state.data.get('activeLinkId'), state.data.get('activeCaretakerId')
     if not locked_relationship_still_authorizes(storage, patient_id=uid, caretaker_id=caretaker, link_id=link):
@@ -35,6 +35,20 @@ def patient_link(storage, uid):
         if observed is None:
             raise HospitalDemoRefused('access_denied', 403)
         guards[path] = observed
+    relationship = guards[f'relationships/{link}'].data
+    source = relationship.get('sourceLinkRequestId')
+    # New app-managed links require the exact addressed caretaker's durable approval.
+    # Existing operator/demo relationships retain their explicitly documented boundary.
+    if link.startswith('rel_applink_') or isinstance(source, str) and source.startswith('applink_'):
+        if source != link.removeprefix('rel_'):
+            raise HospitalDemoRefused('caretaker_approval_required', 403)
+        request_path = f'linkRequests/{source}'
+        approved = storage.get(request_path)
+        if (approved is None or approved.data.get('requestId') != source
+                or approved.data.get('patientId') != uid or approved.data.get('caretakerId') != caretaker
+                or approved.data.get('status') != 'accepted'):
+            raise HospitalDemoRefused('caretaker_approval_required', 403)
+        guards[request_path] = approved
     # The observations themselves must describe the exact relationship just checked.
     observed_storage = SimpleNamespace(get=guards.get)
     if not locked_relationship_still_authorizes(observed_storage, patient_id=uid, caretaker_id=caretaker, link_id=link):

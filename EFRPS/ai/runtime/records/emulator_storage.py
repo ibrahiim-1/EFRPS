@@ -317,6 +317,41 @@ class EmulatorFirestoreStorage:
             out.append((path, StoredDocument(data=data, version=str(doc['updateTime']))))
         return out
 
+    def pending_caretaker_link_requests(self, caretaker_id):
+        from .validation import require_safe_patient_id
+        from .fall_response import require_safe_document_id
+        require_safe_patient_id(caretaker_id)
+        filters = [{'fieldFilter': {'field': {'fieldPath': field}, 'op': 'EQUAL',
+                                   'value': {'stringValue': value}}}
+                   for field, value in (('caretakerId', caretaker_id), ('status', 'pending'))]
+        status, payload = self._request('POST', self._base + ':runQuery', body={'structuredQuery': {
+            'from': [{'collectionId': 'linkRequests'}],
+            'where': {'compositeFilter': {'op': 'AND', 'filters': filters}},
+            'orderBy': [{'field': {'fieldPath': field}, 'direction': 'DESCENDING'}
+                        for field in ('createdAt', '__name__')], 'limit': 20,
+        }})
+        if status != 200 or not isinstance(payload, list):
+            raise RuntimeError('Local link request query failed.')
+        prefix = f'projects/{self.project_id}/databases/(default)/documents/linkRequests/'
+        rows, seen = [], set()
+        for row in payload:
+            if not isinstance(row, dict):
+                raise ValueError('Invalid link request query.')
+            if 'document' not in row:
+                continue
+            doc = row['document']
+            name = doc.get('name') if isinstance(doc, dict) else None
+            if not isinstance(name, str) or not name.startswith(prefix) or not doc.get('updateTime'):
+                raise ValueError('Invalid link request resource.')
+            key = require_safe_document_id(name[len(prefix):], field='requestId')
+            data = _decode_document(doc)
+            if (key in seen or len(rows) >= 20 or data.get('requestId') != key
+                    or data.get('caretakerId') != caretaker_id or data.get('status') != 'pending'):
+                raise ValueError('Invalid link request owner.')
+            seen.add(key)
+            rows.append((key, StoredDocument(data, str(doc['updateTime']))))
+        return rows
+
     def patient_emergency_candidates(self, patient_id: str) -> list[tuple[str, StoredDocument]]:
         from .validation import require_safe_patient_id
         from .fall_response import require_safe_document_id

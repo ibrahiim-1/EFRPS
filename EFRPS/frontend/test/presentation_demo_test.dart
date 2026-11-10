@@ -164,6 +164,18 @@ void main() {
         find.text('Signed-in UID: presentation-caretaker'),
         findsOneWidget,
       );
+      await tester.tap(find.text('Patient link requests'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Caretaker UID: presentation-caretaker'),
+        findsOneWidget,
+      );
+      expect(
+        h.scope.authSession.currentIdentity?.uid,
+        'presentation-caretaker',
+      );
+      await tester.tap(find.byTooltip('Close account links'));
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Back to demo menu'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Hospital / Admin'));

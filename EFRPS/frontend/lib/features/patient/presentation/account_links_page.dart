@@ -1,0 +1,330 @@
+import 'package:flutter/material.dart';
+
+import '../../../core/accounts/account_profile_schema.dart';
+import '../../../core/accounts/account_session_state.dart';
+import '../../../core/hospital_access/authenticated_hospital_client.dart';
+import '../../../core/push/io_push_bridge_transport.dart';
+import '../../../core/push/push_bridge_transport.dart';
+import '../../authenticated_enrollment_demo/demo_account_session.dart';
+
+class AccountLinksPage extends StatefulWidget {
+  const AccountLinksPage({
+    super.key,
+    required this.scope,
+    required this.onClose,
+    this.active = true,
+    this.client,
+    this.transport = const IoPushBridgeTransport(),
+  });
+  final DemoAccountSession scope;
+  final VoidCallback onClose;
+  final bool active;
+  final HospitalAccessClient? client;
+  final PushBridgeTransport transport;
+  @override
+  State<AccountLinksPage> createState() => _LinksState();
+}
+
+class _LinksState extends State<AccountLinksPage> with WidgetsBindingObserver {
+  late final HospitalAccessClient _client;
+  final _caretaker = TextEditingController();
+  Map<String, dynamic>? _data;
+  bool _busy = false, _foreground = true;
+  int _generation = 0;
+  String? _message;
+
+  AccountSessionReady? get _ready {
+    final state = widget.scope.accountSession.state;
+    return state is AccountSessionReady &&
+            state.profile.status == AccountStatus.active &&
+            (state.profile.role == AccountRole.patient ||
+                state.profile.role == AccountRole.caretaker)
+        ? state
+        : null;
+  }
+
+  bool _current(int generation, String uid) =>
+      mounted &&
+      widget.active &&
+      _foreground &&
+      generation == _generation &&
+      _ready?.identity.uid == uid;
+
+  @override
+  void initState() {
+    super.initState();
+    _client =
+        widget.client ??
+        HttpHospitalAccessClient(
+          credentials: widget.scope.credentials,
+          transport: widget.transport,
+          accountLinks: true,
+        );
+    widget.scope.accountSession.addListener(_changed);
+    WidgetsBinding.instance.addObserver(this);
+    _foreground =
+        WidgetsBinding.instance.lifecycleState == null ||
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    _load();
+  }
+
+  void _changed() {
+    if (!mounted) return;
+    setState(() {
+      _generation++;
+      _data = null;
+      _message = null;
+      _busy = false;
+      _caretaker.clear();
+    });
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(AccountLinksPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.active != widget.active) _changed();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    _changed();
+  }
+
+  @override
+  void dispose() {
+    _generation++;
+    widget.scope.accountSession.removeListener(_changed);
+    WidgetsBinding.instance.removeObserver(this);
+    _caretaker.dispose();
+    super.dispose();
+  }
+
+  static bool _keys(Map<String, dynamic> map, Set<String> keys) =>
+      map.length == keys.length && map.keys.every(keys.contains);
+  static bool _uid(Object? value) =>
+      value is String && RegExp(r'^[A-Za-z0-9_-]{1,128}$').hasMatch(value);
+  static bool _requestId(Object? value) =>
+      value is String && RegExp(r'^applink_[a-f0-9]{32}$').hasMatch(value);
+  static bool _name(Object? value) =>
+      value is String && value.trim().isNotEmpty && value.length <= 128;
+
+  Map<String, dynamic> _validate(
+    HospitalAccessReply reply,
+    AccountSessionReady account,
+  ) {
+    final uid = account.identity.uid, role = account.profile.role;
+    final data = reply.result;
+    if (reply.context.uid != uid ||
+        reply.context.role != role ||
+        reply.context.hospitalId != null ||
+        !_keys(data, {'patientState', 'requests'}) ||
+        data['requests'] is! List ||
+        (data['requests'] as List).length > 20) {
+      throw const FormatException('Invalid links');
+    }
+    final state = data['patientState'];
+    if (role == AccountRole.patient) {
+      if (state is! Map<String, dynamic> ||
+          !_keys(state, {
+            'phase',
+            'caretakerUid',
+            'caretakerName',
+            'requestId',
+            'linkId',
+          }) ||
+          (data['requests'] as List).isNotEmpty) {
+        throw const FormatException('Invalid Patient state');
+      }
+      final phase = state['phase'];
+      if (phase == 'free') {
+        if (state.values.where((value) => value != null).length != 1) {
+          throw const FormatException('Invalid free state');
+        }
+      } else {
+        if (!_uid(state['caretakerUid']) ||
+            state['caretakerUid'] == uid ||
+            !_name(state['caretakerName'])) {
+          throw const FormatException('Invalid caretaker');
+        }
+        if (phase == 'pending_link') {
+          if (!_requestId(state['requestId']) || state['linkId'] != null) {
+            throw const FormatException('Invalid pending state');
+          }
+        } else if (phase != 'linked' && phase != 'pending_unlink' ||
+            !_uid(state['linkId']) ||
+            state['requestId'] != null) {
+          throw const FormatException('Invalid linked state');
+        }
+      }
+    } else if (state != null) {
+      throw const FormatException('Invalid Caretaker state');
+    }
+    final seen = <String>{};
+    for (final row in data['requests'] as List) {
+      if (row is! Map<String, dynamic> ||
+          !_keys(row, {
+            'requestId',
+            'patientUid',
+            'patientName',
+            'caretakerUid',
+            'caretakerName',
+          }) ||
+          !_requestId(row['requestId']) ||
+          !seen.add(row['requestId'] as String) ||
+          !_uid(row['patientUid']) ||
+          row['patientUid'] == uid ||
+          row['caretakerUid'] != uid ||
+          !_name(row['patientName']) ||
+          !_name(row['caretakerName'])) {
+        throw const FormatException('Invalid addressed request');
+      }
+    }
+    return data;
+  }
+
+  Future<void> _load() => _send(const {'action': 'overview'});
+  Future<void> _send(Map<String, Object?> body) async {
+    final account = _ready;
+    if (account == null || !widget.active || !_foreground || _busy) return;
+    final generation = ++_generation, uid = account.identity.uid;
+    setState(() {
+      _busy = true;
+      _data = null;
+      _message = null;
+    });
+    try {
+      final reply = await _client.request(
+        uid: uid,
+        body: body,
+        expected: HospitalAccessContext(uid: uid, role: account.profile.role),
+      );
+      if (!_current(generation, uid)) return;
+      final data = _validate(reply, account);
+      setState(() {
+        _data = data;
+        _busy = false;
+        _message = body['action'] == 'overview' ? null : 'Link status saved.';
+      });
+    } catch (_) {
+      if (!_current(generation, uid)) return;
+      setState(() {
+        _busy = false;
+        _data = null;
+        _message =
+            'Link action unavailable or not confirmed. Reload link status before trying again.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final account = _ready, data = _data;
+    final patient = account?.profile.role == AccountRole.patient;
+    final state = data?['patientState'] as Map<String, dynamic>?;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(patient ? 'My caretaker link' : 'Patient link requests'),
+        leading: IconButton(
+          tooltip: 'Close account links',
+          icon: const Icon(Icons.arrow_back),
+          onPressed: widget.onClose,
+        ),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          if (account == null)
+            const Text(
+              'Sign in to your Patient or Caretaker account, then reopen links.',
+            )
+          else
+            SelectableText(
+              '${patient ? 'Patient' : 'Caretaker'} UID: ${account.identity.uid}',
+            ),
+          if (!patient && account != null)
+            const Text(
+              'Share your Caretaker UID with the Patient so they can address a request to you.',
+            ),
+          if (_busy) const LinearProgressIndicator(),
+          if (_message != null) Text(_message!),
+          if (state != null) ...[
+            Text('Link status: ${state['phase']}'),
+            if (state['caretakerName'] != null)
+              Text('Caretaker: ${state['caretakerName']}'),
+            if (state['caretakerUid'] != null)
+              SelectableText('Caretaker UID: ${state['caretakerUid']}'),
+            if (state['linkId'] != null)
+              SelectableText('Active link: ${state['linkId']}'),
+            if (state['phase'] == 'pending_link')
+              const Text(
+                'Waiting for this Caretaker to accept. Monitoring is not authorized yet.',
+              ),
+            if (state['phase'] == 'free') ...[
+              TextField(
+                controller: _caretaker,
+                decoration: const InputDecoration(labelText: 'Caretaker UID'),
+              ),
+              FilledButton(
+                onPressed: () {
+                  final target = _caretaker.text.trim();
+                  if (!_uid(target) || target == account?.identity.uid) {
+                    setState(
+                      () =>
+                          _message = 'Enter the Caretaker UID shared with you.',
+                    );
+                    return;
+                  }
+                  _send({'action': 'request', 'caretakerUid': target});
+                },
+                child: const Text('Send link request'),
+              ),
+            ],
+          ],
+          if (!patient && data != null) ...[
+            if ((data['requests'] as List).isEmpty)
+              const Text('No pending Patient requests.'),
+            for (final row in data['requests'] as List)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Patient: ${row['patientName']}'),
+                      SelectableText('Patient UID: ${row['patientUid']}'),
+                      SelectableText('Request: ${row['requestId']}'),
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          FilledButton(
+                            onPressed: () => _send({
+                              'action': 'accept',
+                              'requestId': row['requestId'],
+                            }),
+                            child: const Text('Accept link'),
+                          ),
+                          OutlinedButton(
+                            onPressed: () => _send({
+                              'action': 'reject',
+                              'requestId': row['requestId'],
+                            }),
+                            child: const Text('Reject link'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+          OutlinedButton(
+            onPressed: _busy || account == null ? null : _load,
+            child: const Text('Reload link status'),
+          ),
+        ],
+      ),
+    );
+  }
+}

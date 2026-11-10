@@ -529,3 +529,24 @@ setup or billing change is required. Hardware remains paused. The canonical
 [family email record](FAMILY_EMAIL_ALERT_DEMO.md#patient-owned-contact-settings--2026-11-10)
 contains final artifact hash and optional later manual steps. Next planned
 development is Patient–Caretaker request/accept linking for monitoring.
+
+### Patient–Caretaker request and approval — 2026-11-10
+
+**Patient → My caretaker link** sends a request to a shared Caretaker UID;
+**Caretaker alerts → Patient link requests** accepts/rejects only addressed
+requests. The existing 18275 `--all-runs` listener now hosts the fixed bearer
+link API. Pending grants no monitoring; a new active app-managed link requires
+its exact accepted request, with versions guarded on monitoring updates.
+Existing local fixture links/data are preserved. This uses emulator roles and
+relationships, not production Firestore link grants; directory search, unlink
+and automatic incident preparation are not added by this checkpoint.
+
+Nine focused Python fake checks and eight selected mocked Flutter/navigation
+checks passed across focused runs; scoped analysis is clean. The presentation
+APK built, SHA-256
+`0d3cadc5df7589c66a69c76826f4a06eab30545e7e3b10a01bf63d4d86499f52`.
+No new physical acceptance/login/restart or live send is claimed. Hardware
+stays paused. Current linked accounts are deliberately not reset for testing;
+the [linking record](AUTHENTICATED_ACCOUNT_LINKS_DEMO.md) explains profile-only
+bootstrap for a free test Patient and the optional later manual sequence.
+Next planned work is unlink request/approval and exact-link access revocation.

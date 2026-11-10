@@ -13,6 +13,7 @@ import 'package:efrps_mobile/features/authenticated_enrollment_demo/authenticate
 import 'package:efrps_mobile/features/hospital/presentation/authenticated_hospital_admin_page.dart';
 import 'package:efrps_mobile/features/patient/presentation/authenticated_patient_monitoring_page.dart';
 import 'package:efrps_mobile/features/patient/presentation/patient_monitoring_session.dart';
+import 'package:efrps_mobile/features/patient/presentation/account_links_page.dart';
 import 'package:efrps_mobile/features/authenticated_enrollment_demo/demo_account_session.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -244,6 +245,55 @@ class _PatientClient implements HospitalAccessClient {
   }
 }
 
+class _AccountLinkClient implements HospitalAccessClient {
+  _AccountLinkClient(this.role);
+  final AccountRole role;
+  final calls = <Map<String, Object?>>[];
+  Completer<HospitalAccessReply>? pending;
+  bool accepted = false, foreign = false;
+  String phase = 'free';
+  static final requestId = 'applink_${'a' * 32}';
+  HospitalAccessReply reply() => HospitalAccessReply(
+    context: HospitalAccessContext(uid: _uid, role: role),
+    result: {
+      'patientState': role == AccountRole.patient
+          ? {
+              'phase': phase,
+              'caretakerUid': phase == 'free' ? null : 'caretaker-target',
+              'caretakerName': phase == 'free' ? null : 'Target caretaker',
+              'requestId': phase == 'pending_link' ? requestId : null,
+              'linkId': phase == 'linked' ? 'rel_$requestId' : null,
+            }
+          : null,
+      'requests': role == AccountRole.caretaker && !accepted
+          ? [
+              {
+                'requestId': requestId,
+                'patientUid': 'patient-target',
+                'patientName': 'Request Patient',
+                'caretakerUid': foreign ? 'other-caretaker' : _uid,
+                'caretakerName': 'Fixture',
+              },
+            ]
+          : [],
+    },
+  );
+  @override
+  Future<HospitalAccessReply> request({
+    required String uid,
+    required Map<String, Object?> body,
+    HospitalAccessContext? expected,
+  }) async {
+    calls.add(body);
+    if (pending != null) return pending!.future;
+    if (body['action'] == 'request') phase = 'pending_link';
+    if (body['action'] == 'accept' || body['action'] == 'reject') {
+      accepted = true;
+    }
+    return reply();
+  }
+}
+
 class _FamilyClient extends _PatientClient {
   Map<String, dynamic> saved = {
     'email': null,
@@ -367,6 +417,145 @@ class _HistoryClient extends _PatientClient {
 }
 
 void main() {
+  test(
+    'link endpoint uses caller credential and rejects a Hospital role',
+    () async {
+      final credentials = _Credentials();
+      final transport = _Transport();
+      transport.response = {
+        ...transport.response,
+        'role': 'caretaker',
+        'hospitalId': null,
+        'result': {'patientState': null, 'requests': []},
+      };
+      final client = HttpHospitalAccessClient(
+        credentials: credentials,
+        transport: transport,
+        accountLinks: true,
+      );
+      final reply = await client.request(
+        uid: _uid,
+        body: {'action': 'overview'},
+      );
+      expect(reply.context.role, AccountRole.caretaker);
+      expect(transport.requests.single.url.path, '/v1/account-links');
+      expect(credentials.credential.released, true);
+      transport.response = {
+        ...transport.response,
+        'role': 'hospital',
+        'hospitalId': _hospital,
+      };
+      await expectLater(
+        client.request(uid: _uid, body: {'action': 'overview'}),
+        throwsA(isA<HospitalAccessFailure>()),
+      );
+    },
+  );
+
+  testWidgets('account linking Patient requests and reopens accepted state', (
+    tester,
+  ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final h = _Harness(AccountRole.patient),
+        client = _AccountLinkClient(AccountRole.patient);
+    addTearDown(h.dispose);
+    Widget page() => MaterialApp(
+      home: AccountLinksPage(
+        scope: DemoAccountSession.borrow(h.scope),
+        client: client,
+        onClose: () {},
+      ),
+    );
+    await tester.pumpWidget(page());
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'caretaker-target');
+    await tester.tap(find.text('Send link request'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Waiting for this Caretaker to accept.'),
+      findsOneWidget,
+    );
+    expect(client.calls.where((body) => body['action'] == 'request').single, {
+      'action': 'request',
+      'caretakerUid': 'caretaker-target',
+    });
+    client.phase = 'linked';
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(page());
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Active link: rel_${_AccountLinkClient.requestId}'),
+      findsOneWidget,
+    );
+    expect(find.text('Send link request'), findsNothing);
+  });
+
+  testWidgets('account linking Caretaker accepts only addressed rows', (
+    tester,
+  ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final h = _Harness(AccountRole.caretaker),
+        client = _AccountLinkClient(AccountRole.caretaker);
+    addTearDown(h.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AccountLinksPage(
+          scope: DemoAccountSession.borrow(h.scope),
+          client: client,
+          onClose: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Accept link'));
+    await tester.pumpAndSettle();
+    expect(find.text('No pending Patient requests.'), findsOneWidget);
+    expect(client.calls.where((body) => body['action'] == 'accept').single, {
+      'action': 'accept',
+      'requestId': _AccountLinkClient.requestId,
+    });
+    client.accepted = false;
+    client.foreign = true;
+    await tester.tap(find.text('Reload link status'));
+    await tester.pumpAndSettle();
+    expect(find.text('Accept link'), findsNothing);
+    expect(find.text('Patient: Request Patient'), findsNothing);
+    expect(find.textContaining('Link action unavailable'), findsOneWidget);
+  });
+
+  testWidgets(
+    'account linking late accept after signout cannot restore Patient details',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final h = _Harness(AccountRole.caretaker),
+          client = _AccountLinkClient(AccountRole.caretaker);
+      addTearDown(h.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AccountLinksPage(
+            scope: DemoAccountSession.borrow(h.scope),
+            client: client,
+            onClose: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      client.pending = Completer<HospitalAccessReply>();
+      await tester.tap(find.text('Accept link'));
+      await tester.pump();
+      await h.scope.authSession.signOut();
+      await tester.pumpAndSettle();
+      client.pending!.complete(client.reply());
+      await tester.pumpAndSettle();
+      expect(find.text('Patient: Request Patient'), findsNothing);
+      expect(find.text('Link status saved.'), findsNothing);
+      expect(
+        find.textContaining('Sign in to your Patient or Caretaker account'),
+        findsOneWidget,
+      );
+    },
+  );
+
   testWidgets(
     'patient family contact saves opts out and reopens without a current run',
     (tester) async {
@@ -766,6 +955,7 @@ void main() {
       );
       final start = find.text('Start monitoring');
       await tester.ensureVisible(start);
+      await tester.pumpAndSettle();
       await tester.tap(start);
       await tester.pumpAndSettle();
       expect(
