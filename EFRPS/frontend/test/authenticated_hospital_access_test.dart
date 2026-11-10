@@ -13,6 +13,7 @@ import 'package:efrps_mobile/features/authenticated_enrollment_demo/authenticate
 import 'package:efrps_mobile/features/hospital/presentation/authenticated_hospital_admin_page.dart';
 import 'package:efrps_mobile/features/patient/presentation/authenticated_patient_monitoring_page.dart';
 import 'package:efrps_mobile/features/patient/presentation/patient_monitoring_session.dart';
+import 'package:efrps_mobile/features/authenticated_enrollment_demo/demo_account_session.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -244,6 +245,39 @@ class _PatientClient implements HospitalAccessClient {
 }
 
 void main() {
+  testWidgets(
+    'hospital signout preserves independent caretaker and patient sessions',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final hospital = _Harness(AccountRole.hospital);
+      final caretaker = _Harness(AccountRole.caretaker);
+      final patient = _Harness(AccountRole.patient);
+      addTearDown(hospital.dispose);
+      addTearDown(caretaker.dispose);
+      addTearDown(patient.dispose);
+      hospital.client.discovery = true;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AuthenticatedHospitalAdminPage(
+            scope: DemoAccountSession.borrow(hospital.scope),
+            client: hospital.client,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Assigned emergencies'), findsOneWidget);
+      await tester.tap(find.text('Sign out of Hospital/Admin'));
+      await tester.pumpAndSettle();
+      expect(hospital.scope.authSession.currentIdentity, null);
+      expect(caretaker.scope.authSession.currentIdentity?.uid, _uid);
+      expect(patient.scope.authSession.currentIdentity?.uid, _uid);
+      expect(find.text('Assigned emergencies'), findsNothing);
+      expect(
+        find.text('Hospital / Admin login — existing accounts only'),
+        findsOneWidget,
+      );
+    },
+  );
   testWidgets(
     'patient signout leaves the independent caretaker session signed in',
     (tester) async {
@@ -500,7 +534,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: AuthenticatedHospitalAdminPage(
-            scope: h.scope,
+            scope: DemoAccountSession.borrow(h.scope),
             client: h.client,
           ),
         ),
@@ -549,7 +583,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: AuthenticatedHospitalAdminPage(
-            scope: h.scope,
+            scope: DemoAccountSession.borrow(h.scope),
             client: h.client,
           ),
         ),
@@ -567,7 +601,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: AuthenticatedHospitalAdminPage(
-            scope: second.scope,
+            scope: DemoAccountSession.borrow(second.scope),
             client: second.client,
           ),
         ),
@@ -599,7 +633,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: AuthenticatedHospitalAdminPage(
-            scope: h.scope,
+            scope: DemoAccountSession.borrow(h.scope),
             client: h.client,
           ),
         ),
@@ -634,7 +668,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: AuthenticatedHospitalAdminPage(
-            scope: h.scope,
+            scope: DemoAccountSession.borrow(h.scope),
             client: h.client,
           ),
         ),
@@ -668,7 +702,10 @@ void main() {
     addTearDown(h.dispose);
     await tester.pumpWidget(
       MaterialApp(
-        home: AuthenticatedHospitalAdminPage(scope: h.scope, client: h.client),
+        home: AuthenticatedHospitalAdminPage(
+          scope: DemoAccountSession.borrow(h.scope),
+          client: h.client,
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -697,7 +734,10 @@ void main() {
     addTearDown(h.dispose);
     await tester.pumpWidget(
       MaterialApp(
-        home: AuthenticatedHospitalAdminPage(scope: h.scope, client: h.client),
+        home: AuthenticatedHospitalAdminPage(
+          scope: DemoAccountSession.borrow(h.scope),
+          client: h.client,
+        ),
       ),
     );
     await tester.pump();

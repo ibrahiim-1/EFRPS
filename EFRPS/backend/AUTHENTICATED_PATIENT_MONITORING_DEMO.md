@@ -5,8 +5,9 @@
 The presentation **Patient monitoring** entry now requires an existing real
 Firebase Patient login and server-confirmed active live profile. It has a
 separate named Firebase app/Auth session, `efrps-patient-monitoring`, using
-the same development project. Caretaker/Hospital retain the existing default
-session. Patient login/sign-out therefore does not switch the caretaker
+the same development project. Caretaker retains the default session; the latest
+APK gives Hospital/Admin its own `efrps-hospital-access` session as well.
+Patient login/sign-out therefore does not switch the caretaker
 account or run the caretaker enrollment cleanup controller. The Patient
 session has no FCM messaging/enrollment controller. This supports the intended
 single-phone rehearsal without weakening caretaker sign-out cleanup.
@@ -268,3 +269,17 @@ Next development boundary: give Hospital/Admin its own login session so the
 hospital can be prepared before the next fall without switching the caretaker
 identity; correct the reused Patient heading. This does not change response
 windows, server role/assignment authority or the pending manual evidence.
+
+## Independent role login follow-up — 2026-11-10
+
+The planned Hospital/Admin isolation is implemented in the new presentation
+APK. Patient's app name/session and native owner binding are preserved while
+shared read-only account bootstrap moves to `DemoAccountSession`. Hospital/
+Admin now uses a different named app from both Patient and Caretaker, allowing
+pre-login without switching the caregiver identity during the response window.
+The Patient workflow's reused Hospital/Admin heading is corrected. Five focused
+mocked checks passed; affected analysis is clean and the APK built. Backend
+evidence is reused and no manual rehearsal was repeated. Current APK hash and
+one-time login migration are in the [Hospital/Admin record](AUTHENTICATED_HOSPITAL_ADMIN_DEMO.md#independent-hospitaladmin-login--2026-11-10).
+Patient recent-emergency history is the next planned boundary, not completed
+by this follow-up. Hardware remains paused.

@@ -10,10 +10,10 @@ import '../../../core/push/io_push_bridge_transport.dart';
 import '../../../core/push/push_bridge_transport.dart';
 import '../../../main_hospital_emulator_demo.dart';
 import '../../auth/presentation/login_screen.dart';
-import '../../authenticated_enrollment_demo/authenticated_enrollment_demo_scope.dart';
+import '../../authenticated_enrollment_demo/demo_account_session.dart';
 import 'hospital_case_inbox.dart';
 
-/// One shared Firebase session; server-derived role/hospital, never an actor picker.
+/// Independent role session; server-derived hospital, never an actor picker.
 class AuthenticatedHospitalAdminPage extends StatefulWidget {
   const AuthenticatedHospitalAdminPage({
     required this.scope,
@@ -22,7 +22,7 @@ class AuthenticatedHospitalAdminPage extends StatefulWidget {
     this.client,
     super.key,
   });
-  final AuthenticatedEnrollmentDemoScope scope;
+  final DemoAccountSession scope;
   final bool active;
   final PushBridgeTransport transport;
   final HospitalAccessClient? client;
@@ -219,7 +219,7 @@ class _AuthenticatedHospitalAdminPageState
                       }
                     }
                   },
-                  child: const Text('Sign out of this account'),
+                  child: const Text('Sign out of Hospital/Admin'),
                 ),
               ),
             if (_ready == null)

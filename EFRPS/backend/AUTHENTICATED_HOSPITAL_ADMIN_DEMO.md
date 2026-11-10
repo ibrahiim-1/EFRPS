@@ -12,7 +12,12 @@ For the current assigned-emergency inbox, use `--all-runs` as documented in
 the November 10 implementation record below. The older `--run` mode remains
 available for reproducing a selected-case rehearsal.
 
-## Current milestone — 2026-11-09
+Current APK login: Hospital/Admin now has its own `efrps-hospital-access`
+Firebase session. Keep Caretaker signed in separately; see the independent
+login implementation record at the end of this document. Older single-session
+phone evidence below is retained with its original boundary.
+
+## Original authenticated-access milestone — 2026-11-09
 
 The presentation menu's **Hospital / Admin** entry now uses existing Firebase
 login and the bearer-only `127.0.0.1:18275/v1/hospital-access` backend. It has
@@ -154,7 +159,7 @@ with the existing `adb install -r` procedure and add this unused port mapping:
 "C:\Users\muham\AppData\Local\Android\Sdk\platform-tools\adb.exe" -s R5CRC06R39Y reverse --no-rebind tcp:18275 tcp:18275
 ```
 
-Original phone checklist (partial results are recorded below): sign out the current caretaker if switching roles
+Original single-session APK checklist (historical): sign out the current caretaker if switching roles
 (this deactivates its notification registration). Sign in as Admin through
 **Hospital / Admin**, register/review a pending fictional hospital and verify
 approval/availability. Sign out and use A to read the matching assigned
@@ -361,3 +366,58 @@ Next development boundary: connect the presentation patient's existing real
 account/profile and caretaker relationship to monitoring, replacing the
 remaining fictional patient identity step. Hardware stays paused. Hospital
 background delivery and production-wide authorization remain separate work.
+
+## Independent Hospital/Admin login — 2026-11-10
+
+Hospital/Admin now owns named Firebase app **efrps-hospital-access** in the
+same development project. Caretaker retains the default app; Patient retains
+**efrps-patient-monitoring** and its existing persisted login/native service
+binding. A hospital can be signed in and ready before the next demo fall while
+Caretaker remains eligible for notifications. Hospital/Admin sign-out clears
+only its own protected pages/session; it does not run caretaker enrollment
+cleanup or sign out Patient. Admin and Hospital still switch within this one
+Hospital/Admin area, with the normal server role gate and no actor picker.
+
+The shared `DemoAccountSession`/`DemoAccountEntry` implement the existing
+read-only profile/existing-account authentication policy for fixed enum-selected
+app names. Project, Android app ID, live profile endpoint, UID and role checks
+remain in place. Named role sessions have no messaging/enrollment controller.
+Hospital bearer credentials are taken from its own explicit Auth instance.
+The existing backend binding/assignment rules, all-runs inbox, response windows,
+provider policies and local authority fixtures are unchanged. No expired offer
+is restored and no manual assignment is introduced.
+
+The presentation menu explains the independent logins. The Hospital sign-out
+button says **Sign out of Hospital/Admin**. The reused Patient workflow heading
+now says **Patient monitoring** and its description refers to the Patient link,
+instead of displaying a Hospital/Admin heading/binding description.
+
+On the next install, sign in once in each relevant area. A Hospital/Admin
+account left in the old default session is not copied to the new named app.
+If the Caretaker area still has that older wrong-role account, sign it out
+there and use the existing caretaker account once. Subsequent Hospital login
+changes are isolated. No extra Firebase project, account, service key, IAM or
+billing change is required. Existing profiles, local grants and data remain
+unchanged. Services were not restarted by the agent.
+
+Verification was kept short as requested: five affected mocked Flutter checks
+passed, including one new Hospital sign-out isolation check, existing Patient
+owner/native arguments, Hospital role/action gating and the two presentation
+navigation/notification checks. The isolation check uses independent fake
+controllers, not a physical named Firebase SDK persistence test. Scoped
+analysis of seven affected Dart/test files is clean. Backend checks were reused
+because backend code did not change; no manual or real-provider test was run.
+
+The presentation debug APK built once and offline aapt confirmed the expected
+package/MainActivity, debug, min SDK 24 and target SDK 36. Named APK:
+`frontend/build/app/outputs/flutter-apk/app-presentation-demo-debug.apk`.
+SHA-256: `e0a5391ea1e09013bc181c25aefaab7dda1f26860b0e6f69f82fd98e9f5a2776`.
+It is not installed by the agent and no new phone result is claimed. Manual
+rehearsals remain paused at the user's request; the earlier failed/time-limited
+hospital response is not relabelled as passed. Hardware remains paused and
+unrelated files, services and emulator data are preserved.
+
+Next planned boundary: give the signed-in Patient an authorized recent-emergency
+history and saved hospital-response view, including older account-owned cases
+after preparing a new monitoring run or reopening the app. This is planned,
+not part of the independent-login implementation or its verification.

@@ -5,22 +5,25 @@ import '../../core/push/push_bridge_transport.dart';
 import '../../core/theme/app_theme.dart';
 import '../authenticated_enrollment_demo/authenticated_enrollment_demo_app.dart';
 import '../authenticated_enrollment_demo/authenticated_enrollment_demo_scope.dart';
+import '../authenticated_enrollment_demo/demo_account_session.dart';
 import '../hospital/presentation/authenticated_hospital_admin_page.dart';
 import '../patient/presentation/authenticated_patient_monitoring_page.dart';
 import '../patient/presentation/patient_monitoring_session.dart';
 
-/// Borrows the bootstrap's one Firebase account scope for the presentation.
+/// Borrows the Caretaker scope; owns separate Patient/Hospital login entries.
 class PresentationDemoApp extends StatefulWidget {
   const PresentationDemoApp({
     super.key,
     required this.scope,
     this.hospitalTransport = const IoPushBridgeTransport(),
     this.patientSession,
+    this.hospitalSession,
   });
 
   final AuthenticatedEnrollmentDemoScope scope;
   final PushBridgeTransport hospitalTransport;
   final PatientMonitoringSession? patientSession;
+  final DemoAccountSession? hospitalSession;
 
   @override
   State<PresentationDemoApp> createState() => _PresentationDemoAppState();
@@ -90,7 +93,7 @@ class _PresentationDemoAppState extends State<PresentationDemoApp>
       const SizedBox(height: 12),
       const Text(
         'Patient, Caretaker and Hospital/Admin use real Firebase login. '
-        'Patient has a separate login so Caretaker alerts can stay signed in. '
+        'Each area keeps its own login so Caretaker alerts can stay signed in. '
         'Incidents, roles and caretaker links use local demo data. Hardware is paused.',
       ),
       const SizedBox(height: 20),
@@ -178,12 +181,24 @@ class _PresentationDemoAppState extends State<PresentationDemoApp>
                   else
                     const SizedBox.shrink(),
                   if (_visited.contains(3))
-                    AuthenticatedHospitalAdminPage(
-                      key: const ValueKey('presentation-hospital'),
-                      scope: widget.scope,
-                      transport: widget.hospitalTransport,
-                      active: _selected == 3,
-                    )
+                    widget.hospitalSession != null
+                        ? AuthenticatedHospitalAdminPage(
+                            key: const ValueKey('presentation-hospital'),
+                            scope: widget.hospitalSession!,
+                            transport: widget.hospitalTransport,
+                            active: _selected == 3,
+                          )
+                        : DemoAccountEntry(
+                            key: const ValueKey('presentation-hospital'),
+                            config: widget.scope.config,
+                            area: DemoAccountArea.hospital,
+                            builder: (session) =>
+                                AuthenticatedHospitalAdminPage(
+                                  scope: session,
+                                  transport: widget.hospitalTransport,
+                                  active: _selected == 3,
+                                ),
+                          )
                   else
                     const SizedBox.shrink(),
                 ],

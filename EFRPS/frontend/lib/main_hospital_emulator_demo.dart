@@ -354,6 +354,8 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
         title: Text(
           widget.authenticatedSend == null
               ? 'Hospital / Admin emulator demo'
+              : widget.patientOnly
+              ? 'Patient monitoring'
               : 'Hospital / Admin account',
         ),
       ),
@@ -364,6 +366,8 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
             Text(
               widget.authenticatedSend == null
                   ? 'Fictional roles and a simulated fall. Updates are saved in the local Firestore emulator.'
+                  : widget.patientOnly
+                  ? 'Real Patient login; monitoring and caretaker link use local demo data.'
                   : 'Real Firebase login; roles, hospital bindings and synthetic incidents use the local emulator.',
             ),
             if (widget.accountLabel != null) Text(widget.accountLabel!),

@@ -177,9 +177,11 @@ Purana selected-case mode bhi supported hai; uske liye runbook dekho.
 User-run full setup: backend\AUTHENTICATED_HOSPITAL_ADMIN_DEMO.md
 
 Phone -> Hospital / Admin -> relevant existing account se sign in.
-Same Firebase session share hoti hai. Caretaker se sign out karke Hospital login
-karne par caretaker notification binding deactivate ho sakti hai. Shared delivery
-test mein pehle notification/inbox receipt verify karo, phir hospital account switch.
+Nayi APK mein Patient, Caretaker aur Hospital/Admin ke logins alag hain.
+Hospital ko pehle se login rakh sakte ho; Caretaker se sign out nahi karna.
+Upgrade ke baad Hospital/Admin mein ek baar apna account login karo. Agar purani
+default login Admin/Hospital hai, Caretaker area mein caretaker dobara login karo.
+Manual tests filhal user ne pause kiye hain; koi naya live send khud se na chalao.
 
 ======================================================================
 OPTIONAL CHECKS - CMD 3 (SERVER WINDOWS KO Ctrl+C KI ZARURAT NAHI)

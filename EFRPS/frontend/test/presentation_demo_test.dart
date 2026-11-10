@@ -13,6 +13,7 @@ import 'package:efrps_mobile/features/authenticated_enrollment_demo/authenticate
 import 'package:efrps_mobile/features/authenticated_enrollment_demo/authenticated_enrollment_demo_scope.dart';
 import 'package:efrps_mobile/features/presentation_demo/presentation_demo_app.dart';
 import 'package:efrps_mobile/features/patient/presentation/patient_monitoring_session.dart';
+import 'package:efrps_mobile/features/authenticated_enrollment_demo/demo_account_session.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -144,6 +145,7 @@ void main() {
           scope: h.scope,
           hospitalTransport: h.hospital,
           patientSession: PatientMonitoringSession.borrow(h.scope),
+          hospitalSession: DemoAccountSession.borrow(h.scope),
         ),
       );
       await tester.pumpAndSettle();
@@ -196,6 +198,7 @@ void main() {
             key: ValueKey(initialTap),
             scope: h.scope,
             patientSession: PatientMonitoringSession.borrow(h.scope),
+            hospitalSession: DemoAccountSession.borrow(h.scope),
             hospitalTransport: h.hospital,
           ),
         );

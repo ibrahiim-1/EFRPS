@@ -6,8 +6,8 @@ startup from optional fresh/live-delivery rehearsals and APK installation.
 
 The debug entry point `frontend/lib/main_presentation_demo.dart` opens one
 menu for Patient monitoring, caretaker alerts and Hospital/Admin. It uses
-one default Firebase account scope for Caretaker/Hospital and a separate
-Patient session (see the November 10 Patient update below). Changing menu
+one default Firebase account scope for Caretaker and independent named
+Patient and Hospital/Admin sessions (see the November 10 updates below). Changing menu
 screens preserves the signed-in account and caretaker alert listeners.
 Patient now uses real login with local role/link/run authority. The Hospital/Admin entry
 uses existing Firebase login and the separate authenticated backend on 18275;
@@ -465,3 +465,21 @@ missing direct native Firebase Auth compile references with the existing SDK
 version. New SHA-256: `3724b3b898ceed0b41f8ba4a5994ea28dae4711ce9107d22b962e718f6f52274`.
 No new phone/live delivery result is claimed. Setup, independent-session
 limitations and concise manual steps are in the [Patient monitoring runbook](AUTHENTICATED_PATIENT_MONITORING_DEMO.md).
+
+### Independent Hospital/Admin login — 2026-11-10
+
+Hospital/Admin now uses its own named Firebase session; Patient's existing
+named session is preserved and Caretaker keeps the default session. A hospital
+can be logged in before the fall while Caretaker remains signed in. Only that
+area signs out when **Sign out of Hospital/Admin** is used; server roles and
+assignment checks remain required. The Patient workflow heading is corrected.
+On first use after upgrading, sign in once in Hospital/Admin and restore the
+correct caretaker in its own area if the old default session contains Admin/
+Hospital. Credentials are not copied between sessions.
+
+Five affected mocked Flutter checks passed, scoped analysis is clean and the
+debug APK built once; no Python suite or manual rehearsal was repeated. SHA-256:
+`e0a5391ea1e09013bc181c25aefaab7dda1f26860b0e6f69f82fd98e9f5a2776`.
+Physical role-session independence and the new build's live hospital response
+remain untested. See the [scope and migration record](AUTHENTICATED_HOSPITAL_ADMIN_DEMO.md#independent-hospitaladmin-login--2026-11-10).
+Next planned development is Patient recent-emergency history; hardware is paused.
