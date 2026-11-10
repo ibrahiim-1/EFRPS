@@ -47,6 +47,10 @@ class WriteOp:
 
 
 class RecordStorage(Protocol):
+    def search_caretaker_directory(self, prefix: str) -> list[tuple[str, StoredDocument]]:
+        """At most 20 active opted-in entries matching a normalized name prefix."""
+        ...
+
     def active_caretaker_relationships(self, caretaker_id: str) -> list[tuple[str, StoredDocument]]:
         """At most 20 active relationship candidates for this caretaker."""
         ...
@@ -115,6 +119,13 @@ class InMemoryRecordStorage:
         rows = [(key, doc) for key, doc in self.list_documents('relationships')
                 if doc.data.get('caretakerId') == caretaker_id and doc.data.get('status') == 'active']
         rows.sort(key=lambda item: item[0], reverse=True)
+        return rows[:20]
+
+    def search_caretaker_directory(self, prefix):
+        rows = [(key, doc) for key, doc in self.list_documents('caretakerDirectory')
+                if doc.data.get('status') == 'active' and doc.data.get('emailSource') == 'verified_id_token'
+                and isinstance(doc.data.get('nameKey'), str) and doc.data['nameKey'].startswith(prefix)]
+        rows.sort(key=lambda item: (item[1].data['nameKey'], item[0]))
         return rows[:20]
 
     def pending_caretaker_unlink_requests(self, caretaker_id):

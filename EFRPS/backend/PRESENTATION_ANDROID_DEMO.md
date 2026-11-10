@@ -608,3 +608,27 @@ and restarted existing 18275 `--all-runs` backend when ready; no new port or
 send is needed. The [canonical selected-history record](AUTHENTICATED_ACCOUNT_LINKS_DEMO.md#selected-linked-patient-emergency-history--2026-11-10)
 records limits and optional later steps. Hardware stays paused. Next planned
 work is Caretaker name search/select to simplify Patient link setup.
+
+### Patient Caretaker name/email selector — 2026-11-10
+
+**Patient monitoring → My caretaker link** replaces the UID input with name
+prefix search, name/email result cards, selection and **Send link request**.
+Same-name accounts remain distinguishable by email. **Caretaker alerts →
+Patient link requests → Publish name and email** opts that Caretaker into the
+authenticated local directory; **Hide from Patient search** removes discovery
+without ending links. The backend requires the owner's verified-token email,
+active profiles and the selected directory revision. Link acceptance and
+monitoring/history authorization are still separate checks.
+
+Nine focused offline Python and six selected mocked Flutter checks passed;
+scoped analysis is clean. The presentation debug APK built once, with offline
+package metadata verification. SHA-256:
+`cc931550eb86835a44bdb1ae139d4b3566e327f2360c3df6c38298a8c743b351`.
+No new installation or live search/publication result is claimed. The
+[canonical search record](AUTHENTICATED_ACCOUNT_LINKS_DEMO.md#patient-caretaker-nameemail-search--2026-11-10)
+contains exact scope and evidence. Manual use needs the paired APK and
+restarted existing 18275 `--all-runs` backend; no new port, credential, provider
+setup or send is needed. Caretaker publishes once, then a free-state Patient
+searches/selects by name/email. Do not unlink an existing accepted Patient just
+to populate a test. Hardware remains paused; the next planned boundary is a
+short search/acceptance/monitoring-access rehearsal, still manually pending.

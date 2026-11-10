@@ -72,6 +72,17 @@ class VerifiedFirebaseIdentity:
     uid: str
 
 
+@dataclass(frozen=True)
+class VerifiedDirectoryIdentity(VerifiedFirebaseIdentity):
+    """Opt-in directory projection of the account email from a verified token.
+
+    This is not mailbox ownership verification, a role, or arbitrary claims.
+    Ordinary verify() continues to return only the UID.
+    """
+
+    email: str | None = None
+
+
 def _emulator_configured() -> bool:
     return bool(str(os.environ.get(_EMULATOR_HOST_ENV) or '').strip())
 
@@ -124,6 +135,18 @@ class ProductionFirebaseIdTokenVerifier:
         return self._app
 
     def verify(self, id_token: str) -> VerifiedFirebaseIdentity:
+        return _identity_from_verified_claims(self._verify_claims(id_token))
+
+    def verify_directory(self, id_token: str) -> VerifiedDirectoryIdentity:
+        claims = self._verify_claims(id_token)
+        identity = _identity_from_verified_claims(claims)
+        email = claims.get('email')
+        if (not isinstance(email, str) or not 0 < len(email) <= 254 or email != email.strip()
+                or any(char.isspace() or ord(char) < 32 for char in email)):
+            email = None
+        return VerifiedDirectoryIdentity(uid=identity.uid, email=email)
+
+    def _verify_claims(self, id_token: str):
         _reject_emulator_configuration()
         if (
             not isinstance(id_token, str)
@@ -161,7 +184,7 @@ class ProductionFirebaseIdTokenVerifier:
             raise ProductionAuthRejected('revocation_unavailable') from None
         except ValueError:
             raise ProductionAuthRejected('unauthenticated') from None
-        return _identity_from_verified_claims(claims)
+        return claims
 
     def _reject_credential(self, credential: Any) -> None:
         if credential is None or isinstance(credential, (str, bytes, os.PathLike)):

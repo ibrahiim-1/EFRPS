@@ -11,6 +11,7 @@ from .production_auth_verifier import ProductionAuthRejected, PRODUCTION_AUTH_PR
 from .storage import PreconditionFailed, WriteOp
 from .validation import require_safe_patient_id
 from .linked_patient_history import LinkedPatientHistory
+from .caretaker_search_directory import CaretakerSearchDirectory, directory_row
 
 
 def _request_id(value):
@@ -262,11 +263,19 @@ class AuthenticatedAccountLinks:
         authority = {path: doc for path, doc in guards.items() if path not in mutated}
         _GuardedStorage(self.storage, authority).commit(ops)
 
-    def _send(self, uid, caretaker, profile):
+    def _send(self, uid, caretaker, profile, directory_revision=None):
         caretaker = require_safe_patient_id(caretaker)
         target = self._profile(caretaker, 'caretaker')
         if uid == caretaker:
             raise HospitalDemoRefused('access_denied', 403)
+        directory = None
+        if directory_revision is not None:
+            if not isinstance(directory_revision, str) or not 0 < len(directory_revision) <= 256:
+                raise HospitalDemoRefused('invalid_request', 400)
+            directory = self.storage.get(f'caretakerDirectory/{caretaker}')
+            if directory is None or directory.version != directory_revision:
+                raise HospitalDemoRefused('directory_changed_reload', 409)
+            selected = directory_row(caretaker, directory)
         state = self._state(uid)
         if state is not None and state.data['phase'] != 'free':
             if state.data['phase'] == 'pending_link':
@@ -280,11 +289,15 @@ class AuthenticatedAccountLinks:
         request_id = 'applink_' + uuid.uuid4().hex
         stamp = self.clock()
         request = {'requestId': request_id, 'patientId': uid, 'caretakerId': caretaker, 'status': 'pending',
-                   'patientDisplayName': self._name(profile, uid), 'caretakerDisplayName': self._name(target, caretaker),
+                   'patientDisplayName': self._name(profile, uid),
+                   'caretakerDisplayName': self._name(target, caretaker) if directory is None else selected['displayName'],
                    'createdAt': stamp, 'resolvedAt': None}
         state_data = {'patientId': uid, 'phase': 'pending_link', 'pendingLinkRequestId': request_id,
                       'activeLinkId': None, 'activeCaretakerId': None, 'pendingUnlinkRequestId': None, 'updatedAt': stamp}
-        guarded = _GuardedStorage(self.storage, {f'users/{uid}': profile, f'users/{caretaker}': target})
+        guards = {f'users/{uid}': profile, f'users/{caretaker}': target}
+        if directory is not None:
+            guards[f'caretakerDirectory/{caretaker}'] = directory
+        guarded = _GuardedStorage(self.storage, guards)
         guarded.commit([WriteOp(f'linkRequests/{request_id}', request, require_absent=True),
                         self._state_write(uid, state, state_data)])
 
@@ -343,7 +356,9 @@ class AuthenticatedAccountLinks:
 
     def handle(self, id_token, body):
         try:
-            uid = require_safe_patient_id(self.verifier.verify(id_token).uid)
+            identity = (self.verifier.verify_directory(id_token) if isinstance(body, dict)
+                        and body.get('action') == 'publish_directory' else self.verifier.verify(id_token))
+            uid = require_safe_patient_id(identity.uid)
             profile = self._profile(uid)
             role = profile.data['role']
             fields = {'overview': {'action'}, 'request': {'action', 'caretakerUid'},
@@ -351,10 +366,22 @@ class AuthenticatedAccountLinks:
                       'request_unlink': {'action', 'linkId'},
                       'approve_unlink': {'action', 'requestId'}, 'reject_unlink': {'action', 'requestId'},
                       'patient_recent': {'action', 'patientUid', 'linkId'},
-                      'patient_history': {'action', 'patientUid', 'linkId', 'fallDocumentId'}}
-            if not isinstance(body, dict) or not isinstance(body.get('action'), str) or set(body) != fields.get(body['action']):
+                      'patient_history': {'action', 'patientUid', 'linkId', 'fallDocumentId'},
+                      'search_caretakers': {'action', 'query'},
+                      'publish_directory': {'action', 'displayName', 'email'}, 'hide_directory': {'action'}}
+            searched_request = (isinstance(body, dict) and body.get('action') == 'request'
+                                and set(body) == {'action', 'caretakerUid', 'directoryRevision'}
+                                and body.get('directoryRevision') is not None)
+            if (not isinstance(body, dict) or not isinstance(body.get('action'), str)
+                    or not searched_request and set(body) != fields.get(body['action'])):
                 raise HospitalDemoRefused('invalid_request', 400)
             action = body['action']
+            if action == 'search_caretakers':
+                if role != 'patient':
+                    raise HospitalDemoRefused('access_denied', 403)
+                result = CaretakerSearchDirectory(self.storage, clock=self.clock).search(uid, profile, body['query'])
+                return 200, {'schemaVersion': 1, 'projectId': PRODUCTION_AUTH_PROJECT_ID, 'ownerUid': uid,
+                             'role': role, 'hospitalId': None, 'result': result}
             if action in ('patient_recent', 'patient_history'):
                 result = self._patient_history(uid, profile, body)
                 return 200, {'schemaVersion': 1, 'projectId': PRODUCTION_AUTH_PROJECT_ID, 'ownerUid': uid,
@@ -362,7 +389,7 @@ class AuthenticatedAccountLinks:
             if action == 'request':
                 if role != 'patient':
                     raise HospitalDemoRefused('access_denied', 403)
-                self._send(uid, body['caretakerUid'], profile)
+                self._send(uid, body['caretakerUid'], profile, body.get('directoryRevision'))
             elif action in ('accept', 'reject'):
                 if role != 'caretaker':
                     raise HospitalDemoRefused('access_denied', 403)
@@ -375,6 +402,14 @@ class AuthenticatedAccountLinks:
                 if role != 'caretaker':
                     raise HospitalDemoRefused('access_denied', 403)
                 self._decide_unlink(uid, body['requestId'], action == 'approve_unlink')
+            elif action in ('publish_directory', 'hide_directory'):
+                if role != 'caretaker':
+                    raise HospitalDemoRefused('access_denied', 403)
+                directory = CaretakerSearchDirectory(self.storage, clock=self.clock)
+                if action == 'publish_directory':
+                    directory.publish(uid, profile, identity, display_name=body['displayName'], email=body['email'])
+                else:
+                    directory.hide(uid, profile)
             current = self._profile(uid, role)
             if action == 'overview' and current.version != profile.version:
                 raise HospitalDemoRefused('access_denied', 403)

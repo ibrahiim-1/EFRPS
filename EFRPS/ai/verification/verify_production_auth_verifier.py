@@ -337,6 +337,15 @@ class CryptographicSdkTests(unittest.TestCase):
         os.environ.pop('FIREBASE_AUTH_EMULATOR_HOST', None)
         _delete_app()
 
+    def test_signed_directory_projection_exposes_email_only_after_verification(self) -> None:
+        identity = self.verifier.verify_directory(_sign(self.key, _claims(email=_EMAIL, name='Not a directory name'), kid='local-key'))
+        self.assertEqual(identity.uid, _UID)
+        self.assertEqual(identity.email, _EMAIL)
+        self.assertFalse(hasattr(identity, 'name'))
+        self.assertEqual(self.user_calls, [_UID])
+        with self.assertRaises(ProductionAuthRejected):
+            self.verifier.verify_directory(_sign(self.other_key, _claims(email=_EMAIL), kid='local-key'))
+
     def test_signed_token_returns_only_the_uid(self) -> None:
         identity = self.verifier.verify(_sign(self.key, _claims(email=_EMAIL)))
         self.assertEqual(identity.uid, _UID)

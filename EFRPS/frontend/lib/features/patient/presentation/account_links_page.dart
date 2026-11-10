@@ -30,7 +30,9 @@ class AccountLinksPage extends StatefulWidget {
 
 class _LinksState extends State<AccountLinksPage> with WidgetsBindingObserver {
   late final HospitalAccessClient _client;
-  final _caretaker = TextEditingController();
+  final _nameQuery = TextEditingController();
+  List<Map<String, dynamic>> _searchResults = const [];
+  Map<String, dynamic>? _selectedCaretaker;
   Map<String, dynamic>? _data;
   bool _busy = false, _foreground = true, _refreshing = false;
   late final Timer _refreshTimer;
@@ -90,7 +92,9 @@ class _LinksState extends State<AccountLinksPage> with WidgetsBindingObserver {
       _message = null;
       _busy = false;
       _refreshing = false;
-      _caretaker.clear();
+      _nameQuery.clear();
+      _searchResults = const [];
+      _selectedCaretaker = null;
     });
     _load();
   }
@@ -113,7 +117,7 @@ class _LinksState extends State<AccountLinksPage> with WidgetsBindingObserver {
     _refreshTimer.cancel();
     widget.scope.accountSession.removeListener(_changed);
     WidgetsBinding.instance.removeObserver(this);
-    _caretaker.dispose();
+    _nameQuery.dispose();
     super.dispose();
   }
 
@@ -258,6 +262,97 @@ class _LinksState extends State<AccountLinksPage> with WidgetsBindingObserver {
   }
 
   Future<void> _load() => _send(const {'action': 'overview'});
+
+  void _nameChanged(String _) {
+    setState(() {
+      _generation++;
+      _busy = _refreshing = false;
+      _searchResults = const [];
+      _selectedCaretaker = null;
+      _message = null;
+    });
+  }
+
+  Future<void> _search() async {
+    final account = _ready;
+    if (account == null ||
+        account.profile.role != AccountRole.patient ||
+        !widget.active ||
+        !_foreground ||
+        _busy) {
+      return;
+    }
+    final query = _nameQuery.text.trim();
+    if (query.runes.length < 2 || query.runes.length > 100) {
+      setState(
+        () => _message = 'Enter at least 2 characters of the Caretaker name.',
+      );
+      return;
+    }
+    final generation = ++_generation, uid = account.identity.uid;
+    setState(() {
+      _busy = true;
+      _message = null;
+      _searchResults = const [];
+      _selectedCaretaker = null;
+    });
+    try {
+      final reply = await _client.request(
+        uid: uid,
+        body: {'action': 'search_caretakers', 'query': query},
+        expected: HospitalAccessContext(uid: uid, role: AccountRole.patient),
+      );
+      if (!_current(generation, uid)) return;
+      final data = reply.result;
+      if (reply.context.uid != uid ||
+          reply.context.role != AccountRole.patient ||
+          reply.context.hospitalId != null ||
+          !_keys(data, {'query', 'items', 'limit'}) ||
+          data['query'] != query.toLowerCase() ||
+          data['limit'] != 20 ||
+          data['items'] is! List ||
+          (data['items'] as List).length > 20) {
+        throw const FormatException('Invalid directory response');
+      }
+      final rows = <Map<String, dynamic>>[], seen = <String>{};
+      for (final row in data['items'] as List) {
+        if (row is! Map<String, dynamic> ||
+            !_keys(row, {'caretakerUid', 'displayName', 'email', 'revision'}) ||
+            !_uid(row['caretakerUid']) ||
+            row['caretakerUid'] == uid ||
+            !seen.add(row['caretakerUid'] as String) ||
+            !_name(row['displayName']) ||
+            row['email'] is! String ||
+            (row['email'] as String).length > 254 ||
+            !RegExp(
+              r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
+            ).hasMatch(row['email'] as String) ||
+            row['revision'] is! String ||
+            (row['revision'] as String).isEmpty ||
+            (row['revision'] as String).length > 256) {
+          throw const FormatException('Invalid Caretaker result');
+        }
+        rows.add(Map.unmodifiable(row));
+      }
+      setState(() {
+        _busy = false;
+        _searchResults = rows;
+        _message = rows.isEmpty
+            ? 'No matching Caretakers. Ask them to publish their name and account email.'
+            : null;
+      });
+    } catch (_) {
+      if (!_current(generation, uid)) return;
+      setState(() {
+        _busy = false;
+        _searchResults = const [];
+        _selectedCaretaker = null;
+        _message =
+            'Caretaker search unavailable. Check the name and search again.';
+      });
+    }
+  }
+
   Future<void> _send(Map<String, Object?> body, {bool quiet = false}) async {
     final account = _ready;
     if (account == null || !widget.active || !_foreground || _busy) return;
@@ -272,6 +367,8 @@ class _LinksState extends State<AccountLinksPage> with WidgetsBindingObserver {
         _refreshing = false;
         _data = null;
         _message = null;
+        _searchResults = const [];
+        _selectedCaretaker = null;
       });
     }
     try {
@@ -287,7 +384,13 @@ class _LinksState extends State<AccountLinksPage> with WidgetsBindingObserver {
         _busy = false;
         _refreshing = false;
         if (!quiet) {
-          _message = body['action'] == 'overview' ? null : 'Link status saved.';
+          _message = switch (body['action']) {
+            'overview' => null,
+            'publish_directory' =>
+              'Your name and account email are searchable by Patients.',
+            'hide_directory' => 'Hidden from Patient search.',
+            _ => 'Link status saved.',
+          };
         }
       });
     } catch (_) {
@@ -348,10 +451,34 @@ class _LinksState extends State<AccountLinksPage> with WidgetsBindingObserver {
             SelectableText(
               '${patient ? 'Patient' : 'Caretaker'} UID: ${account.identity.uid}',
             ),
-          if (!patient && account != null)
+          if (!patient && account != null) ...[
+            Text('Search name: ${account.profile.displayName}'),
+            Text('Account email: ${account.profile.email}'),
             const Text(
-              'Share your Caretaker UID with the Patient so they can address a request to you.',
+              'Publish your name and account email so Patients can find the correct Caretaker. You can hide them again.',
             ),
+            Wrap(
+              spacing: 8,
+              children: [
+                OutlinedButton(
+                  onPressed: _busy
+                      ? null
+                      : () => _send({
+                          'action': 'publish_directory',
+                          'displayName': account.profile.displayName,
+                          'email': account.profile.email,
+                        }),
+                  child: const Text('Publish name and email'),
+                ),
+                TextButton(
+                  onPressed: _busy
+                      ? null
+                      : () => _send({'action': 'hide_directory'}),
+                  child: const Text('Hide from Patient search'),
+                ),
+              ],
+            ),
+          ],
           if (_busy) const LinearProgressIndicator(),
           if (_message != null) Text(_message!),
           if (state != null) ...[
@@ -383,21 +510,47 @@ class _LinksState extends State<AccountLinksPage> with WidgetsBindingObserver {
                 'Monitoring needs an accepted Caretaker link. Your saved emergencies remain available in Recent emergencies.',
               ),
               TextField(
-                controller: _caretaker,
-                decoration: const InputDecoration(labelText: 'Caretaker UID'),
+                controller: _nameQuery,
+                onChanged: _nameChanged,
+                decoration: const InputDecoration(labelText: 'Caretaker name'),
               ),
+              OutlinedButton(
+                onPressed: _busy ? null : _search,
+                child: const Text('Search Caretakers'),
+              ),
+              for (final row in _searchResults)
+                Card(
+                  child: ListTile(
+                    title: Text(row['displayName'] as String),
+                    subtitle: Text(row['email'] as String),
+                    leading: Icon(
+                      _selectedCaretaker?['caretakerUid'] == row['caretakerUid']
+                          ? Icons.check_circle
+                          : Icons.person_outline,
+                    ),
+                    trailing: TextButton(
+                      onPressed: _busy
+                          ? null
+                          : () => setState(() => _selectedCaretaker = row),
+                      child: const Text('Select'),
+                    ),
+                    onTap: _busy
+                        ? null
+                        : () => setState(() => _selectedCaretaker = row),
+                  ),
+                ),
+              if (_selectedCaretaker case final selected?)
+                Text(
+                  'Selected Caretaker: ${selected['displayName']}\nEmail: ${selected['email']}',
+                ),
               FilledButton(
-                onPressed: () {
-                  final target = _caretaker.text.trim();
-                  if (!_uid(target) || target == account?.identity.uid) {
-                    setState(
-                      () =>
-                          _message = 'Enter the Caretaker UID shared with you.',
-                    );
-                    return;
-                  }
-                  _send({'action': 'request', 'caretakerUid': target});
-                },
+                onPressed: _busy || _selectedCaretaker == null
+                    ? null
+                    : () => _send({
+                        'action': 'request',
+                        'caretakerUid': _selectedCaretaker!['caretakerUid'],
+                        'directoryRevision': _selectedCaretaker!['revision'],
+                      }),
                 child: const Text('Send link request'),
               ),
             ],

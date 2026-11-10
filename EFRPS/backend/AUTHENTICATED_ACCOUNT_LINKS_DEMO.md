@@ -385,3 +385,99 @@ incidents to populate a list.
 Next planned boundary: search/select an active Caretaker by name using the
 existing directory model, reducing manual UID entry in Patient link setup.
 That directory integration is not part of this checkpoint.
+
+## Patient Caretaker name/email search — 2026-11-10
+
+Patient **My caretaker link** replaces the manual Caretaker UID input with
+**Caretaker name → Search Caretakers → Select → Send link request**. Each
+result shows the published display name and account email, so two Caretakers
+with the same name remain distinct. The selected UID stays an internal
+selector; the request includes its directory revision. A changed/hidden
+entry requires a new search/selection rather than silently targeting another
+account. Editing the query clears results/selection. Account, lifecycle and
+menu changes discard late replies. Existing link approval, monitoring,
+unlink and history authorization are unchanged.
+
+### Owner publication and local authority
+
+Caretaker **Patient link requests** now offers **Publish name and email**
+and **Hide from Patient search**. Publication is an explicit owner action.
+The UI uses that signed-in account's read-only live profile name/email; the
+backend requires the email to match the email from the fully verified ID
+token. Only this publication action uses `verify_directory()` to project
+UID plus email after the existing signature/project/issuer/expiry/revocation
+checks. Ordinary `verify()` remains UID-only. No arbitrary token claims,
+passwords or tokens are stored or returned, and no extra account lookup is
+introduced. Signed account email is an account identifier, not proof of
+mailbox ownership or a guarantee it remains current forever. It is the last
+owner-published value; an email change requires republication.
+
+This avoids presenting the local operator profile's synthetic placeholder
+email as the real Caretaker account email. The new authenticated local
+directory stores only the owner's projection in `caretakerDirectory/{uid}`
+with `emailSource=verified_id_token`. Publishing merges known fields and
+preserves existing metadata/timestamps. Hiding marks the entry inactive;
+it does not delete an account or end a link. There is no automatic migration
+or publication of existing name-only entries. Caretaker publishes once before
+a Patient can find that entry; Patient cannot publish another account.
+
+The existing bearer `/v1/account-links` API on 18275 adds exact actions
+`search_caretakers` (`query`), `publish_directory` (`displayName`, `email`),
+and `hide_directory`. Search requires an active Patient profile; publication/
+hiding requires an active Caretaker profile. Search is a trimmed,
+case-insensitive name-prefix query of 2–100 characters, bounded to 20 active
+opted-in entries. Every row also requires an active Caretaker profile; versions
+of the caller and returned entries/profiles are rechecked before replying.
+This is a prefix directory, not an unrestricted account/email listing or a
+paginated full archive. Generic account email domains are accepted, including
+Gmail; passwords are never requested in a result.
+
+The new `request` shape includes `caretakerUid` and `directoryRevision`.
+The backend rechecks that selected published entry and atomically guards it,
+both profiles and Patient state with the new request. Legacy UID-only API
+requests remain for existing fixture compatibility; the Patient UI has no
+manual UID input. Hiding controls discoverability, not an existing link or
+the separate requirement that the addressed Caretaker accept a request.
+The production public directory model/Firestore rules remain unchanged;
+these email-bearing entries belong to the local emulator demo, not a newly
+deployed public email directory or production role/link verification.
+
+### Focused evidence and artifact
+
+Nine focused offline Python checks passed: five directory checks cover
+duplicate names/distinct emails and exact selected-account acceptance,
+publication email/owner/role validation, hidden/disabled/unpublished entries,
+stale selection refusal without a request write, read-only search, metadata
+preservation, racing hide, and fixed bounded emulator query/resource validation.
+The other four are affected UID-only verifier, local cryptographic signature/
+email projection, invalid-signature/issuer/audience and addressed-link checks.
+All identities, storage and transport are fake/local cryptographic fixtures;
+there were no live Auth requests or emulator writes.
+
+Six selected mocked Flutter checks passed: duplicate-name/email selection
+sends the exact internal UID/revision, query editing/sign-out discard stale
+results, a stale selected request requires reload/reselection, owner publish/
+hide bodies, and affected Patient request/reopen and Caretaker unlink flows.
+Scoped Dart analysis is clean. The presentation debug APK built once and its
+package metadata was checked offline. Named artifact:
+`frontend/build/app/outputs/flutter-apk/app-presentation-demo-debug.apk`.
+SHA-256 `cc931550eb86835a44bdb1ae139d4b3566e327f2360c3df6c38298a8c743b351`.
+
+No new installation, live directory publication/search/link acceptance or
+phone result is claimed. No agent credential read, real Auth/OAuth request,
+provider send, emulator/production write, service reset or billing/IAM change
+occurred. Saved state and unrelated changes remain preserved; hardware stays
+paused. Generated APKs, logs, tokens and exports are excluded from Git.
+
+When manual checks resume, restart only the identified 18275 `--all-runs`
+backend and manually install this paired APK. Caretaker opens **Patient link
+requests → Publish name and email** once. A Patient with free link state opens
+**My caretaker link**, types at least two starting name characters, searches,
+checks the email, selects and sends; the addressed Caretaker accepts normally.
+An existing accepted link does not need replacing just to test discovery.
+These steps are planned manual verification, not a completed result.
+
+Next planned boundary: a short paired-APK/backend rehearsal of name/email
+selection through Caretaker acceptance and Patient monitoring access, using
+the existing link-authority checks. No new hardware work or sends are needed
+to verify that boundary.

@@ -523,3 +523,24 @@ phone result is claimed. See the [selected-history record](AUTHENTICATED_ACCOUNT
 for scope, artifact hash and optional later steps. Services/state/unrelated
 changes were preserved and hardware remains paused. Next planned work is
 name-based Caretaker directory search for Patient setup.
+
+## Caretaker discovery by name and email — 2026-11-10
+
+Patient **My caretaker link** now searches a name prefix and lists each
+published Caretaker's name plus account email before selection/request. No
+manual UID entry is needed. Caretaker explicitly publishes their own name/
+email through **Patient link requests → Publish name and email**; the backend
+matches the email to the verified token and writes only the local directory.
+Search checks active profiles, limits results to 20 and guards selected-entry
+revision when sending. Hidden/changed selections require another search.
+Publication/hiding does not approve/end a link or grant monitoring authority.
+Existing accepted-link and original-link history checks remain in effect.
+
+Nine focused Python checks and six selected mocked Flutter checks passed;
+scoped Dart analysis is clean and the paired presentation APK built once.
+The [canonical search record](AUTHENTICATED_ACCOUNT_LINKS_DEMO.md#patient-caretaker-nameemail-search--2026-11-10)
+records the artifact hash, owner opt-in, local-only email projection, tests and
+pending manual steps. No live publication/search/acceptance or phone result is
+claimed. Hardware and saved services/state remain preserved. Next planned
+work is a short manual search → exact-account acceptance → monitoring-access
+rehearsal when manual checks resume, without replacing an existing good link.

@@ -53,6 +53,8 @@ class _GuardedStorage:
                 fields = ('linkId', 'patientId', 'caretakerId', 'status')
             elif path.startswith('linkRequests/'):
                 fields = ('requestId', 'patientId', 'caretakerId', 'status')
+            elif path.startswith('caretakerDirectory/'):
+                fields = ('caretakerId', 'displayName', 'nameKey', 'email', 'emailSource', 'status')
             else:
                 fields = tuple(observed.data)
             guards.append(WriteOp(path, {field: observed.data[field] for field in fields},

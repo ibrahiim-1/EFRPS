@@ -320,6 +320,39 @@ class EmulatorFirestoreStorage:
     def pending_caretaker_link_requests(self, caretaker_id):
         return self._pending_caretaker_requests(caretaker_id, 'linkRequests')
 
+    def search_caretaker_directory(self, prefix):
+        from .validation import require_safe_patient_id
+        filters = [{'fieldFilter': {'field': {'fieldPath': field}, 'op': op, 'value': {'stringValue': value}}}
+                   for field, op, value in (('status', 'EQUAL', 'active'),
+                       ('emailSource', 'EQUAL', 'verified_id_token'),
+                       ('nameKey', 'GREATER_THAN_OR_EQUAL', prefix), ('nameKey', 'LESS_THAN_OR_EQUAL', prefix + '\uf8ff'))]
+        status, payload = self._request('POST', self._base + ':runQuery', body={'structuredQuery': {
+            'from': [{'collectionId': 'caretakerDirectory'}],
+            'where': {'compositeFilter': {'op': 'AND', 'filters': filters}},
+            'orderBy': [{'field': {'fieldPath': field}, 'direction': 'ASCENDING'} for field in ('nameKey', '__name__')],
+            'limit': 20,
+        }})
+        if status != 200 or not isinstance(payload, list):
+            raise RuntimeError('Local caretaker directory query failed.')
+        root = f'projects/{self.project_id}/databases/(default)/documents/caretakerDirectory/'
+        rows, seen = [], set()
+        for row in payload:
+            if not isinstance(row, dict):
+                raise ValueError('Invalid directory query.')
+            if 'document' not in row:
+                continue
+            doc = row['document']
+            name = doc.get('name') if isinstance(doc, dict) else None
+            if not isinstance(name, str) or not name.startswith(root) or not doc.get('updateTime'):
+                raise ValueError('Invalid directory resource.')
+            uid = require_safe_patient_id(name[len(root):])
+            data = _decode_document(doc)
+            if uid in seen or len(rows) >= 20 or data.get('caretakerId') != uid:
+                raise ValueError('Invalid directory owner.')
+            seen.add(uid)
+            rows.append((uid, StoredDocument(data, str(doc['updateTime']))))
+        return rows
+
     def active_caretaker_relationships(self, caretaker_id):
         from .validation import require_safe_patient_id
         from .fall_response import require_safe_document_id

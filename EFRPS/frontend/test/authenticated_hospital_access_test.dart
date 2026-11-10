@@ -288,6 +288,23 @@ class _AccountLinkClient implements HospitalAccessClient {
   }) async {
     calls.add(body);
     if (pending != null) return pending!.future;
+    if (body['action'] == 'search_caretakers') {
+      return HospitalAccessReply(
+        context: HospitalAccessContext(uid: _uid, role: role),
+        result: {
+          'query': (body['query'] as String).trim().toLowerCase(),
+          'limit': 20,
+          'items': [
+            {
+              'caretakerUid': 'caretaker-target',
+              'displayName': 'Target caretaker',
+              'email': 'target@example.invalid',
+              'revision': 'directory-version',
+            },
+          ],
+        },
+      );
+    }
     if (body['action'] == 'request') phase = 'pending_link';
     if (body['action'] == 'accept' || body['action'] == 'reject') {
       accepted = true;
@@ -489,6 +506,83 @@ Future<void> _openLinkedHistory(
   await tester.pumpAndSettle();
 }
 
+class _NameSearchClient extends _AccountLinkClient {
+  _NameSearchClient() : super(AccountRole.patient);
+  Completer<HospitalAccessReply>? searchPending;
+  bool staleRequest = false;
+  HospitalAccessReply searchReply(String query) => HospitalAccessReply(
+    context: const HospitalAccessContext(uid: _uid, role: AccountRole.patient),
+    result: {
+      'query': query.trim().toLowerCase(),
+      'limit': 20,
+      'items': [
+        {
+          'caretakerUid': 'first-care',
+          'displayName': 'Same Name',
+          'email': 'first@example.invalid',
+          'revision': 'first-v1',
+        },
+        {
+          'caretakerUid': 'second-care',
+          'displayName': 'Same Name',
+          'email': 'second@example.invalid',
+          'revision': 'second-v1',
+        },
+      ],
+    },
+  );
+  @override
+  Future<HospitalAccessReply> request({
+    required String uid,
+    required Map<String, Object?> body,
+    HospitalAccessContext? expected,
+  }) async {
+    if (body['action'] == 'search_caretakers') {
+      calls.add(body);
+      return searchPending?.future ?? searchReply(body['query'] as String);
+    }
+    if (body['action'] == 'request' && staleRequest) {
+      calls.add(body);
+      throw const HospitalAccessFailure(409);
+    }
+    return super.request(uid: uid, body: body, expected: expected);
+  }
+}
+
+Future<void> _searchByName(
+  WidgetTester tester,
+  _Harness h,
+  _NameSearchClient client,
+) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      home: AccountLinksPage(
+        scope: DemoAccountSession.borrow(h.scope),
+        client: client,
+        onClose: () {},
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  await tester.enterText(find.byType(TextField), 'Same');
+  await tester.ensureVisible(find.text('Search Caretakers'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Search Caretakers'));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _selectSearchEmail(WidgetTester tester, String email) async {
+  final card = find.ancestor(of: find.text(email), matching: find.byType(Card));
+  final select = find.descendant(
+    of: card,
+    matching: find.widgetWithText(TextButton, 'Select'),
+  );
+  await tester.ensureVisible(select);
+  await tester.pumpAndSettle();
+  await tester.tap(select);
+  await tester.pumpAndSettle();
+}
+
 class _FamilyClient extends _PatientClient {
   Map<String, dynamic> saved = {
     'email': null,
@@ -612,6 +706,139 @@ class _HistoryClient extends _PatientClient {
 }
 
 void main() {
+  testWidgets(
+    'caretaker name search shows duplicate names with emails and selects exact account',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final h = _Harness(AccountRole.patient), client = _NameSearchClient();
+      addTearDown(h.dispose);
+      await _searchByName(tester, h, client);
+      expect(find.text('Same Name'), findsNWidgets(2));
+      expect(find.text('first@example.invalid'), findsOneWidget);
+      expect(find.text('second@example.invalid'), findsOneWidget);
+      expect(find.widgetWithText(TextField, 'Caretaker UID'), findsNothing);
+      await _selectSearchEmail(tester, 'second@example.invalid');
+      await tester.ensureVisible(find.text('Send link request'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Send link request'));
+      await tester.pumpAndSettle();
+      expect(client.calls.where((body) => body['action'] == 'request').single, {
+        'action': 'request',
+        'caretakerUid': 'second-care',
+        'directoryRevision': 'second-v1',
+      });
+      expect(
+        find.textContaining('Waiting for this Caretaker to accept.'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'caretaker name search changed query and signout discard late results',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      for (final signout in [false, true]) {
+        final h = _Harness(AccountRole.patient), client = _NameSearchClient();
+        addTearDown(h.dispose);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await _searchByName(tester, h, client);
+        await _selectSearchEmail(tester, 'first@example.invalid');
+        await tester.enterText(find.byType(TextField), 'Other');
+        await tester.pump();
+        expect(find.text('first@example.invalid'), findsNothing);
+        client.searchPending = Completer<HospitalAccessReply>();
+        await tester.ensureVisible(find.text('Search Caretakers'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Search Caretakers'));
+        await tester.pump();
+        if (signout) {
+          await h.scope.authSession.signOut();
+        } else {
+          await tester.enterText(find.byType(TextField), 'Changed');
+        }
+        client.searchPending!.complete(client.searchReply('Other'));
+        await tester.pumpAndSettle();
+        expect(find.text('first@example.invalid'), findsNothing);
+        expect(find.text('second@example.invalid'), findsNothing);
+        expect(
+          client.calls.where((body) => body['action'] == 'request'),
+          isEmpty,
+        );
+      }
+    },
+  );
+
+  testWidgets(
+    'caretaker name search stale selected entry requires reload and reselection',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final h = _Harness(AccountRole.patient),
+          client = _NameSearchClient()..staleRequest = true;
+      addTearDown(h.dispose);
+      await _searchByName(tester, h, client);
+      await _selectSearchEmail(tester, 'first@example.invalid');
+      await tester.ensureVisible(find.text('Send link request'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Send link request'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Selected Caretaker:'), findsNothing);
+      await tester.tap(find.text('Reload link status'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Send link request'),
+            )
+            .onPressed,
+        null,
+      );
+      expect(
+        client.calls.where((body) => body['action'] == 'request').length,
+        1,
+      );
+    },
+  );
+
+  testWidgets(
+    'caretaker publishes own name and email and can hide directory entry',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final h = _Harness(AccountRole.caretaker),
+          client = _AccountLinkClient(AccountRole.caretaker);
+      addTearDown(h.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AccountLinksPage(
+            scope: DemoAccountSession.borrow(h.scope),
+            client: client,
+            onClose: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Publish name and email'));
+      await tester.pumpAndSettle();
+      expect(
+        client.calls
+            .where((body) => body['action'] == 'publish_directory')
+            .single,
+        {
+          'action': 'publish_directory',
+          'displayName': 'Fixture',
+          'email': 'fixture@example.invalid',
+        },
+      );
+      expect(
+        find.text('Your name and account email are searchable by Patients.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Hide from Patient search'));
+      await tester.pumpAndSettle();
+      expect(find.text('Hidden from Patient search.'), findsOneWidget);
+    },
+  );
+
   testWidgets(
     'linked Patient history opens selected incident and saved hospital response',
     (tester) async {
@@ -986,7 +1213,12 @@ void main() {
     );
     await tester.pumpWidget(page());
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'caretaker-target');
+    await tester.enterText(find.byType(TextField), 'Target');
+    await tester.tap(find.text('Search Caretakers'));
+    await tester.pumpAndSettle();
+    await _selectSearchEmail(tester, 'target@example.invalid');
+    await tester.ensureVisible(find.text('Send link request'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Send link request'));
     await tester.pumpAndSettle();
     expect(
@@ -996,6 +1228,7 @@ void main() {
     expect(client.calls.where((body) => body['action'] == 'request').single, {
       'action': 'request',
       'caretakerUid': 'caretaker-target',
+      'directoryRevision': 'directory-version',
     });
     client.phase = 'linked';
     await tester.pumpWidget(const SizedBox.shrink());
