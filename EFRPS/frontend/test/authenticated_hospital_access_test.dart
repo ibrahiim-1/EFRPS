@@ -257,6 +257,7 @@ class _AccountLinkClient implements HospitalAccessClient {
     context: HospitalAccessContext(uid: _uid, role: role),
     result: {
       'unlinkRequests': [],
+      'linkedPatients': [],
       'patientState': role == AccountRole.patient
           ? {
               'phase': phase,
@@ -339,10 +340,54 @@ class _UnlinkClient extends _AccountLinkClient {
     calls.add(body);
     if (pending != null) return pending!.future;
     if (body['action'] == 'request_unlink') phase = 'pending_unlink';
-    if (body['action'] == 'approve_unlink' || body['action'] == 'reject_unlink') {
+    if (body['action'] == 'approve_unlink' ||
+        body['action'] == 'reject_unlink') {
       unlinkPending = false;
     }
     return reply();
+  }
+}
+
+class _LinkedPatientsClient extends _UnlinkClient {
+  _LinkedPatientsClient() : super(AccountRole.caretaker);
+  bool visible = true, foreignLinked = false;
+  String linkedPhase = 'linked';
+  @override
+  HospitalAccessReply reply() {
+    final previous = super.reply();
+    return HospitalAccessReply(
+      context: previous.context,
+      result: {
+        ...previous.result,
+        'linkedPatients': visible
+            ? [
+                {
+                  'patientUid': 'patient-target',
+                  'patientName': 'Current Patient',
+                  'caretakerUid': foreignLinked ? 'another-caretaker' : _uid,
+                  'linkId': 'rel_${_AccountLinkClient.requestId}',
+                  'phase': linkedPhase,
+                },
+              ]
+            : [],
+      },
+    );
+  }
+
+  @override
+  Future<HospitalAccessReply> request({
+    required String uid,
+    required Map<String, Object?> body,
+    HospitalAccessContext? expected,
+  }) async {
+    if (pending == null) {
+      if (body['action'] == 'accept') {
+        visible = true;
+        accepted = true;
+      }
+      if (body['action'] == 'approve_unlink') visible = false;
+    }
+    return super.request(uid: uid, body: body, expected: expected);
   }
 }
 
@@ -469,6 +514,109 @@ class _HistoryClient extends _PatientClient {
 }
 
 void main() {
+  testWidgets(
+    'linked Patients appear on acceptance and disappear after unlink approval and restart',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final h = _Harness(AccountRole.caretaker),
+          client = _LinkedPatientsClient()
+            ..visible = false
+            ..accepted = false;
+      addTearDown(h.dispose);
+      Widget page() => MaterialApp(
+        home: AccountLinksPage(
+          scope: DemoAccountSession.borrow(h.scope),
+          client: client,
+          onClose: () {},
+        ),
+      );
+      await tester.pumpWidget(page());
+      await tester.pumpAndSettle();
+      expect(find.text('No active linked Patients.'), findsOneWidget);
+      await tester.ensureVisible(find.text('Accept link'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Accept link'));
+      await tester.pumpAndSettle();
+      expect(find.text('Linked Patient: Current Patient'), findsOneWidget);
+      client.unlinkPending = true;
+      client.linkedPhase = 'pending_unlink';
+      await tester.pump(const Duration(seconds: 15));
+      await tester.pumpAndSettle();
+      expect(find.text('Unlink pending'), findsOneWidget);
+      await tester.ensureVisible(find.text('Approve unlink'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Approve unlink'));
+      await tester.pumpAndSettle();
+      expect(find.text('Linked Patient: Current Patient'), findsNothing);
+      expect(find.text('No active linked Patients.'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(page());
+      await tester.pumpAndSettle();
+      expect(find.text('No active linked Patients.'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'linked Patients quiet refresh keeps rows then clears a foreign-owner reply',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final h = _Harness(AccountRole.caretaker),
+          client = _LinkedPatientsClient();
+      addTearDown(h.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AccountLinksPage(
+            scope: DemoAccountSession.borrow(h.scope),
+            client: client,
+            onClose: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      client.pending = Completer<HospitalAccessReply>();
+      await tester.pump(const Duration(seconds: 15));
+      expect(find.text('Linked Patient: Current Patient'), findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      client.foreignLinked = true;
+      client.pending!.complete(client.reply());
+      await tester.pumpAndSettle();
+      expect(find.text('Linked Patient: Current Patient'), findsNothing);
+      expect(find.textContaining('Link action unavailable'), findsOneWidget);
+      expect(client.calls.every((body) => body['action'] == 'overview'), true);
+    },
+  );
+
+  testWidgets(
+    'linked Patients late refresh after signout cannot restore the list',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final h = _Harness(AccountRole.caretaker),
+          client = _LinkedPatientsClient();
+      addTearDown(h.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AccountLinksPage(
+            scope: DemoAccountSession.borrow(h.scope),
+            client: client,
+            onClose: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      client.pending = Completer<HospitalAccessReply>();
+      await tester.pump(const Duration(seconds: 15));
+      await h.scope.authSession.signOut();
+      await tester.pumpAndSettle();
+      client.pending!.complete(client.reply());
+      await tester.pumpAndSettle();
+      expect(find.text('Linked Patient: Current Patient'), findsNothing);
+      expect(
+        find.textContaining('Sign in to your Patient or Caretaker account'),
+        findsOneWidget,
+      );
+    },
+  );
+
   testWidgets(
     'unlink Patient sends exact-link request and can reload free state',
     (tester) async {
@@ -683,6 +831,8 @@ void main() {
         ),
       ),
     );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Accept link'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Accept link'));
     await tester.pumpAndSettle();

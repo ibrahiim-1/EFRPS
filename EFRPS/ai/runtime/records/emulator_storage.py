@@ -320,6 +320,40 @@ class EmulatorFirestoreStorage:
     def pending_caretaker_link_requests(self, caretaker_id):
         return self._pending_caretaker_requests(caretaker_id, 'linkRequests')
 
+    def active_caretaker_relationships(self, caretaker_id):
+        from .validation import require_safe_patient_id
+        from .fall_response import require_safe_document_id
+        require_safe_patient_id(caretaker_id)
+        filters = [{'fieldFilter': {'field': {'fieldPath': field}, 'op': 'EQUAL',
+                                   'value': {'stringValue': value}}}
+                   for field, value in (('caretakerId', caretaker_id), ('status', 'active'))]
+        status, payload = self._request('POST', self._base + ':runQuery', body={'structuredQuery': {
+            'from': [{'collectionId': 'relationships'}],
+            'where': {'compositeFilter': {'op': 'AND', 'filters': filters}},
+            'orderBy': [{'field': {'fieldPath': '__name__'}, 'direction': 'DESCENDING'}], 'limit': 20,
+        }})
+        if status != 200 or not isinstance(payload, list):
+            raise RuntimeError('Local relationship query failed.')
+        prefix = f'projects/{self.project_id}/databases/(default)/documents/relationships/'
+        rows, seen = [], set()
+        for row in payload:
+            if not isinstance(row, dict):
+                raise ValueError('Invalid relationship query.')
+            if 'document' not in row:
+                continue
+            doc = row['document']
+            name = doc.get('name') if isinstance(doc, dict) else None
+            if not isinstance(name, str) or not name.startswith(prefix) or not doc.get('updateTime'):
+                raise ValueError('Invalid relationship resource.')
+            key = require_safe_document_id(name[len(prefix):], field='linkId')
+            data = _decode_document(doc)
+            if (key in seen or len(rows) >= 20 or data.get('linkId') != key
+                    or data.get('caretakerId') != caretaker_id or data.get('status') != 'active'):
+                raise ValueError('Invalid relationship owner.')
+            seen.add(key)
+            rows.append((key, StoredDocument(data, str(doc['updateTime']))))
+        return rows
+
     def pending_caretaker_unlink_requests(self, caretaker_id):
         return self._pending_caretaker_requests(caretaker_id, 'unlinkRequests')
 

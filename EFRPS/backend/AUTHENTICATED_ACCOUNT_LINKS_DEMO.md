@@ -221,3 +221,79 @@ These steps remain pending, not completed manual evidence.
 Next planned boundary: a Caretaker list of currently linked Patients, verified
 against exact active relationship/state, so accepted Patients remain visible
 after the request disappears and an approved unlink removes their access.
+
+## Caretaker active linked Patients — 2026-11-10
+
+**Caretaker alerts → Patient link requests** now starts with **Linked
+Patients**. A newly accepted Patient appears in the acceptance reply and
+remains discoverable after reopening the screen/app. A pending link request
+does not appear in this list. Pending unlink stays visible with **Unlink
+pending**; rejection returns the row to **Linked**. Approval removes it from
+the same reply and future reads. The list shows only Patient display name,
+UID, exact current link and link phase. It adds no clinical-record, location,
+monitoring-health or patient-selection access endpoint.
+
+The existing bearer `/v1/account-links` overview now includes `linkedPatients`
+alongside `patientState`, `requests` and `unlinkRequests`. Patient-role replies
+always contain an empty linked list. For a Caretaker the backend queries at
+most 20 active relationship candidates with that verified caretaker UID,
+ordered by document ID. It reuses `patient_link` to validate both active
+profiles, the exact current Patient state/relationship and the accepted source
+request for app-managed links. Candidate versions must match observed records;
+all authority versions are checked again before replying. Another Caretaker,
+disabled profile, stale relationship/state or missing app approval cannot
+expose the Patient through this list. Existing operator relationships retain
+their explicitly local fixture boundary. This is not production link-role
+verification or a full paginated roster; filtering may produce fewer than 20
+rows. The read path makes no writes, starts no monitoring and sends no alerts.
+
+While the Caretaker links screen is active and foregrounded, a 15-second timer
+requests a fresh overview. Its pending read keeps existing rows displayed;
+failed access/validation clears protected data. Manual reload remains. A link
+or unlink action supersedes any pending refresh; older replies cannot restore
+stale rows. Account, lifecycle and menu changes clear the list and invalidate
+late replies; dispose cancels the timer. This is foreground refresh, not
+background push or a promise of immediate offline display changes. Backend
+access revocation remains immediate on the existing approval commit.
+
+### Focused verification and boundary
+
+Five new Python fake checks plus two directly affected approval/history
+regressions passed. They cover accepted visibility after service recreation
+with writes blocked, pending-link exclusion, pending-unlink retention/rejection
+and approval removal, wrong owner/disabled profile/stale state/unapproved link,
+relationship revocation before reply, and bounded owner-filtered query shape/
+foreign resource refusal. The reused unlink integration still preserves the
+saved incident/hospital dispatch response while revoking monitoring. Fake
+identities, blocked sockets, in-memory storage and temporary journals were
+used; no live emulator or real Auth result is claimed for this new list.
+
+Five selected mocked Flutter checks passed: three new checks cover acceptance
+through unlink removal/reopening, quiet refresh retaining rows then rejecting a
+foreign-owner response, and late refresh after sign-out. Two affected checks
+cover Caretaker link acceptance and unlink decisions. The acceptance test waits
+for its scroll layout before tapping the control now below the roster.
+Scoped Dart analysis is clean. The presentation debug APK built once and was
+checked offline; no unchanged suite or extra rehearsal was repeated.
+
+Named artifact: `frontend/build/app/outputs/flutter-apk/app-presentation-demo-debug.apk`
+SHA-256 `f4c8629bde411d965797a8fd4b7a59d915976c99f826cd22d4ad6220de6caedc`.
+The generated artifact is ignored, not committed. No phone installation,
+live-login roster, real acceptance/unlink or measured physical refresh latency
+is claimed. The agent did not read credentials, call real Auth/OAuth, send
+FCM/email, write emulator/production data or restart existing services. Saved
+state and unrelated changes remain preserved; hardware stays paused.
+
+When manual checks resume, restart only the identified 18275 `--all-runs`
+backend and manually install the paired APK; no extra port/window/send is
+needed. In Caretaker open the request screen and compare **Linked Patients**
+against the current accepted link. A new acceptance should add that row;
+pending unlink should retain it and approval should remove it. Reopen the
+screen/app to reload saved state. Changes made elsewhere should appear on a
+foreground refresh or **Reload link status**; wrong Caretaker must not see
+the Patient. Do not reset/deactivate a saved link just to populate a test.
+These are optional later checks, not completed manual results.
+
+Next planned boundary: open a selected linked Patient's recent emergencies
+and latest saved hospital response through a fresh exact-link access check,
+reusing existing incident readers rather than granting access from list IDs.

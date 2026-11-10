@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/accounts/account_profile_schema.dart';
@@ -29,7 +31,8 @@ class _LinksState extends State<AccountLinksPage> with WidgetsBindingObserver {
   late final HospitalAccessClient _client;
   final _caretaker = TextEditingController();
   Map<String, dynamic>? _data;
-  bool _busy = false, _foreground = true;
+  bool _busy = false, _foreground = true, _refreshing = false;
+  late final Timer _refreshTimer;
   int _generation = 0;
   String? _message;
 
@@ -66,6 +69,14 @@ class _LinksState extends State<AccountLinksPage> with WidgetsBindingObserver {
         WidgetsBinding.instance.lifecycleState == null ||
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     _load();
+    _refreshTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (_ready?.profile.role == AccountRole.caretaker &&
+          _data != null &&
+          !_busy &&
+          !_refreshing) {
+        unawaited(_send(const {'action': 'overview'}, quiet: true));
+      }
+    });
   }
 
   void _changed() {
@@ -75,6 +86,7 @@ class _LinksState extends State<AccountLinksPage> with WidgetsBindingObserver {
       _data = null;
       _message = null;
       _busy = false;
+      _refreshing = false;
       _caretaker.clear();
     });
     _load();
@@ -95,6 +107,7 @@ class _LinksState extends State<AccountLinksPage> with WidgetsBindingObserver {
   @override
   void dispose() {
     _generation++;
+    _refreshTimer.cancel();
     widget.scope.accountSession.removeListener(_changed);
     WidgetsBinding.instance.removeObserver(this);
     _caretaker.dispose();
@@ -121,11 +134,18 @@ class _LinksState extends State<AccountLinksPage> with WidgetsBindingObserver {
     if (reply.context.uid != uid ||
         reply.context.role != role ||
         reply.context.hospitalId != null ||
-        !_keys(data, {'patientState', 'requests', 'unlinkRequests'}) ||
+        !_keys(data, {
+          'patientState',
+          'requests',
+          'unlinkRequests',
+          'linkedPatients',
+        }) ||
         data['requests'] is! List ||
         (data['requests'] as List).length > 20 ||
         data['unlinkRequests'] is! List ||
-        (data['unlinkRequests'] as List).length > 20) {
+        (data['unlinkRequests'] as List).length > 20 ||
+        data['linkedPatients'] is! List ||
+        (data['linkedPatients'] as List).length > 20) {
       throw const FormatException('Invalid links');
     }
     final state = data['patientState'];
@@ -139,7 +159,8 @@ class _LinksState extends State<AccountLinksPage> with WidgetsBindingObserver {
             'linkId',
           }) ||
           (data['requests'] as List).isNotEmpty ||
-          (data['unlinkRequests'] as List).isNotEmpty) {
+          (data['unlinkRequests'] as List).isNotEmpty ||
+          (data['linkedPatients'] as List).isNotEmpty) {
         throw const FormatException('Invalid Patient state');
       }
       final phase = state['phase'];
@@ -210,19 +231,46 @@ class _LinksState extends State<AccountLinksPage> with WidgetsBindingObserver {
         throw const FormatException('Invalid addressed unlink request');
       }
     }
+    final patients = <String>{};
+    for (final row in data['linkedPatients'] as List) {
+      if (row is! Map<String, dynamic> ||
+          !_keys(row, {
+            'patientUid',
+            'patientName',
+            'caretakerUid',
+            'linkId',
+            'phase',
+          }) ||
+          !_uid(row['patientUid']) ||
+          !patients.add(row['patientUid'] as String) ||
+          row['patientUid'] == uid ||
+          row['caretakerUid'] != uid ||
+          !_name(row['patientName']) ||
+          !_uid(row['linkId']) ||
+          row['phase'] != 'linked' && row['phase'] != 'pending_unlink') {
+        throw const FormatException('Invalid linked Patient');
+      }
+    }
     return data;
   }
 
   Future<void> _load() => _send(const {'action': 'overview'});
-  Future<void> _send(Map<String, Object?> body) async {
+  Future<void> _send(Map<String, Object?> body, {bool quiet = false}) async {
     final account = _ready;
     if (account == null || !widget.active || !_foreground || _busy) return;
-    final generation = ++_generation, uid = account.identity.uid;
-    setState(() {
-      _busy = true;
-      _data = null;
-      _message = null;
-    });
+    if (quiet && (_refreshing || _data == null)) return;
+    final generation = quiet ? _generation : ++_generation;
+    final uid = account.identity.uid;
+    if (quiet) {
+      _refreshing = true;
+    } else {
+      setState(() {
+        _busy = true;
+        _refreshing = false;
+        _data = null;
+        _message = null;
+      });
+    }
     try {
       final reply = await _client.request(
         uid: uid,
@@ -234,12 +282,16 @@ class _LinksState extends State<AccountLinksPage> with WidgetsBindingObserver {
       setState(() {
         _data = data;
         _busy = false;
-        _message = body['action'] == 'overview' ? null : 'Link status saved.';
+        _refreshing = false;
+        if (!quiet) {
+          _message = body['action'] == 'overview' ? null : 'Link status saved.';
+        }
       });
     } catch (_) {
       if (!_current(generation, uid)) return;
       setState(() {
         _busy = false;
+        _refreshing = false;
         _data = null;
         _message =
             'Link action unavailable or not confirmed. Reload link status before trying again.';
@@ -327,6 +379,39 @@ class _LinksState extends State<AccountLinksPage> with WidgetsBindingObserver {
             ],
           ],
           if (!patient && data != null) ...[
+            const Text(
+              'Linked Patients',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+            ),
+            if ((data['linkedPatients'] as List).isEmpty)
+              const Text('No active linked Patients.'),
+            for (final row in data['linkedPatients'] as List)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Linked Patient: ${row['patientName']}'),
+                      SelectableText('Patient UID: ${row['patientUid']}'),
+                      SelectableText('Current link: ${row['linkId']}'),
+                      Text(
+                        row['phase'] == 'pending_unlink'
+                            ? 'Unlink pending'
+                            : 'Linked',
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            const Text(
+              'Updates while this screen is open. A pending unlink stays active until approved.',
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'Link requests',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+            ),
             if ((data['requests'] as List).isEmpty)
               const Text('No pending Patient requests.'),
             for (final row in data['requests'] as List)

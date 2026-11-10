@@ -47,6 +47,10 @@ class WriteOp:
 
 
 class RecordStorage(Protocol):
+    def active_caretaker_relationships(self, caretaker_id: str) -> list[tuple[str, StoredDocument]]:
+        """At most 20 active relationship candidates for this caretaker."""
+        ...
+
     def pending_caretaker_link_requests(self, caretaker_id: str) -> list[tuple[str, StoredDocument]]:
         """At most 20 pending requests addressed to this caretaker."""
         ...
@@ -104,6 +108,14 @@ class InMemoryRecordStorage:
 
     def pending_caretaker_link_requests(self, caretaker_id):
         return self._pending_caretaker_requests(caretaker_id, 'linkRequests')
+
+    def active_caretaker_relationships(self, caretaker_id):
+        from .validation import require_safe_patient_id
+        require_safe_patient_id(caretaker_id)
+        rows = [(key, doc) for key, doc in self.list_documents('relationships')
+                if doc.data.get('caretakerId') == caretaker_id and doc.data.get('status') == 'active']
+        rows.sort(key=lambda item: item[0], reverse=True)
+        return rows[:20]
 
     def pending_caretaker_unlink_requests(self, caretaker_id):
         return self._pending_caretaker_requests(caretaker_id, 'unlinkRequests')

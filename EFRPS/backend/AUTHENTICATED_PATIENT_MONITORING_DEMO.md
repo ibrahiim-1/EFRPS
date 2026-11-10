@@ -479,3 +479,22 @@ The [unlink record](AUTHENTICATED_ACCOUNT_LINKS_DEMO.md#patient-unlink-request-a
 contains the new artifact hash and optional later steps. Services, saved
 emulator data and unrelated changes are preserved; hardware remains paused.
 Next planned work is the Caretaker's authorized active linked-Patients list.
+
+## Caretaker linked-Patient roster — 2026-11-10
+
+The Caretaker request screen now includes a bounded active linked-Patients
+list. It reuses exact current link/Patient state/active-profile verification,
+including accepted app-link approval. Acceptance adds the Patient; pending
+unlink retains the row; approval removes it. The list itself grants no
+monitoring or clinical-record access. An active foreground screen refreshes
+every 15 seconds without clearing valid rows while its read is pending, and
+clears them on failed authorization/validation or account/lifecycle changes.
+
+Seven focused Python fake checks and five selected mocked Flutter checks
+passed; scoped analysis is clean and the APK built. The affected unlink
+integration still verifies preserved Patient history and saved hospital
+dispatch alongside monitoring denial. No new physical roster/refresh or live
+Auth result is claimed. The [roster record](AUTHENTICATED_ACCOUNT_LINKS_DEMO.md#caretaker-active-linked-patients--2026-11-10)
+has exact scope, candidate limits and artifact hash. Existing services/data
+and unrelated work remain preserved; hardware stays paused. Next planned
+work is linked-Patient selection with fresh incident/history access checks.

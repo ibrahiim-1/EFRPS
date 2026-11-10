@@ -76,9 +76,34 @@ class AuthenticatedAccountLinks:
             raise HospitalDemoRefused('request_changed_reload', 409)
         return state
 
+    def _linked_patients(self, uid, observed):
+        candidates = self.storage.active_caretaker_relationships(uid)
+        if len(candidates) > 20:
+            raise HospitalDemoRefused('linked_patients_unavailable', 403)
+        rows, seen = [], set()
+        for key, candidate in candidates:
+            try:
+                data = candidate.data
+                if data.get('linkId') != key or data.get('caretakerId') != uid or data.get('status') != 'active':
+                    continue
+                patient = require_safe_patient_id(data.get('patientId'))
+                caretaker, link, guards = patient_link(self.storage, patient)
+                if caretaker != uid or link != key or guards[f'relationships/{link}'].version != candidate.version:
+                    continue
+                if patient in seen:
+                    raise HospitalDemoRefused('linked_patients_changed_reload', 409)
+                seen.add(patient)
+                observed.update(guards)
+                rows.append({'patientUid': patient, 'patientName': self._name(guards[f'users/{patient}'], patient),
+                             'caretakerUid': uid, 'linkId': link,
+                             'phase': guards[f'patientLinkState/{patient}'].data['phase']})
+            except (HospitalDemoRefused, ValueError, TypeError, KeyError):
+                continue
+        return rows
+
     def _overview(self, uid, profile):
         observed = {f'users/{uid}': profile}
-        state_result, rows, unlinks = None, [], []
+        state_result, rows, unlinks, linked = None, [], [], []
         if profile.data['role'] == 'patient':
             state = self._state(uid)
             observed[f'patientLinkState/{uid}'] = state
@@ -111,6 +136,7 @@ class AuthenticatedAccountLinks:
             state_result = {'phase': phase, 'caretakerUid': caretaker, 'caretakerName': name,
                             'requestId': request_id, 'linkId': link}
         else:
+            linked = self._linked_patients(uid, observed)
             candidates = self.storage.pending_caretaker_link_requests(uid)
             if len(candidates) > 20:
                 raise HospitalDemoRefused('requests_unavailable', 403)
@@ -148,7 +174,7 @@ class AuthenticatedAccountLinks:
                 except (HospitalDemoRefused, ValueError, TypeError, KeyError):
                     continue
         self._stable(observed)
-        return {'patientState': state_result, 'requests': rows, 'unlinkRequests': unlinks}
+        return {'patientState': state_result, 'requests': rows, 'unlinkRequests': unlinks, 'linkedPatients': linked}
 
     def _unlink(self, request_id):
         request_id = _unlink_id(request_id)

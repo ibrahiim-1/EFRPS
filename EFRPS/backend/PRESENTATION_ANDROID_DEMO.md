@@ -569,3 +569,22 @@ APK; no new port/send is required. No installation/live unlink result is
 claimed. The [canonical unlink record](AUTHENTICATED_ACCOUNT_LINKS_DEMO.md#patient-unlink-request-and-caretaker-decision--2026-11-10)
 separates mocked evidence and pending manual steps. Hardware stays paused;
 next planned work is the Caretaker's authorized list of linked Patients.
+
+### Caretaker linked Patients — 2026-11-10
+
+**Caretaker alerts → Patient link requests → Linked Patients** now lists only
+that Caretaker's verified current active links. Acceptance adds a row, pending
+unlink retains it, and approval removes it. Reopening reads saved state from
+the backend. Foreground refresh runs every 15 seconds and keeps rows visible
+while waiting; invalid/unauthorized responses clear the list. Rows show link
+metadata only and grant no clinical access by themselves.
+
+Seven focused Python fake and five selected mocked Flutter checks passed;
+scoped analysis is clean and the presentation APK built once. SHA-256:
+`f4c8629bde411d965797a8fd4b7a59d915976c99f826cd22d4ad6220de6caedc`.
+No installation/live roster or physical refresh latency is claimed. Use the
+paired APK and restarted existing 18275 `--all-runs` backend when ready; no
+new port, provider setup or send is required. The [canonical roster record](AUTHENTICATED_ACCOUNT_LINKS_DEMO.md#caretaker-active-linked-patients--2026-11-10)
+separates mocked evidence and optional later manual steps. Hardware remains
+paused. Next planned work is opening a linked Patient's recent emergencies
+and hospital response through fresh exact-link checks.
