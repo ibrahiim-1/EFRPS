@@ -47,6 +47,10 @@ class WriteOp:
 
 
 class RecordStorage(Protocol):
+    def hospital_run_candidates(self, hospital_id: str | None) -> list[tuple[str, StoredDocument]]:
+        """At most 20 run candidates; hospital queries filter current assignment."""
+        ...
+
     def recent_emergency_alerts(self, caretaker_id: str) -> list[tuple[str, StoredDocument]]:
         """Newest 20 owner-filtered alert candidates, with full relative paths."""
         ...
@@ -85,6 +89,14 @@ class InMemoryRecordStorage:
         if data is None:
             return None
         return StoredDocument(data=deepcopy(data), version=str(self._versions[path]))
+
+    def hospital_run_candidates(self, hospital_id: str | None) -> list[tuple[str, StoredDocument]]:
+        candidates = [(run, doc) for run, doc in self.list_documents('hospitalDemoRuns')
+                      if 'dispatchedAt' in doc.data and
+                      (hospital_id is None or doc.data.get('assignedHospital') == hospital_id)]
+        candidates.sort(key=lambda item: item[0], reverse=True)
+        candidates.sort(key=lambda item: item[1].data['dispatchedAt'] or '')
+        return candidates[:20]
 
     def recent_emergency_alerts(self, caretaker_id: str) -> list[tuple[str, StoredDocument]]:
         candidates = []

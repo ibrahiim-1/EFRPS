@@ -154,8 +154,10 @@ CMD 5 - AUTHENTICATED HOSPITAL / ADMIN (18275), SIRF ZARURAT PAR
 ======================================================================
 Pehli dafa accounts/live profiles ke saath local roles/hospital bindings bhi
 setup honi chahiye. Ye startup command role ya binding create nahi karti.
-Run ID CMD 4 wala hi shared ID ho; sirf existing Hospital/Admin read test ke liye
-CMD 4 running hona zaroori nahi. CMD 1 aur phone mapping zaroori hain.
+Naye assigned-emergency inbox mein run ID dene ki zarurat nahi.
+Sirf saved Hospital/Admin read test ke liye CMD 4 running hona zaroori nahi.
+Live patient monitoring/routing ke liye uska worker running rehna chahiye.
+CMD 1 aur phone mapping zaroori hain.
 
 cd /d "D:\BAHRIA\SEMESTER #07\Project - 1\EFRPS"
 title EFRPS CMD 5 - Hospital Admin 18275
@@ -163,13 +165,12 @@ set "FIRESTORE_EMULATOR_HOST=127.0.0.1:8280"
 set "FIREBASE_AUTH_EMULATOR_HOST="
 set "EFRPS_PYTHON=C:\Users\muham\AppData\Local\Programs\Python\Python311\python.exe"
 set "EFRPS_AUTH_CREDENTIALS=C:\Users\muham\.efrps-secrets\efrps-development-auth-reader.json"
-set "EFRPS_SHARED_RUN=CURRENT_SHARED_RUN_ID"
-"%EFRPS_PYTHON%" -m ai.verification.serve_authenticated_hospital --real-auth --shared-run --auth-credentials "%EFRPS_AUTH_CREDENTIALS%" --run "%EFRPS_SHARED_RUN%"
+"%EFRPS_PYTHON%" -m ai.verification.serve_authenticated_hospital --real-auth --all-runs --auth-credentials "%EFRPS_AUTH_CREDENTIALS%"
 
 Expected: authenticated_hospital_ready port=18275. Window khuli rakho.
 Is backend mein push/email transport nahi. It uses real Firebase identity;
 authorization roles/bindings aur incidents abhi local emulator fixtures hain.
-Standalone hospital run ho (shared run nahi) to --shared-run omit karna hota hai.
+Purana selected-case mode bhi supported hai; uske liye runbook dekho.
 User-run full setup: backend\AUTHENTICATED_HOSPITAL_ADMIN_DEMO.md
 
 Phone -> Hospital / Admin -> relevant existing account se sign in.

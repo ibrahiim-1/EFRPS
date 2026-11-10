@@ -72,6 +72,8 @@ class _Client implements HospitalAccessClient {
   final calls = <Map<String, Object?>>[];
   Completer<HospitalAccessReply>? pending;
   bool deny = false;
+  bool discovery = false;
+  Completer<HospitalAccessReply>? casesPending;
   @override
   Future<HospitalAccessReply> request({
     required String uid,
@@ -81,14 +83,36 @@ class _Client implements HospitalAccessClient {
     calls.add(body);
     if (deny) throw const HospitalAccessFailure(403);
     if (pending != null) return pending!.future;
+    if (body['action'] == 'cases' && casesPending != null) {
+      return casesPending!.future;
+    }
     final context = HospitalAccessContext(
       uid: uid,
       role: role,
       hospitalId: role == AccountRole.hospital ? _hospital : null,
       hospitalName: role == AccountRole.hospital ? 'Bound City Hospital' : null,
     );
+    final selectedRun = body['runId'] as String? ?? _run;
     final result = body['action'] == 'session'
-        ? {'hospitalName': context.hospitalName}
+        ? {
+            'hospitalName': context.hospitalName,
+            if (discovery) 'caseDiscovery': true,
+          }
+        : body['action'] == 'cases'
+        ? {
+            'limit': 20,
+            'cases': [
+              for (final run in [_run, 'c' * 32])
+                {
+                  'runId': run,
+                  'incidentId': run == _run ? 'b' * 64 : 'c' * 64,
+                  'assignedHospital': _hospital,
+                  'acknowledgedAt': null,
+                  'preparingAt': null,
+                  'dispatchedAt': null,
+                },
+            ],
+          }
         : body['action'] == 'registrations' || body['action'] == 'review'
         ? {
             'registrations': [
@@ -104,8 +128,8 @@ class _Client implements HospitalAccessClient {
             ],
           }
         : <String, dynamic>{
-            'runId': _run,
-            'incidentId': 'b' * 64,
+            'runId': selectedRun,
+            'incidentId': selectedRun == _run ? 'b' * 64 : 'c' * 64,
             'emergencyReason': 'EMERGENCY_USER_REQUESTED',
             'assignedHospital': _hospital,
             'acknowledgedAt': null,
@@ -196,6 +220,17 @@ void main() {
         throwsA(isA<HospitalAccessFailure>()),
       );
       expect(transport.requests.length, 1);
+      transport.response['result'] = {
+        'hospitalName': 'Bound City Hospital',
+        'caseDiscovery': true,
+      };
+      expect(
+        (await client.request(
+          uid: _uid,
+          body: {'action': 'session'},
+        )).result['caseDiscovery'],
+        true,
+      );
       transport.response['hospitalId'] = 'hreg-other';
       await expectLater(
         client.request(
@@ -262,8 +297,14 @@ void main() {
       h.client.deny = true;
       await tester.pump(const Duration(seconds: 3));
       await tester.pumpAndSettle();
-      expect(find.text('Signed-in hospital: Bound City Hospital'), findsNothing);
-      expect(find.textContaining('Hospital access unavailable.'), findsOneWidget);
+      expect(
+        find.text('Signed-in hospital: Bound City Hospital'),
+        findsNothing,
+      );
+      expect(
+        find.textContaining('Hospital access unavailable.'),
+        findsOneWidget,
+      );
       await h.scope.authSession.signOut();
       await tester.pumpAndSettle();
       expect(
@@ -359,4 +400,104 @@ void main() {
       expect(find.text('Pending Hospital'), findsNothing);
     },
   );
+
+  testWidgets(
+    'hospital inbox opens selected run and denial removes protected cases',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final h = _Harness(AccountRole.hospital);
+      h.client.discovery = true;
+      addTearDown(h.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AuthenticatedHospitalAdminPage(
+            scope: h.scope,
+            client: h.client,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Assigned emergencies'), findsOneWidget);
+      expect(find.text('Open emergency'), findsNWidgets(2));
+      final second = find.text('Open emergency').last;
+      await tester.ensureVisible(second);
+      await tester.tap(second);
+      await tester.pumpAndSettle();
+      expect(h.client.calls.last, {'action': 'view_case', 'runId': 'c' * 32});
+      expect(find.text('Incident: ${'c' * 64}'), findsWidgets);
+      h.client.deny = true;
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Hospital access unavailable.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Incident:'), findsNothing);
+    },
+  );
+
+  testWidgets('all-run admin manages directory without any selected case', (
+    tester,
+  ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final h = _Harness(AccountRole.admin);
+    h.client.discovery = true;
+    addTearDown(h.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AuthenticatedHospitalAdminPage(scope: h.scope, client: h.client),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Manage hospital registrations'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Approve'));
+    await tester.pumpAndSettle();
+    expect(h.client.calls.where((body) => body['action'] == 'review').single, {
+      'action': 'review',
+      'hospital': 'hreg-pending',
+      'value': 'approved',
+    });
+    await h.scope.authSession.signOut();
+    await tester.pumpAndSettle();
+    expect(find.text('Pending Hospital'), findsNothing);
+    expect(find.text('Emergency overview'), findsNothing);
+  });
+
+  testWidgets('late inbox reply after signout cannot restore incident list', (
+    tester,
+  ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final h = _Harness(AccountRole.hospital);
+    h.client.discovery = true;
+    h.client.casesPending = Completer<HospitalAccessReply>();
+    addTearDown(h.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AuthenticatedHospitalAdminPage(scope: h.scope, client: h.client),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    expect(h.client.calls.any((body) => body['action'] == 'cases'), true);
+    await h.scope.authSession.signOut();
+    await tester.pumpAndSettle();
+    h.client.casesPending!.complete(
+      const HospitalAccessReply(
+        context: HospitalAccessContext(
+          uid: _uid,
+          role: AccountRole.hospital,
+          hospitalId: _hospital,
+        ),
+        result: {'limit': 20, 'cases': []},
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Assigned emergencies'), findsNothing);
+    expect(
+      find.text('Hospital / Admin login — existing accounts only'),
+      findsOneWidget,
+    );
+  });
 }

@@ -27,19 +27,27 @@ PATH = '/v1/hospital-access'
 @dataclass(frozen=True)
 class HospitalAccessPlan:
     credential: Path
-    run: str
+    run: str | None
     shared: bool
 
 
 def parse_args(argv):
     args = list(argv)
+    all_runs = '--all-runs' in args
+    if all_runs:
+        args.remove('--all-runs')
     shared = '--shared-run' in args
     if shared:
         args.remove('--shared-run')
-    options = parse_options(args, switches={'--real-auth'}, values={'--auth-credentials', '--run'})
+    if all_runs and shared:
+        raise ValueError('namespace_not_required')
+    options = parse_options(args, switches={'--real-auth'},
+                            values={'--auth-credentials'} if all_runs else {'--auth-credentials', '--run'})
     credential = enrollment._external_path(options['--auth-credentials'])
-    HospitalDemoWorkflow(None, options['--run'], clock=lambda: None, shared_emergency=shared)
-    return HospitalAccessPlan(credential, options['--run'], shared)
+    run = options.get('--run')
+    if run is not None:
+        HospitalDemoWorkflow(None, run, clock=lambda: None, shared_emergency=shared)
+    return HospitalAccessPlan(credential, run, shared)
 
 
 class HospitalAccessHandler(BaseHTTPRequestHandler):
@@ -97,6 +105,8 @@ class HospitalAccessServer(ThreadingHTTPServer):
         super().__init__(('127.0.0.1', port), HospitalAccessHandler)
 
     def service_actions(self):
+        if self.workflow is None:
+            return  # Patient/shared worker owns ongoing location/routing; reads also advance offers.
         try:
             self.workflow.execute(actor='admin', action='view')  # Internal automatic routing tick.
         except Exception:
@@ -114,10 +124,12 @@ def main(argv=None):
             raise ValueError('auth_emulator_rejected')
         storage = EmulatorFirestoreStorage(project_id=EMULATOR_PROJECT, emulator_host=host)
         clock = SystemUtcClock()
-        workflow = HospitalDemoWorkflow(storage, plan.run, clock=clock.now, shared_emergency=plan.shared)
-        stored = storage.get(workflow.path)
-        if stored is None or stored.data.get('patientId') != workflow.patient_id:
-            raise ValueError('run_unavailable')
+        workflow = None
+        if plan.run is not None:
+            workflow = HospitalDemoWorkflow(storage, plan.run, clock=clock.now, shared_emergency=plan.shared)
+            stored = storage.get(workflow.path)
+            if stored is None or stored.data.get('patientId') != workflow.patient_id:
+                raise ValueError('run_unavailable')
         # Bind before credential access, so an occupied port cannot cause a key read.
         with HospitalAccessServer(None, workflow) as server:
             enrollment._require_fresh_auth_app()
@@ -128,7 +140,7 @@ def main(argv=None):
             verifier = ProductionFirebaseIdTokenVerifier(credentials.Certificate(info))
             server.service = AuthenticatedHospitalAccess(storage, verifier, plan.run, clock=clock.now,
                                                          shared_emergency=plan.shared)
-            print(f'authenticated_hospital_ready port={PORT} run_id={plan.run}', flush=True)
+            print(f'authenticated_hospital_ready port={PORT} run_id={plan.run or "all"}', flush=True)
             print('identity=real_firebase role_source=operator_emulator_fixture not_production_role_verification no_send', flush=True)
             try:
                 server.serve_forever()

@@ -148,7 +148,12 @@ class HttpHospitalAccessClient implements HospitalAccessClient {
           ? result['hospitalName']
           : expected?.hospitalName;
       if (body['action'] == 'session' &&
-          (result.length != 1 ||
+          ((result.length != 1 && result.length != 2) ||
+              result.keys.any(
+                (key) => key != 'hospitalName' && key != 'caseDiscovery',
+              ) ||
+              (result.containsKey('caseDiscovery') &&
+                  result['caseDiscovery'] != true) ||
               !result.containsKey('hospitalName') ||
               (role == AccountRole.hospital
                   ? name is! String || name.trim().isEmpty || name.length > 100

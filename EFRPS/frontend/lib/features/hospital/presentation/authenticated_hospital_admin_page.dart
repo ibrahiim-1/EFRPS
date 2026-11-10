@@ -11,6 +11,7 @@ import '../../../core/push/push_bridge_transport.dart';
 import '../../../main_hospital_emulator_demo.dart';
 import '../../auth/presentation/login_screen.dart';
 import '../../authenticated_enrollment_demo/authenticated_enrollment_demo_scope.dart';
+import 'hospital_case_inbox.dart';
 
 /// One shared Firebase session; server-derived role/hospital, never an actor picker.
 class AuthenticatedHospitalAdminPage extends StatefulWidget {
@@ -36,6 +37,7 @@ class _AuthenticatedHospitalAdminPageState
   HospitalAccessContext? _context;
   bool _busy = false, _error = false, _foreground = true;
   int _generation = 0;
+  bool _caseDiscovery = false;
   late HospitalAccessClient _client;
 
   AccountSessionReady? get _ready {
@@ -69,6 +71,7 @@ class _AuthenticatedHospitalAdminPageState
     _generation++;
     _context = null;
     _busy = false;
+    _caseDiscovery = false;
   }
 
   void _accountChanged() {
@@ -115,11 +118,13 @@ class _AuthenticatedHospitalAdminPageState
         body: const {'action': 'session'},
       );
       if (!_current(generation, uid)) return;
-      if (reply.context.uid != uid || reply.context.role != ready.profile.role) {
+      if (reply.context.uid != uid ||
+          reply.context.role != ready.profile.role) {
         throw const HospitalAccessFailure(403);
       }
       setState(() {
         _context = reply.context;
+        _caseDiscovery = reply.result['caseDiscovery'] == true;
         _busy = false;
       });
     } catch (_) {
@@ -246,16 +251,18 @@ class _AuthenticatedHospitalAdminPageState
                 child: Navigator(
                   key: ValueKey('hospital-${session.uid}-$_generation'),
                   onGenerateRoute: (_) => MaterialPageRoute<void>(
-                    builder: (_) => HospitalEmulatorDemoPage(
-                      fixedActor: session.role == AccountRole.admin
-                          ? 'admin'
-                          : session.hospitalId,
-                      accountLabel: session.role == AccountRole.admin
-                          ? 'Signed-in role: Admin'
-                          : 'Signed-in hospital: ${session.hospitalName}',
-                      authenticatedSend: _send,
-                      active: widget.active,
-                    ),
+                    builder: (_) => _caseDiscovery
+                        ? HospitalCaseInbox(account: session, send: _send)
+                        : HospitalEmulatorDemoPage(
+                            fixedActor: session.role == AccountRole.admin
+                                ? 'admin'
+                                : session.hospitalId,
+                            accountLabel: session.role == AccountRole.admin
+                                ? 'Signed-in role: Admin'
+                                : 'Signed-in hospital: ${session.hospitalName}',
+                            authenticatedSend: _send,
+                            active: widget.active,
+                          ),
                   ),
                 ),
               ),

@@ -13,6 +13,7 @@ from .validation import require_safe_patient_id
 
 _FIELDS = {
     'session': {'action'}, 'view': {'action'},
+    'cases': {'action'}, 'view_case': {'action', 'runId'},
     **{action: {'action', 'runId'} for action in
        ('acknowledge', 'prepare', 'unable_to_respond', 'ambulance_dispatched', 'registrations')},
     'register': {'action', 'runId', 'hospital', 'details'},
@@ -64,16 +65,61 @@ class AuthenticatedHospitalAccess:
         self.storage, self.verifier = storage, verifier
         self.run, self.clock, self.shared = run_id, clock, shared_emergency
         # Validate the operator-selected namespace without reading/mutating data.
-        HospitalDemoWorkflow(storage, run_id, clock=clock, shared_emergency=shared_emergency)
+        if run_id is not None:
+            HospitalDemoWorkflow(storage, run_id, clock=clock, shared_emergency=shared_emergency)
+
+    def _workflow(self, storage, run_id):
+        if self.run is not None:
+            if run_id != self.run:
+                raise HospitalDemoRefused('run_changed', 409)
+            return HospitalDemoWorkflow(storage, run_id, clock=self.clock, shared_emergency=self.shared)
+        # Namespace comes from the authoritative saved run, never a caller patient path.
+        HospitalDemoWorkflow(storage, run_id, clock=self.clock)
+        stored = storage.get(f'hospitalDemoRuns/{run_id}')
+        if stored is None or stored.data.get('runId') != run_id:
+            raise HospitalDemoRefused('access_denied', 403)
+        patient = stored.data.get('patientId')
+        if patient not in (f'emu_emergency_{run_id}', f'emu_hospital_{run_id}'):
+            raise HospitalDemoRefused('access_denied', 403)
+        return HospitalDemoWorkflow(storage, run_id, clock=self.clock,
+                                    shared_emergency=patient == f'emu_emergency_{run_id}')
+
+    def _cases(self, guarded, role, hospital):
+        cases, observed = [], {}
+        for run_id, _ in self.storage.hospital_run_candidates(hospital):
+            try:
+                workflow = self._workflow(guarded, run_id)
+                result = workflow.execute(actor='admin' if role == 'admin' else hospital, action='view')
+                current = self.storage.get(workflow.path)
+                if (current is None or result.get('monitoringStatus') in ('waiting', 'ready')
+                        or role == 'hospital' and result.get('assignedHospital') != hospital
+                        or current.data.get('assignedHospital') != result.get('assignedHospital')
+                        or current.data.get('fallDocumentId') != result.get('incidentId')):
+                    continue
+                cases.append({key: result.get(key) for key in (
+                    'runId', 'incidentId', 'assignedHospital', 'acknowledgedAt', 'preparingAt', 'dispatchedAt')})
+                observed[workflow.path] = current.version
+            except (HospitalDemoRefused, PublicationValidationError, KeyError, TypeError, ValueError):
+                continue  # Invalid, expired offer or unassigned candidates never grant access.
+        guarded.check()
+        for path, version in observed.items():
+            live = self.storage.get(path)
+            if live is None or live.version != version:
+                raise HospitalDemoRefused('cases_changed', 409)
+        return {'cases': cases, 'limit': 20}
 
     def handle(self, id_token, body):
         try:
             uid = require_safe_patient_id(self.verifier.verify(id_token).uid)
-            if (not isinstance(body, dict) or not isinstance(body.get('action'), str)
-                    or set(body) != _FIELDS.get(body['action'])):
+            if not isinstance(body, dict) or not isinstance(body.get('action'), str):
                 raise HospitalDemoRefused('invalid_request')
             action = body['action']
-            if action not in ('view', 'session') and body['runId'] != self.run:
+            fields = _FIELDS.get(action)
+            if self.run is None and action in _DIRECTORY:
+                fields = fields - {'runId'}
+            if fields is None or set(body) != fields:
+                raise HospitalDemoRefused('invalid_request')
+            if self.run is not None and action not in ('view', 'session', 'cases') and body['runId'] != self.run:
                 raise HospitalDemoRefused('run_changed', 409)
             profile_path = f'users/{uid}'
             profile = self.storage.get(profile_path)
@@ -103,23 +149,38 @@ class AuthenticatedHospitalAccess:
                     raise HospitalDemoRefused('access_denied', 403)
                 guards[binding_path] = binding
             guarded = _GuardedStorage(self.storage, guards)
-            workflow = HospitalDemoWorkflow(guarded, self.run, clock=self.clock, shared_emergency=self.shared)
             if action == 'session':
                 result = {'hospitalName': name}
+                if self.run is None:
+                    result['caseDiscovery'] = True
+            elif action == 'cases' and self.run is None:
+                result = self._cases(guarded, role, hospital)
             elif action in _DIRECTORY:
                 if role != 'admin':
                     raise HospitalDemoRefused('access_denied', 403)
                 # Registration creates a pending record; only Admin can review/activate it.
-                result = workflow.registration_action(
-                    actor='registration' if action == 'register' else 'admin', action=action,
-                    run_id=body['runId'], hospital=body.get('hospital'),
-                    details=body.get('details'), value=body.get('value'),
-                )
+                if self.run is None:
+                    directory = HospitalDemoDirectory(guarded)
+                    if action == 'register':
+                        directory.submit(body['hospital'], body['details'])
+                        result = {'registrationId': body['hospital']}
+                    else:
+                        if action != 'registrations':
+                            directory.update(body['hospital'], action, body['value'])
+                        result = {'registrations': directory.registrations()}
+                else:
+                    result = self._workflow(guarded, self.run).registration_action(
+                        actor='registration' if action == 'register' else 'admin', action=action,
+                        run_id=body['runId'], hospital=body.get('hospital'),
+                        details=body.get('details'), value=body.get('value'),
+                    )
             else:
-                if role == 'admin' and action != 'view':
+                if role == 'admin' and action not in ('view', 'view_case'):
                     raise HospitalDemoRefused('access_denied', 403)
+                workflow = self._workflow(guarded, body.get('runId', self.run))
                 result = workflow.execute(actor='admin' if role == 'admin' else hospital,
-                                          action=action, run_id=body.get('runId'))
+                                          action='view' if action == 'view_case' else action,
+                                          run_id=body.get('runId'))
                 if role == 'hospital':
                     if result.get('recordedResponse') is not None:
                         # The declining account gets only its own response receipt.

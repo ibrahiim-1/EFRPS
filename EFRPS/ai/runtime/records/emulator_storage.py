@@ -317,6 +317,43 @@ class EmulatorFirestoreStorage:
             out.append((path, StoredDocument(data=data, version=str(doc['updateTime']))))
         return out
 
+    def hospital_run_candidates(self, hospital_id: str | None) -> list[tuple[str, StoredDocument]]:
+        """Bounded local query, filtered by the server-derived hospital binding."""
+        query = {'from': [{'collectionId': 'hospitalDemoRuns'}], 'limit': 20,
+                 'orderBy': [{'field': {'fieldPath': 'dispatchedAt'}, 'direction': 'ASCENDING'},
+                             {'field': {'fieldPath': '__name__'}, 'direction': 'DESCENDING'}]}
+        if hospital_id is not None:
+            from .hospital_demo_directory import HospitalDemoDirectory
+            HospitalDemoDirectory._path(hospital_id)
+            query['where'] = {'fieldFilter': {
+                'field': {'fieldPath': 'assignedHospital'}, 'op': 'EQUAL',
+                'value': {'stringValue': hospital_id},
+            }}
+        status, payload = self._request('POST', self._base + ':runQuery', body={'structuredQuery': query})
+        if status != 200 or not isinstance(payload, list):
+            raise RuntimeError('Emulator hospital-run query failed.')
+        prefix = f'projects/{self.project_id}/databases/(default)/documents/hospitalDemoRuns/'
+        result, seen = [], set()
+        for row in payload:
+            if not isinstance(row, dict):
+                raise ValueError('Invalid hospital-run result.')
+            if 'document' not in row:
+                continue
+            doc = row['document']
+            name = doc.get('name') if isinstance(doc, dict) else None
+            if not isinstance(name, str) or not name.startswith(prefix) or not doc.get('updateTime'):
+                raise ValueError('Invalid hospital-run resource.')
+            run_id = name[len(prefix):]
+            from .hospital_demo_workflow import demo_patient_id
+            demo_patient_id(run_id)
+            data = _decode_document(doc)
+            if (run_id in seen or len(result) >= 20 or
+                    hospital_id is not None and data.get('assignedHospital') != hospital_id):
+                raise ValueError('Invalid hospital-run assignment.')
+            seen.add(run_id)
+            result.append((run_id, StoredDocument(data=data, version=str(doc['updateTime']))))
+        return result
+
     def list_documents(self, collection_path: str) -> list[tuple[str, StoredDocument]]:
         """List one collection level via Firestore REST (paginated)."""
         collection_path = collection_path.strip('/')

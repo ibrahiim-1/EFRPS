@@ -195,6 +195,89 @@ class AuthenticatedHospitalTests(unittest.TestCase):
         self.assertEqual(create_missing_access_fixture(self.storage, 'new-hospital', 'hospital', self.b), 'created_missing')
         self.assertEqual(self.storage.get('hospitalAccountBindings/new-hospital').data['hospitalId'], self.b)
 
+    def inbox_service(self):
+        return AuthenticatedHospitalAccess(self.storage, self.verifier, None, clock=self.clock)
+
+    def test_inbox_filters_multiple_cases_and_open_rechecks_assignment(self):
+        import json
+        second = 'd' * 32
+        for path, data in self.storage.snapshot().items():
+            if path.startswith(f'patients/{self.fixture.patient}/') or path == self.fixture.run_path:
+                self.fixture.put(json.loads(json.dumps(data).replace(self.run, second)), path.replace(self.run, second))
+        service = self.inbox_service()
+        status, reply = service.handle('hospital-a', {'action': 'cases'})
+        self.assertEqual(status, 200)
+        self.assertEqual({row['runId'] for row in reply['result']['cases']}, {self.run, second})
+        self.assertNotIn('patientLocation', str(reply['result']))
+        self.assertEqual(service.handle('hospital-b', {'action': 'cases'})[1]['result']['cases'], [])
+        self.assertEqual(service.handle('hospital-a', {'action': 'view_case', 'runId': second})[0], 200)
+        self.fixture.put({**self.storage.get(self.fixture.run_path).data, 'assignedHospital': self.b})
+        self.assertEqual(service.handle('hospital-a', {'action': 'view_case', 'runId': self.run})[0], 403)
+        self.assertEqual(service.handle('hospital-a', {'action': 'acknowledge', 'runId': self.run})[0], 403)
+        self.assertEqual(service.handle('hospital-b', {'action': 'view_case', 'runId': self.run})[0], 200)
+        self.assertEqual(service.handle('hospital-a', {'action': 'view_case', 'runId': '../unsafe'})[0], 400)
+
+    def test_inbox_discards_assignment_and_binding_changes_during_read(self):
+        original = HospitalDemoWorkflow.execute
+        def reassign(workflow, **fields):
+            result = original(workflow, **fields)
+            self.fixture.put({**self.storage.get(self.fixture.run_path).data, 'assignedHospital': self.b})
+            return result
+        service = self.inbox_service()
+        with patch.object(HospitalDemoWorkflow, 'execute', reassign):
+            self.assertEqual(service.handle('hospital-a', {'action': 'cases'})[1]['result']['cases'], [])
+        self.fixture.put(self.fixture.state())
+        def revoke(workflow, **fields):
+            result = original(workflow, **fields)
+            path = 'hospitalAccountBindings/hospital-a'
+            self.fixture.put({**self.storage.get(path).data, 'active': False}, path)
+            return result
+        with patch.object(HospitalDemoWorkflow, 'execute', revoke):
+            self.assertEqual(service.handle('hospital-a', {'action': 'cases'})[0], 403)
+
+    def test_all_run_directory_is_admin_only_and_guarded_without_selected_case(self):
+        service = self.inbox_service()
+        self.assertTrue(service.handle('admin-account', {'action': 'session'})[1]['result']['caseDiscovery'])
+        review = {'action': 'review', 'hospital': self.pending, 'value': 'approved'}
+        self.assertEqual(service.handle('hospital-a', review)[0], 403)
+        def revoke(_ops):
+            self.storage.fail_before_commit = None
+            self.fixture.put({'role': 'hospital', 'status': 'active'}, 'users/admin-account')
+        self.storage.fail_before_commit = revoke
+        self.assertEqual(service.handle('admin-account', review)[0], 403)
+        self.assertEqual(self.storage.get(f'hospitalDemoRegistrations/{self.pending}').data['status'], 'pending')
+        self.fixture.put({'role': 'admin', 'status': 'active'}, 'users/admin-account')
+        self.assertEqual(service.handle('admin-account', review)[0], 200)
+        self.assertEqual(service.handle('admin-account', {'action': 'registrations'})[0], 200)
+
+    def test_hospital_query_is_bounded_and_filters_binding_on_wire(self):
+        from ai.runtime.records.emulator_storage import EmulatorFirestoreStorage
+        adapter = EmulatorFirestoreStorage(project_id='demo-efrps-accounts', emulator_host='127.0.0.1:8280')
+        with patch.object(adapter, '_request', return_value=(200, [])) as request:
+            self.assertEqual(adapter.hospital_run_candidates(self.a), [])
+            query = request.call_args.kwargs['body']['structuredQuery']
+            self.assertEqual(query['limit'], 20)
+            self.assertEqual(query['from'], [{'collectionId': 'hospitalDemoRuns'}])
+            self.assertEqual(query['where']['fieldFilter']['value'], {'stringValue': self.a})
+            self.assertEqual(query['orderBy'][0], {'field': {'fieldPath': 'dispatchedAt'}, 'direction': 'ASCENDING'})
+            adapter.hospital_run_candidates(None)
+            self.assertNotIn('where', request.call_args.kwargs['body']['structuredQuery'])
+        for index in range(25):
+            run = f'{index:032x}'
+            self.fixture.put({'assignedHospital': self.a, 'dispatchedAt': None if index == 0 else '2026-11-09T10:00:00Z'},
+                             f'hospitalDemoRuns/{run}')
+        candidates = self.storage.hospital_run_candidates(self.a)
+        self.assertEqual(len(candidates), 20)
+        self.assertIsNone(candidates[0][1].data['dispatchedAt'])
+        self.assertTrue(all(doc.data['assignedHospital'] == self.a for _, doc in candidates))
+
+    def test_all_runs_launcher_is_explicit_and_rejects_namespace_or_run_overrides(self):
+        args = ['--real-auth', '--all-runs', '--auth-credentials', r'C:\outside\auth-reader.json']
+        self.assertIsNone(parse_args(args).run)
+        for extra in (['--shared-run'], ['--run', self.run], ['--all-runs']):
+            with self.assertRaises(Exception):
+                parse_args([*args, *extra])
+
 
 if __name__ == '__main__':
     unittest.main()

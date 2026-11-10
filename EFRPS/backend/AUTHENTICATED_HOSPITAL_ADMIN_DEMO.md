@@ -3,6 +3,10 @@
 Daily Windows command reference: [WINDOWS_CMD_STARTUP.txt](../WINDOWS_CMD_STARTUP.txt).
 Use this runbook for one-time account/binding setup and evidence boundaries.
 
+For the current assigned-emergency inbox, use `--all-runs` as documented in
+the November 10 implementation record below. The older `--run` mode remains
+available for reproducing a selected-case rehearsal.
+
 ## Current milestone — 2026-11-09
 
 The presentation menu's **Hospital / Admin** entry now uses existing Firebase
@@ -272,3 +276,83 @@ preserved. Hardware remains paused. The next development boundary is a
 hospital assigned-emergency list, removing the need to select one run in
 the launcher for normal hospital case discovery, with backend authorization
 on list and open. Manual tests remain paused at the user's request.
+
+## Assigned-emergency inbox implementation — 2026-11-10
+
+The 18275 launcher now accepts explicit `--all-runs` instead of a selected
+`--run`/`--shared-run`. With this mode, the presentation Hospital/Admin entry
+opens **Assigned emergencies** for Hospital and **Emergency overview** for
+Admin. No backend restart is required to discover a different saved run.
+Admin can manage pending registrations independently of any selected case.
+The old selected-run mode, existing patient/shared backend and live services
+are preserved; the agent did not restart them.
+
+The fixed `cases` action queries at most 20 `hospitalDemoRuns` candidates,
+filtering `assignedHospital` by the verified UID's binding for Hospital.
+Undispatched cases sort first, followed by dispatched timestamps, with
+document-name tie breaking. This is a bounded overview, not a full history
+or a chronological incident feed. Candidate workflow and completed-emergency
+validation still run, and waiting/ready monitoring fixtures are not incidents
+in the list. Invalid or no-longer-assigned candidates are omitted. Role/binding
+and included run versions are rechecked before returning. The summary contains
+run/incident IDs, assignment and saved response timestamps, without coordinates
+or contact details.
+
+`view_case` takes a validated run ID; its patient namespace is resolved from
+the saved run rather than caller paths. Opening and every hospital response
+reuse the current role/binding/assignment checks and guarded mutations.
+Selecting an old list row never grants access following handoff. Admin still
+cannot issue a hospital response or manually assign a case. Run-independent
+directory actions remain Admin-only with atomic role guards.
+
+The list polls every 15 seconds only while it is the current foreground route,
+and has **Reload emergencies** / **Open emergency** controls. Successful refresh
+retains the existing list while loading; failures clear it. Account/profile,
+tab and app-lifecycle changes discard the protected navigator. Open case
+details continue their existing access refresh. There is no new hospital
+background push, audible alert or ambulance telemetry in this milestone.
+The patient/shared worker still owns ongoing location and automatic routing;
+case reads can also advance expired offers. Starting 18275 alone does not
+replace the patient monitoring worker.
+
+Focused evidence: 16 Python fake checks passed, including five additions for
+multi-run assignment filtering, fresh-open denial after reassignment, late
+binding/assignment changes, run-independent Admin approval guards, bounded
+REST query shape and explicit launcher modes. The query check was rerun alone
+after adding undispatched-first ordering and a greater-than-20 candidate
+fixture; it passed. Eight mocked Flutter client/widget checks passed, including
+three additions for opening the selected case, denial clearing protected
+details, Admin directory without a selected case and late replies after
+sign-out. Scoped analysis of the four affected Dart files is clean after
+fixing three brace-style notices. None of these are real Firebase/emulator
+or physical-phone observations. Existing unrelated suites were not repeated.
+
+The updated presentation debug APK built once for these code changes and was
+copied to `frontend/build/app/outputs/flutter-apk/app-presentation-demo-debug.apk`.
+SHA-256: `dc40cdb11305c46674278a6e074793925f509944b5e2071279ec350ec7698d92`.
+Offline aapt confirmed package `com.example.efrps_mobile`, MainActivity,
+debug flag, minimum SDK 24 and target SDK 36. The agent did not install it.
+Generated binaries remain excluded from Git.
+
+When manual checks resume, restart only the known 18275 window with:
+
+```cmd
+cd /d "D:\BAHRIA\SEMESTER #07\Project - 1\EFRPS"
+set "FIRESTORE_EMULATOR_HOST=127.0.0.1:8280"
+set "FIREBASE_AUTH_EMULATOR_HOST="
+"C:\Users\muham\AppData\Local\Programs\Python\Python311\python.exe" -m ai.verification.serve_authenticated_hospital --real-auth --all-runs --auth-credentials "C:\Users\muham\.efrps-secrets\efrps-development-auth-reader.json"
+```
+
+Expected: `authenticated_hospital_ready port=18275 run_id=all`. Install the
+updated named presentation APK manually and retain the existing 18275 phone
+mapping. An assigned Hospital account should discover the saved case in its
+list and reopen its ID/dispatch details. A second hospital should see only
+its own cases; do not interpret an empty list as a complete history. These
+new physical-device checks are pending, not required from the user now.
+No new real Auth request, credential read, send, install, production write,
+service change or saved-data mutation was performed by the agent.
+
+Next development boundary: connect the presentation patient's existing real
+account/profile and caretaker relationship to monitoring, replacing the
+remaining fictional patient identity step. Hardware stays paused. Hospital
+background delivery and production-wide authorization remain separate work.

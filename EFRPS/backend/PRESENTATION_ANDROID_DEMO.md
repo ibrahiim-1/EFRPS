@@ -426,3 +426,22 @@ Existing automated checks/build are reused. Hardware remains paused.
 
 Next development boundary: discover assigned hospital emergencies through
 an authorized list, rather than restarting the backend with a selected run.
+
+### Hospital assigned-emergency inbox — 2026-11-10
+
+With the 18275 backend's new `--all-runs` mode, Hospital/Admin opens an
+authorized bounded case list instead of one operator-selected incident.
+Hospital sees its own current assignments and opens each through a fresh
+access check; Admin can manage registrations without selecting a case.
+The overview prioritizes undispatched cases, is limited to 20 candidates
+and refreshes every 15 seconds while open. It adds no background hospital
+push or new provider send. Existing single-run startup remains compatible.
+
+Sixteen Python fake checks and eight mocked Flutter checks passed; affected
+Dart analysis is clean. User-reported Admin/Hospital A phone results above
+apply to the prior single-run build, not this new inbox. Manual checks are
+paused at the user's request. Startup, limits and the next patient-account
+integration boundary are recorded in the [inbox runbook](AUTHENTICATED_HOSPITAL_ADMIN_DEMO.md#assigned-emergency-inbox-implementation--2026-11-10).
+The named presentation APK was rebuilt once; SHA-256 is
+`dc40cdb11305c46674278a6e074793925f509944b5e2071279ec350ec7698d92`.
+It has not been installed or phone-tested by the agent.
