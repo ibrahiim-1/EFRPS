@@ -6,9 +6,10 @@ startup from optional fresh/live-delivery rehearsals and APK installation.
 
 The debug entry point `frontend/lib/main_presentation_demo.dart` opens one
 menu for Patient monitoring, caretaker alerts and Hospital/Admin. It uses
-one Firebase account scope for the lifetime of the app. Changing menu
+one default Firebase account scope for Caretaker/Hospital and a separate
+Patient session (see the November 10 Patient update below). Changing menu
 screens preserves the signed-in account and caretaker alert listeners.
-Patient remains a fictional emulator role. The current Hospital/Admin entry
+Patient now uses real login with local role/link/run authority. The Hospital/Admin entry
 uses existing Firebase login and the separate authenticated backend on 18275;
 its role/binding authority and incident data are still local emulator fixtures.
 
@@ -445,3 +446,22 @@ integration boundary are recorded in the [inbox runbook](AUTHENTICATED_HOSPITAL_
 The named presentation APK was rebuilt once; SHA-256 is
 `dc40cdb11305c46674278a6e074793925f509944b5e2071279ec350ec7698d92`.
 It has not been installed or phone-tested by the agent.
+
+### Real Patient UID and caretaker-link monitoring — 2026-11-10
+
+Patient monitoring now requires an existing Patient login/live profile and uses
+a separate named Auth session, keeping the caretaker login/enrollment intact
+on the same phone. Its fixed bearer API shares 18275 in `--all-runs` mode and
+rechecks Patient/Caretaker profiles, exact active local link and current run.
+The processor incident belongs to the actual Patient UID; it is no longer a
+new fictional patient created for each run. A saved incident mapping connects
+caretaker hospital-response reads and the Hospital inbox to that same case.
+
+Roles/links/incidents are still operator emulator fixtures, not production
+relationship verification. Hardware stays paused and falls remain synthetic.
+Seven new Python fake checks, 22 affected Python checks and 14 scoped mocked
+Flutter checks passed; scoped analysis is clean. The APK built after resolving
+missing direct native Firebase Auth compile references with the existing SDK
+version. New SHA-256: `3724b3b898ceed0b41f8ba4a5994ea28dae4711ce9107d22b962e718f6f52274`.
+No new phone/live delivery result is claimed. Setup, independent-session
+limitations and concise manual steps are in the [Patient monitoring runbook](AUTHENTICATED_PATIENT_MONITORING_DEMO.md).

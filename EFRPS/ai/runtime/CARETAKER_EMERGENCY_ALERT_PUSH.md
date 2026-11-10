@@ -1807,3 +1807,24 @@ The original failure cause, independent background receipt/open and ordinary
 sign-out/reopen are still unverified. Next, enroll a fresh binding and inspect
 it before preparing a distinct fixture for one background notification test.
 See the recovery section of `backend/AUTHENTICATED_EMERGENCY_ANDROID_DEMO.md`.
+
+### Account-owned Patient monitoring integration — 2026-11-10
+
+The presentation Patient entry now uses a separate named Firebase Auth session,
+preserving default Caretaker login/enrollment on one phone. A new bearer Patient
+API on 18275 verifies current local role, exact caretaker link and run binding.
+Operator preparation borrows an existing Patient UID/local relationship instead
+of creating an `emu_emergency_...` identity. The real processor's one incident
+feeds the existing push, email and hospital paths; fixed per-patient incident
+mappings support the caretaker hospital-status projection. No new provider or
+automatic retry policy was introduced. Roles/links remain emulator fixtures,
+not production relationship verification; the old privileged operator backend
+remains a separate trust boundary. Hardware remains paused.
+
+Seven new Patient Python fake checks, 22 affected Python compatibility checks
+and 14 mocked Flutter checks passed in focused runs; analysis is clean and an
+updated debug APK built. Fake delivery/processor evidence is not phone receipt,
+real named-session persistence or live Firebase/link evidence. No new agent
+key/OAuth/provider/emulator/phone operation occurred. See
+`backend/AUTHENTICATED_PATIENT_MONITORING_DEMO.md` for exact setup, test evidence,
+current limits and the next manual boundary.

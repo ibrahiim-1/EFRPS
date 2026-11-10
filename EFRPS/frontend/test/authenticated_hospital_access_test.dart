@@ -11,7 +11,10 @@ import 'package:efrps_mobile/core/push/push_registration_credentials.dart';
 import 'package:efrps_mobile/features/authenticated_enrollment_demo/authenticated_enrollment_demo_config.dart';
 import 'package:efrps_mobile/features/authenticated_enrollment_demo/authenticated_enrollment_demo_scope.dart';
 import 'package:efrps_mobile/features/hospital/presentation/authenticated_hospital_admin_page.dart';
+import 'package:efrps_mobile/features/patient/presentation/authenticated_patient_monitoring_page.dart';
+import 'package:efrps_mobile/features/patient/presentation/patient_monitoring_session.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'support/fake_account_profile_service.dart';
 import 'support/fake_auth_service.dart';
@@ -192,7 +195,227 @@ class _Harness {
   }
 }
 
+class _PatientClient implements HospitalAccessClient {
+  final calls = <Map<String, Object?>>[];
+  bool deny = false;
+  Completer<HospitalAccessReply>? pending;
+  HospitalAccessReply reply({bool session = true}) {
+    final incident = <String, dynamic>{
+      'runId': _run,
+      'incidentId': 'b' * 64,
+      'emergencyReason': 'EMERGENCY_USER_REQUESTED',
+      'assignedHospital': null,
+      'acknowledgedAt': null,
+      'preparingAt': null,
+      'dispatchedAt': null,
+      'locationStatus': 'pending',
+      'monitoringStatus': 'waiting',
+      'hospitalOptions': [],
+    };
+    return HospitalAccessReply(
+      context: const HospitalAccessContext(
+        uid: _uid,
+        role: AccountRole.patient,
+      ),
+      result: session
+          ? {
+              'patientId': _uid,
+              'caretakerUid': 'linked-caretaker',
+              'caretakerName': 'Linked Caretaker',
+              'linkId': 'rel-existing-link',
+              'runId': _run,
+              'incident': incident,
+            }
+          : incident,
+    );
+  }
+
+  @override
+  Future<HospitalAccessReply> request({
+    required String uid,
+    required Map<String, Object?> body,
+    HospitalAccessContext? expected,
+  }) async {
+    calls.add(body);
+    if (deny) throw const HospitalAccessFailure(403);
+    if (pending != null) return pending!.future;
+    return reply(session: body['action'] == 'session');
+  }
+}
+
 void main() {
+  testWidgets(
+    'patient signout leaves the independent caretaker session signed in',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final patient = _Harness(AccountRole.patient);
+      final caretaker = _Harness(AccountRole.caretaker);
+      addTearDown(patient.dispose);
+      addTearDown(caretaker.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AuthenticatedPatientMonitoringPage(
+            scope: PatientMonitoringSession.borrow(patient.scope),
+            client: _PatientClient(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sign out of Patient'));
+      await tester.pumpAndSettle();
+      expect(patient.scope.authSession.currentIdentity, null);
+      expect(caretaker.scope.authSession.currentIdentity?.uid, _uid);
+      expect(
+        find.text('Patient login — existing accounts only'),
+        findsOneWidget,
+      );
+    },
+  );
+  test(
+    'patient bearer transport uses fixed endpoint and refuses a Hospital role',
+    () async {
+      final credentials = _Credentials();
+      final transport = _Transport();
+      transport.response['role'] = 'patient';
+      transport.response['hospitalId'] = null;
+      transport.response['result'] = {'runId': _run};
+      final client = HttpHospitalAccessClient(
+        credentials: credentials,
+        transport: transport,
+        patientMonitoring: true,
+      );
+      expect(
+        (await client.request(
+          uid: _uid,
+          body: {'action': 'session'},
+        )).context.role,
+        AccountRole.patient,
+      );
+      expect(
+        transport.requests.single.url.toString(),
+        'http://127.0.0.1:18275/v1/patient-monitoring',
+      );
+      expect(credentials.credential.released, true);
+      transport.response['role'] = 'hospital';
+      transport.response['hospitalId'] = _hospital;
+      await expectLater(
+        client.request(uid: _uid, body: {'action': 'session'}),
+        throwsA(isA<HospitalAccessFailure>()),
+      );
+    },
+  );
+
+  testWidgets(
+    'patient sees exact caretaker link and native start is bound to account',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final h = _Harness(AccountRole.patient);
+      final client = _PatientClient();
+      addTearDown(h.dispose);
+      const channel = MethodChannel('efrps/demo_patient_location');
+      final native = <MethodCall>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+        call,
+      ) async {
+        native.add(call);
+        return call.method == 'currentLocation'
+            ? {'status': 'unavailable'}
+            : null;
+      });
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          channel,
+          null,
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AuthenticatedPatientMonitoringPage(
+            scope: PatientMonitoringSession.borrow(h.scope),
+            client: client,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Linked caretaker: Linked Caretaker'),
+        findsOneWidget,
+      );
+      expect(
+        client.calls.where((body) => body['action'] == 'view').first['runId'],
+        _run,
+      );
+      expect(
+        client.calls.every(
+          (body) => !body.containsKey('actor') && !body.containsKey('ownerUid'),
+        ),
+        true,
+      );
+      final start = find.text('Start monitoring');
+      await tester.ensureVisible(start);
+      await tester.tap(start);
+      await tester.pumpAndSettle();
+      expect(
+        native
+            .singleWhere((call) => call.method == 'startMonitoring')
+            .arguments,
+        {'runId': _run, 'ownerUid': _uid},
+      );
+      await h.scope.authSession.signOut();
+      await tester.pumpAndSettle();
+      expect(
+        native.singleWhere((call) => call.method == 'stopMonitoring').arguments,
+        {'ownerUid': _uid},
+      );
+      expect(find.textContaining('Linked caretaker:'), findsNothing);
+      expect(
+        find.text('Patient login — existing accounts only'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'revoked patient link clears details and late session cannot restore them',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final h = _Harness(AccountRole.patient);
+      final client = _PatientClient();
+      addTearDown(h.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AuthenticatedPatientMonitoringPage(
+            scope: PatientMonitoringSession.borrow(h.scope),
+            client: client,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Linked caretaker:'), findsOneWidget);
+      client.deny = true;
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Patient monitoring unavailable.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Linked caretaker:'), findsNothing);
+      client.deny = false;
+      client.pending = Completer<HospitalAccessReply>();
+      await tester.tap(find.text('Check patient monitoring access'));
+      await tester.pump();
+      await h.scope.authSession.signOut();
+      await tester.pumpAndSettle();
+      client.pending!.complete(client.reply());
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Linked caretaker:'), findsNothing);
+      expect(
+        find.text('Patient login — existing accounts only'),
+        findsOneWidget,
+      );
+    },
+  );
+
   test(
     'bearer client checks owner/context, releases credentials and never sends actor',
     () async {

@@ -57,6 +57,7 @@ class HospitalEmulatorDemoPage extends StatefulWidget {
     this.fixedActor,
     this.authenticatedSend,
     this.accountLabel,
+    this.monitoringOwnerUid,
   }) : assert(initialActor == 'admin' || initialActor == 'patient');
   final PushBridgeTransport transport;
   final String initialActor;
@@ -64,6 +65,7 @@ class HospitalEmulatorDemoPage extends StatefulWidget {
   final bool patientOnly;
   final String? fixedActor;
   final String? accountLabel;
+  final String? monitoringOwnerUid;
   final Future<PushBridgeResponse> Function(Map<String, Object?>)?
   authenticatedSend;
 
@@ -150,10 +152,12 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
     });
     String? message;
     try {
-      await _locationChannel.invokeMethod<void>(
-        start ? 'startMonitoring' : 'stopMonitoring',
-        {'runId': runId},
-      );
+      await _locationChannel
+          .invokeMethod<void>(start ? 'startMonitoring' : 'stopMonitoring', {
+            'runId': runId,
+            if (widget.monitoringOwnerUid != null)
+              'ownerUid': widget.monitoringOwnerUid,
+          });
       message = start ? null : 'Monitoring stopped on this phone.';
     } on PlatformException catch (error) {
       message = error.message ?? 'Android could not change monitoring.';

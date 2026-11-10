@@ -6,7 +6,7 @@ Firestore role verification. The selected verifier supplies identity only.
 
 from .errors import PublicationValidationError
 from .hospital_demo_directory import HospitalDemoDirectory, HospitalDemoRefused
-from .hospital_demo_workflow import HospitalDemoWorkflow
+from .hospital_demo_workflow import HospitalDemoWorkflow, stored_run_workflow
 from .production_auth_verifier import ProductionAuthRejected, PRODUCTION_AUTH_PROJECT_ID
 from .storage import PreconditionFailed, WriteOp
 from .validation import require_safe_patient_id
@@ -45,7 +45,14 @@ class _GuardedStorage:
             raise HospitalDemoRefused('access_denied', 403)
         guards = []
         for path, observed in self.guards.items():
-            fields = ('role', 'status') if path.startswith('users/') else tuple(observed.data)
+            if path.startswith('users/'):
+                fields = ('role', 'status')
+            elif path.startswith('patientLinkState/'):
+                fields = ('patientId', 'phase', 'activeLinkId', 'activeCaretakerId')
+            elif path.startswith('relationships/'):
+                fields = ('linkId', 'patientId', 'caretakerId', 'status')
+            else:
+                fields = tuple(observed.data)
             guards.append(WriteOp(path, {field: observed.data[field] for field in fields},
                                   expected_version=observed.version, merge_fields=fields))
         try:
@@ -73,16 +80,7 @@ class AuthenticatedHospitalAccess:
             if run_id != self.run:
                 raise HospitalDemoRefused('run_changed', 409)
             return HospitalDemoWorkflow(storage, run_id, clock=self.clock, shared_emergency=self.shared)
-        # Namespace comes from the authoritative saved run, never a caller patient path.
-        HospitalDemoWorkflow(storage, run_id, clock=self.clock)
-        stored = storage.get(f'hospitalDemoRuns/{run_id}')
-        if stored is None or stored.data.get('runId') != run_id:
-            raise HospitalDemoRefused('access_denied', 403)
-        patient = stored.data.get('patientId')
-        if patient not in (f'emu_emergency_{run_id}', f'emu_hospital_{run_id}'):
-            raise HospitalDemoRefused('access_denied', 403)
-        return HospitalDemoWorkflow(storage, run_id, clock=self.clock,
-                                    shared_emergency=patient == f'emu_emergency_{run_id}')
+        return stored_run_workflow(storage, run_id, clock=self.clock)
 
     def _cases(self, guarded, role, hospital):
         cases, observed = [], {}

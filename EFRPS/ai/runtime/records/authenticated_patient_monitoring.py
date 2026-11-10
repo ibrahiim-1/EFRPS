@@ -1,0 +1,88 @@
+"""Real verified patient UID; local emulator role, exact link and run authority.
+
+No HTTP role/link creation, arbitrary patient selector or fall-trigger endpoint.
+"""
+
+from types import SimpleNamespace
+
+from .authenticated_hospital_access import _GuardedStorage
+from .caretaker_emergency_alert_push import locked_relationship_still_authorizes
+from .errors import PublicationValidationError
+from .hospital_demo_directory import HospitalDemoRefused
+from .hospital_demo_workflow import stored_run_workflow
+from .production_auth_verifier import ProductionAuthRejected, PRODUCTION_AUTH_PROJECT_ID
+from .validation import require_safe_patient_id
+
+
+def patient_link(storage, uid):
+    uid = require_safe_patient_id(uid)
+    state = storage.get(f'patientLinkState/{uid}')
+    if state is None:
+        raise HospitalDemoRefused('caretaker_link_required', 403)
+    link, caretaker = state.data.get('activeLinkId'), state.data.get('activeCaretakerId')
+    if not locked_relationship_still_authorizes(storage, patient_id=uid, caretaker_id=caretaker, link_id=link):
+        raise HospitalDemoRefused('caretaker_link_required', 403)
+    guards = {}
+    for path in (f'users/{uid}', f'users/{caretaker}', f'patientLinkState/{uid}', f'relationships/{link}'):
+        observed = storage.get(path)
+        if observed is None:
+            raise HospitalDemoRefused('access_denied', 403)
+        guards[path] = observed
+    # The observations themselves must describe the exact relationship just checked.
+    observed_storage = SimpleNamespace(get=guards.get)
+    if not locked_relationship_still_authorizes(observed_storage, patient_id=uid, caretaker_id=caretaker, link_id=link):
+        raise HospitalDemoRefused('access_denied', 403)
+    return caretaker, link, guards
+
+
+class AuthenticatedPatientMonitoring:
+    def __init__(self, storage, verifier, *, clock):
+        self.storage, self.verifier, self.clock = storage, verifier, clock
+
+    def handle(self, id_token, body):
+        try:
+            uid = require_safe_patient_id(self.verifier.verify(id_token).uid)
+            if not isinstance(body, dict):
+                raise HospitalDemoRefused('invalid_request')
+            action = body.get('action')
+            fields = {'session': {'action'}, 'view': {'action', 'runId'}, **{
+                action: {'action', 'runId', 'location'} for action in
+                ('location', 'monitoring_ready', 'monitoring_health', 'monitoring_location')
+            }}
+            if not isinstance(action, str) or set(body) != fields.get(action):
+                raise HospitalDemoRefused('invalid_request')
+            caretaker, link, guards = patient_link(self.storage, uid)
+            path = f'patientMonitoringBindings/{uid}'
+            binding = self.storage.get(path)
+            if (binding is None or set(binding.data) != {'schemaVersion', 'ownerUid', 'runId', 'linkId', 'active'}
+                    or type(binding.data['schemaVersion']) is not int or binding.data['schemaVersion'] != 1
+                    or binding.data['ownerUid'] != uid or binding.data['active'] is not True
+                    or binding.data['linkId'] != link):
+                raise HospitalDemoRefused('monitoring_run_required', 403)
+            run = binding.data['runId']
+            if action != 'session' and body['runId'] != run:
+                raise HospitalDemoRefused('run_changed', 409)
+            guards[path] = binding
+            guarded = _GuardedStorage(self.storage, guards)
+            workflow = stored_run_workflow(guarded, run, clock=self.clock)
+            current = guarded.get(workflow.path)
+            if (current is None or workflow.patient_id != uid or current.data.get('patientAccountUid') != uid
+                    or current.data.get('sourceLinkId') != link):
+                raise HospitalDemoRefused('access_denied', 403)
+            incident = workflow.execute(actor='patient', action='view' if action == 'session' else action,
+                                        run_id=run, location=body.get('location'))
+            guarded.check()
+            result = incident
+            if action == 'session':
+                name = guards[f'users/{caretaker}'].data.get('displayName', caretaker)
+                result = {'patientId': uid, 'caretakerUid': caretaker, 'linkId': link,
+                          'caretakerName': name if isinstance(name, str) and 0 < len(name) <= 100 else caretaker,
+                          'runId': run, 'incident': incident}
+            return 200, {'schemaVersion': 1, 'projectId': PRODUCTION_AUTH_PROJECT_ID, 'ownerUid': uid,
+                         'role': 'patient', 'hospitalId': None, 'result': result}
+        except ProductionAuthRejected:
+            return 401, {'error': 'unauthenticated'}
+        except HospitalDemoRefused as exc:
+            return exc.status, {'error': str(exc)}
+        except (PublicationValidationError, KeyError, TypeError, ValueError):
+            return 403, {'error': 'access_denied'}

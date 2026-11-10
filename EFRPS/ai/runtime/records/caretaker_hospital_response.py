@@ -35,12 +35,28 @@ def read_caretaker_hospital_response(storage, *, patient_id, fall_document_id):
     information is not a claim that a hospital was assigned or accepted.
     """
     match = _PATIENT.fullmatch(patient_id)
-    if match is None:
-        return None, []
-    run_id = match.group(1)
+    mapping_observations = []
+    if match is not None:
+        run_id = match.group(1)
+    else:
+        from .validation import require_safe_patient_id
+        from .fall_response import require_safe_document_id
+        require_safe_patient_id(patient_id)
+        require_safe_document_id(fall_document_id, field='fallDocumentId')
+        mapping_path = f'patients/{patient_id}/hospitalIncidentRuns/{fall_document_id}'
+        mapping = storage.get(mapping_path)
+        mapping_observations.append((mapping_path, None if mapping is None else mapping.version))
+        if mapping is None:
+            return None, mapping_observations
+        if (set(mapping.data) != {'patientId', 'fallDocumentId', 'runId'}
+                or mapping.data['patientId'] != patient_id or mapping.data['fallDocumentId'] != fall_document_id
+                or not isinstance(mapping.data['runId'], str)
+                or re.fullmatch(r'[a-f0-9]{32}', mapping.data['runId']) is None):
+            raise PublicationValidationError('Invalid account incident mapping.')
+        run_id = mapping.data['runId']
     path = f'hospitalDemoRuns/{run_id}'
     stored = storage.get(path)
-    observations = [(path, None if stored is None else stored.version)]
+    observations = [*mapping_observations, (path, None if stored is None else stored.version)]
     if stored is None:
         return None, observations
     data = stored.data

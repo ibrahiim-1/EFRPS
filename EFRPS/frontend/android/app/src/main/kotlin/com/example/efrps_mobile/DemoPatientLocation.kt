@@ -21,10 +21,17 @@ internal class DemoPatientLocation(private val activity: Activity, messenger: Bi
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "currentLocation" -> requestPermissionOrCapture(result)
-                "startMonitoring" -> startMonitoring(call.argument<String>("runId"), result)
+                "startMonitoring" -> startMonitoring(call.argument<String>("runId"), call.argument<String>("ownerUid"), result)
                 "stopMonitoring" -> {
-                    activity.stopService(Intent(activity, DemoHospitalMonitoringService::class.java))
-                    result.success(null)
+                    val owner = call.argument<String>("ownerUid")
+                    try {
+                        val intent = Intent(activity, DemoHospitalMonitoringService::class.java)
+                        if (owner == null) activity.stopService(intent)
+                        else activity.startService(intent.setAction("efrps.stop_demo_monitoring").putExtra("ownerUid", owner))
+                        result.success(null)
+                    } catch (_: IllegalStateException) {
+                        result.error("stop_unavailable", "Monitoring will stop when its account check completes.", null)
+                    }
                 }
                 "openIncidentLocation" -> {
                     val latitude = call.argument<Number>("latitude")?.toDouble()
@@ -50,7 +57,7 @@ internal class DemoPatientLocation(private val activity: Activity, messenger: Bi
         }
     }
 
-    private fun startMonitoring(runId: String?, result: MethodChannel.Result) {
+    private fun startMonitoring(runId: String?, ownerUid: String?, result: MethodChannel.Result) {
         val manager = activity.getSystemService(LocationManager::class.java)
         if (runId == null || !DEMO_RUN_ID.matches(runId)) {
             result.error("invalid_run", "Start a fresh demo monitoring run.", null)
@@ -60,9 +67,12 @@ internal class DemoPatientLocation(private val activity: Activity, messenger: Bi
             result.error("location_required", "Enable Location and allow it while using the app.", null)
         } else {
             try {
+                // Do not reuse a previous account/run's service after switching login.
+                activity.stopService(Intent(activity, DemoHospitalMonitoringService::class.java))
                 ContextCompat.startForegroundService(
                     activity,
-                    Intent(activity, DemoHospitalMonitoringService::class.java).putExtra("runId", runId),
+                    Intent(activity, DemoHospitalMonitoringService::class.java).putExtra("runId", runId)
+                        .putExtra("ownerUid", ownerUid),
                 )
                 result.success(null)
             } catch (_: IllegalStateException) {

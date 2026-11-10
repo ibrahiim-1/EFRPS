@@ -12,6 +12,7 @@ import 'package:efrps_mobile/core/push/push_registration_credentials.dart';
 import 'package:efrps_mobile/features/authenticated_enrollment_demo/authenticated_enrollment_demo_config.dart';
 import 'package:efrps_mobile/features/authenticated_enrollment_demo/authenticated_enrollment_demo_scope.dart';
 import 'package:efrps_mobile/features/presentation_demo/presentation_demo_app.dart';
+import 'package:efrps_mobile/features/patient/presentation/patient_monitoring_session.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -119,7 +120,7 @@ class _Harness {
 
 void main() {
   testWidgets(
-    'menu preserves caretaker session and keeps monitoring across tabs',
+    'menu preserves caretaker session and blocks patient monitoring for that role',
     (tester) async {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       final h = _Harness();
@@ -139,13 +140,20 @@ void main() {
         ),
       );
       await tester.pumpWidget(
-        PresentationDemoApp(scope: h.scope, hospitalTransport: h.hospital),
+        PresentationDemoApp(
+          scope: h.scope,
+          hospitalTransport: h.hospital,
+          patientSession: PatientMonitoringSession.borrow(h.scope),
+        ),
       );
       await tester.pumpAndSettle();
       await tester.tap(find.text('Patient monitoring'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Start monitoring'));
-      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('An existing active Patient account'),
+        findsOneWidget,
+      );
+      expect(find.text('Start monitoring'), findsNothing);
       await tester.tap(find.byTooltip('Back to demo menu'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Caretaker alerts'));
@@ -159,9 +167,8 @@ void main() {
       await tester.tap(find.text('Hospital / Admin'));
       await tester.pumpAndSettle();
       await tester.pump(const Duration(seconds: 3));
-      expect(nativeCalls, ['startMonitoring']);
-      expect(h.hospital.actors, contains('patient'));
-      expect(h.hospital.actors, isNot(contains('admin')));
+      expect(nativeCalls, isEmpty);
+      expect(h.hospital.actors, isEmpty);
       expect(
         find.textContaining('An existing active Hospital or Admin account'),
         findsOneWidget,
@@ -188,6 +195,7 @@ void main() {
           PresentationDemoApp(
             key: ValueKey(initialTap),
             scope: h.scope,
+            patientSession: PatientMonitoringSession.borrow(h.scope),
             hospitalTransport: h.hospital,
           ),
         );

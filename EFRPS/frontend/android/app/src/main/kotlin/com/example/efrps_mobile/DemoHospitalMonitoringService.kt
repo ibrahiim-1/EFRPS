@@ -21,6 +21,11 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import com.google.android.gms.tasks.Tasks
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.FirebaseApp
 
 internal val DEMO_RUN_ID = Regex("[a-f0-9]{32}")
 
@@ -30,6 +35,8 @@ internal class DemoHospitalMonitoringService : Service() {
     private val network = Executors.newSingleThreadExecutor()
     private val fix by lazy { DemoLocationFix(this) }
     private var runId: String? = null
+    private var ownerUid: String? = null
+    private val authorityLost = AtomicBoolean(false)
     private var announced = false
     private var pendingLocation: Map<String, Any>? = null
     private var pendingHealth: Map<String, Any>? = null
@@ -45,7 +52,8 @@ internal class DemoHospitalMonitoringService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == STOP) {
-            stopSelf()
+            val requestedOwner = intent.getStringExtra("ownerUid")
+            if (requestedOwner == null || runId == null || requestedOwner == ownerUid) stopSelf()
             return START_NOT_STICKY
         }
         if (runId != null) return START_NOT_STICKY
@@ -71,6 +79,7 @@ internal class DemoHospitalMonitoringService : Service() {
             return START_NOT_STICKY
         }
         runId = requested
+        ownerUid = intent?.getStringExtra("ownerUid")
         handler.postDelayed({ stopSelf() }, SESSION_MS)
         poll()
         return START_NOT_STICKY
@@ -125,9 +134,13 @@ internal class DemoHospitalMonitoringService : Service() {
         else if (health != null) request.put("location", JSONObject(health))
         network.execute {
             val posted = post(request)
-            val response = posted ?: post(JSONObject().put("actor", "patient").put("action", "view"))
+            val response = posted ?: if (!authorityLost.get()) post(JSONObject().put("actor", "patient").put("action", "view")) else null
             handler.post {
                 if (runId != id) return@post
+                if (authorityLost.get()) {
+                    stopSelf()
+                    return@post
+                }
                 if (response != null) {
                     if (response.optString("runId") != id || response.optString("locationStatus") == "captured" ||
                         response.optBoolean("monitoringSessionExpired")
@@ -190,7 +203,27 @@ internal class DemoHospitalMonitoringService : Service() {
     }
 
     private fun post(request: JSONObject): JSONObject? = runCatching {
-        val connection = URL("http://127.0.0.1:18274/v1/hospital-demo")
+        val owner = ownerUid
+        val auth = if (owner != null) runCatching {
+            FirebaseAuth.getInstance(FirebaseApp.getInstance("efrps-patient-monitoring"))
+        }.getOrNull() else null
+        val user = auth?.currentUser
+        if (owner != null && (user?.uid != owner || auth?.app?.options?.projectId != "efrps-development-35b58")) {
+            authorityLost.set(true)
+            return@runCatching null
+        }
+        val token = if (owner != null) Tasks.await(user!!.getIdToken(false), 3, TimeUnit.SECONDS).token else null
+        if (owner != null && (token.isNullOrEmpty() || auth?.currentUser?.uid != owner)) {
+            authorityLost.set(true)
+            return@runCatching null
+        }
+        val outgoing = JSONObject(request.toString())
+        if (owner != null) {
+            outgoing.remove("actor")
+            outgoing.put("runId", runId)
+        }
+        val connection = URL(if (owner != null) "http://127.0.0.1:18275/v1/patient-monitoring"
+            else "http://127.0.0.1:18274/v1/hospital-demo")
             .openConnection(java.net.Proxy.NO_PROXY) as HttpURLConnection
         try {
             connection.instanceFollowRedirects = false
@@ -199,12 +232,32 @@ internal class DemoHospitalMonitoringService : Service() {
             connection.requestMethod = "POST"
             connection.doOutput = true
             connection.setRequestProperty("Content-Type", "application/json")
-            val body = request.toString().toByteArray(Charsets.UTF_8)
+            if (token != null) connection.setRequestProperty("Authorization", "Bearer $token")
+            val body = outgoing.toString().toByteArray(Charsets.UTF_8)
             connection.setFixedLengthStreamingMode(body.size)
             connection.outputStream.use { it.write(body) }
-            if (connection.responseCode == 200) {
-                connection.inputStream.bufferedReader().use { JSONObject(it.readText()) }
-            } else null
+            if (owner != null && connection.responseCode in listOf(401, 403, 409)) authorityLost.set(true)
+            if (connection.responseCode != 200) return@runCatching null
+            val response = connection.inputStream.use { stream ->
+                val bytes = ByteArray(65537)
+                var count = 0
+                while (count < bytes.size) {
+                    val read = stream.read(bytes, count, bytes.size - count)
+                    if (read < 0) break
+                    count += read
+                }
+                if (count > 65536) return@runCatching null
+                JSONObject(String(bytes, 0, count, Charsets.UTF_8))
+            }
+            if (owner == null) response else {
+                if (auth?.currentUser?.uid != owner || response.optString("ownerUid") != owner ||
+                    response.optString("projectId") != "efrps-development-35b58" || response.optString("role") != "patient" ||
+                    response.optInt("schemaVersion") != 1 || !response.isNull("hospitalId")
+                ) {
+                    authorityLost.set(true)
+                    null
+                } else response.optJSONObject("result")
+            }
         } finally {
             connection.disconnect()
         }

@@ -12,6 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from ai.runtime.records.authenticated_hospital_access import AuthenticatedHospitalAccess
+from ai.runtime.records.authenticated_patient_monitoring import AuthenticatedPatientMonitoring
 from ai.runtime.records.emulator_storage import EmulatorFirestoreStorage
 from ai.runtime.records.fall_response import SystemUtcClock
 from ai.runtime.records.hospital_demo_workflow import HospitalDemoWorkflow
@@ -22,6 +23,7 @@ from ai.verification import serve_authenticated_enrollment as enrollment
 
 PORT = 18275
 PATH = '/v1/hospital-access'
+PATIENT_PATH = '/v1/patient-monitoring'
 
 
 @dataclass(frozen=True)
@@ -58,7 +60,7 @@ class HospitalAccessHandler(BaseHTTPRequestHandler):
         self._send(404, {'error': 'not_found'})
 
     def do_POST(self):
-        if self.path != PATH:
+        if self.path not in (PATH, PATIENT_PATH):
             self._send(404, {'error': 'not_found'})
             return
         try:
@@ -76,7 +78,11 @@ class HospitalAccessHandler(BaseHTTPRequestHandler):
             body = json.loads(raw)
             if len(raw) != length or not isinstance(body, dict):
                 raise ValueError
-            status, result = self.server.service.handle(auth[0][7:], body)
+            service = self.server.service if self.path == PATH else getattr(self.server, 'patient_service', None)
+            if service is None:
+                self._send(404, {'error': 'not_found'})
+                return
+            status, result = service.handle(auth[0][7:], body)
         except (ValueError, RecursionError):
             self._send(400, {'error': 'invalid_request'})
         except Exception:
@@ -140,6 +146,8 @@ def main(argv=None):
             verifier = ProductionFirebaseIdTokenVerifier(credentials.Certificate(info))
             server.service = AuthenticatedHospitalAccess(storage, verifier, plan.run, clock=clock.now,
                                                          shared_emergency=plan.shared)
+            if plan.run is None:
+                server.patient_service = AuthenticatedPatientMonitoring(storage, verifier, clock=clock.now)
             print(f'authenticated_hospital_ready port={PORT} run_id={plan.run or "all"}', flush=True)
             print('identity=real_firebase role_source=operator_emulator_fixture not_production_role_verification no_send', flush=True)
             try:

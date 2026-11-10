@@ -82,13 +82,21 @@ def _synthetic_engine(patient, run_id):
     return engine
 
 
-def prepare_fixture(storage, *, uid, clock, state_root=STATE_ROOT, run_id=None, engine_for_patient=None):
+def prepare_fixture(storage, *, uid, clock, state_root=STATE_ROOT, run_id=None, engine_for_patient=None,
+                    patient_uid=None):
     uid = require_caretaker_uid(uid)
-    _single_registration(storage, uid)
+    if patient_uid is None:
+        _single_registration(storage, uid)
+    else:
+        from ai.runtime.records.authenticated_patient_monitoring import patient_link
+        caretaker, existing_link, _ = patient_link(storage, patient_uid)
+        if caretaker != uid:
+            raise DemoRefused('uid_mismatch')
     run_id = uuid.uuid4().hex if run_id is None else run_id
     run = _run_path(state_root, run_id)
     run.mkdir(parents=True, exist_ok=False)
-    patient, link = f'emu_emergency_{run_id}', f'rel_emergency_{run_id}'
+    patient = f'emu_emergency_{run_id}' if patient_uid is None else patient_uid
+    link = f'rel_emergency_{run_id}' if patient_uid is None else existing_link
     engine = (
         _synthetic_engine(patient, run_id)
         if engine_for_patient is None else engine_for_patient(patient)
@@ -100,17 +108,18 @@ def prepare_fixture(storage, *, uid, clock, state_root=STATE_ROOT, run_id=None, 
     ):
         raise DemoRefused('demo_not_ready')
     # Create-only, unique per run. Existing caretaker/profile/bindings are borrowed.
-    storage.commit([
-        WriteOp(f'users/{patient}', {'role': 'patient', 'status': 'active',
-                'displayName': 'Synthetic phone-demo patient',
-                'email': 'synthetic-patient@example.invalid'}, require_absent=True),
-        WriteOp(f'relationships/{link}', {'linkId': link, 'patientId': patient,
-                'caretakerId': uid, 'status': 'active',
-                'sourceLinkRequestId': f'fixture_{run_id}'}, require_absent=True),
-        WriteOp(f'patientLinkState/{patient}', {'patientId': patient, 'phase': 'linked',
-                'activeLinkId': link, 'activeCaretakerId': uid,
-                'pendingLinkRequestId': None, 'pendingUnlinkRequestId': None}, require_absent=True),
-    ])
+    if patient_uid is None:
+        storage.commit([
+            WriteOp(f'users/{patient}', {'role': 'patient', 'status': 'active',
+                    'displayName': 'Synthetic phone-demo patient',
+                    'email': 'synthetic-patient@example.invalid'}, require_absent=True),
+            WriteOp(f'relationships/{link}', {'linkId': link, 'patientId': patient,
+                    'caretakerId': uid, 'status': 'active',
+                    'sourceLinkRequestId': f'fixture_{run_id}'}, require_absent=True),
+            WriteOp(f'patientLinkState/{patient}', {'patientId': patient, 'phase': 'linked',
+                    'activeLinkId': link, 'activeCaretakerId': uid,
+                    'pendingLinkRequestId': None, 'pendingUnlinkRequestId': None}, require_absent=True),
+        ])
     install_id = 'synthetic_emergency' if engine_for_patient is None else 'replay_emergency'
     binding = NamespaceBinding(
         patient_id=patient, install_id=install_id, allocation_epoch=f'epoch_{run_id}',
@@ -135,7 +144,8 @@ def prepare_fixture(storage, *, uid, clock, state_root=STATE_ROOT, run_id=None, 
     if result.outcome != OUTCOME_APPLIED:
         raise DemoRefused('demo_not_ready')
     manifest = {'schemaVersion': 1, 'runId': run_id, 'caretakerUid': uid,
-                'patientId': patient, 'linkId': link, 'fallDocumentId': projected.document_id}
+                'patientId': patient, 'linkId': link, 'fallDocumentId': projected.document_id,
+                **({'patientAccountUid': patient} if patient_uid is not None else {})}
     with (run / 'manifest.json').open('x', encoding='utf-8') as out:
         json.dump(manifest, out)
     return manifest

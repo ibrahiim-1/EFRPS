@@ -1,5 +1,12 @@
 # Shared emergency demo
 
+Current Patient integration: [authenticated monitoring](AUTHENTICATED_PATIENT_MONITORING_DEMO.md)
+adds `--prepare-patient-monitoring --patient-uid EXISTING_PATIENT_UID`, deriving
+the caretaker from its exact local link and using the actual UID for the same
+processor/push/email/hospital incident. Old synthetic modes below remain
+available. Patient has a separate login from Caretaker; do not sign out of
+Caretaker to enter Patient monitoring. Hardware remains paused.
+
 The offline rehearsal prepares one synthetic **Call for Help** fall through
 the real fall-response processor and uses the published incident in all
 three paths:

@@ -3,6 +3,11 @@
 Daily Windows command reference: [WINDOWS_CMD_STARTUP.txt](../WINDOWS_CMD_STARTUP.txt).
 Use this runbook for one-time account/binding setup and evidence boundaries.
 
+The 18275 `--all-runs` launcher now also exposes the separate bearer-only
+[Patient monitoring API](AUTHENTICATED_PATIENT_MONITORING_DEMO.md). Hospital
+role permissions are unchanged; saved account-owned incidents can appear in
+the assigned-emergency inbox without a synthetic patient-name assumption.
+
 For the current assigned-emergency inbox, use `--all-runs` as documented in
 the November 10 implementation record below. The older `--run` mode remains
 available for reproducing a selected-case rehearsal.

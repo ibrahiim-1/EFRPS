@@ -16,7 +16,9 @@ from ai.runtime.records.family_email_alerts import (
     require_email_address, send_family_email_once,
 )
 from ai.runtime.records.fcm_http_v1 import FCM_PROJECT_ID, FcmHttpResponse
-from ai.runtime.records.hospital_demo_workflow import HospitalDemoRefused, HospitalDemoWorkflow
+from ai.runtime.records.hospital_demo_workflow import HospitalDemoRefused, HospitalDemoWorkflow, stored_run_workflow
+from ai.runtime.records.authenticated_patient_monitoring import patient_link
+from ai.runtime.records.authenticated_hospital_access import _GuardedStorage
 from ai.runtime.records.storage import InMemoryRecordStorage, PreconditionFailed, WriteOp
 from ai.verification import authenticated_emergency_phone_demo as phone
 from ai.verification.authenticated_enrollment_local import (
@@ -32,6 +34,7 @@ STATE_ROOT = phone.STATE_ROOT.with_name('shared_emergency_demo')
 _OPTIONS = {
     '--prepare': {'--caretaker-uid'},
     '--prepare-monitoring': {'--caretaker-uid'},
+    '--prepare-patient-monitoring': {'--patient-uid'},
     '--trigger-monitoring': {'--run'},
     '--inspect-monitoring': {'--run'},
     '--send-push': {'--run', '--caretaker-uid', '--fcm-credentials'},
@@ -49,26 +52,52 @@ class SharedDemoRefused(RuntimeError):
 
 def prepare_shared_run(
     storage, *, uid, recipient, clock, state_root, run_id,
-    engine_for_patient=None, locked_monitoring=False,
+    engine_for_patient=None, locked_monitoring=False, patient_uid=None,
 ):
     recipient = require_email_address(recipient)
+    if patient_uid is not None:
+        caretaker, link, guards = patient_link(storage, patient_uid)
+        if caretaker != uid or not locked_monitoring:
+            raise SharedDemoRefused('patient_link_mismatch')
+        contact = storage.get(family_email_contact_path(patient_uid))
+        if contact is not None and contact.data != {'patientId': patient_uid, 'email': recipient, 'enabled': True}:
+            raise SharedDemoRefused('existing_family_contact_conflict')
+        storage = _GuardedStorage(storage, guards)
     manifest = phone.prepare_fixture(
         storage, uid=uid, clock=clock, state_root=state_root, run_id=run_id,
-        engine_for_patient=engine_for_patient,
+        engine_for_patient=engine_for_patient, patient_uid=patient_uid,
     )
     patient = manifest['patientId']
-    storage.commit([WriteOp(
-        family_email_contact_path(patient),
-        {'patientId': patient, 'email': recipient, 'enabled': True},
-        require_absent=True,
-    )])
-    hospital = HospitalDemoWorkflow(storage, run_id, clock=clock.now, shared_emergency=True)
+    contact_path = family_email_contact_path(patient)
+    existing_contact = storage.get(contact_path)
+    contact = {'patientId': patient, 'email': recipient, 'enabled': True}
+    if existing_contact is None:
+        storage.commit([WriteOp(contact_path, contact, require_absent=True)])
+    elif existing_contact.data != contact:
+        raise SharedDemoRefused('existing_family_contact_conflict')
+    hospital = HospitalDemoWorkflow(storage, run_id, clock=clock.now, shared_emergency=True, patient_id=patient_uid)
     hospital.create(
         manifest['fallDocumentId'],
         patient_location=not locked_monitoring,
         locked_monitoring=locked_monitoring,
         registered_hospitals=locked_monitoring,
     )
+    if patient_uid is not None:
+        current = storage.get(hospital.path)
+        binding_path = f'patientMonitoringBindings/{patient}'
+        old_binding = storage.get(binding_path)
+        if old_binding is not None and (old_binding.data.get('ownerUid') != patient
+                                       or old_binding.data.get('schemaVersion') != 1):
+            raise SharedDemoRefused('existing_monitoring_binding_conflict')
+        mapping = f'patients/{patient}/hospitalIncidentRuns/{manifest["fallDocumentId"]}'
+        storage.commit([
+            WriteOp(hospital.path, {**current.data, 'sourceLinkId': link}, expected_version=current.version),
+            WriteOp(binding_path, {'schemaVersion': 1, 'ownerUid': patient, 'runId': run_id,
+                                  'linkId': link, 'active': True}, require_absent=old_binding is None,
+                    expected_version=None if old_binding is None else old_binding.version),
+            WriteOp(mapping, {'patientId': patient, 'fallDocumentId': manifest['fallDocumentId'], 'runId': run_id},
+                    require_absent=True),
+        ])
     if not locked_monitoring:
         hospital.execute(actor='patient', action='location', run_id=run_id, location={
             'status': 'captured', 'latitude': 33.70, 'longitude': 73.05, 'accuracyM': 15,
@@ -78,11 +107,13 @@ def prepare_shared_run(
 
 def _ready_run(storage, *, run_id, clock, state_root, require_release=False):
     manifest = phone.read_fixture_manifest(state_root, run_id)
-    hospital = HospitalDemoWorkflow(storage, run_id, clock=clock.now, shared_emergency=True)
+    hospital = stored_run_workflow(storage, run_id, clock=clock.now)
     snapshot = hospital.execute(actor='admin', action='view')
     if (
         manifest.get('patientId') != hospital.patient_id
-        or manifest.get('linkId') != f'rel_emergency_{run_id}'
+        or (manifest.get('linkId') != f'rel_emergency_{run_id}' if 'patientAccountUid' not in manifest
+            else manifest.get('patientAccountUid') != hospital.patient_id
+            or storage.get(hospital.path).data.get('sourceLinkId') != manifest.get('linkId'))
         or manifest.get('fallDocumentId') != snapshot['incidentId']
     ):
         raise SharedDemoRefused('incident_id_mismatch')
@@ -361,19 +392,25 @@ def main(argv=None):
         options = parse_options(args, switches={mode}, values=_OPTIONS[mode])
         host = require_firestore_host(os.environ.get('FIRESTORE_EMULATOR_HOST', ''))
         storage = EmulatorFirestoreStorage(project_id=EMULATOR_PROJECT, emulator_host=host)
-        if mode in ('--prepare', '--prepare-monitoring'):
+        if mode in ('--prepare', '--prepare-monitoring', '--prepare-patient-monitoring'):
             if not sys.stdin.isatty():
                 raise SharedDemoRefused('interactive_usage_required')
             recipient = input('Test inbox you control (email): ').strip()
             run_id = uuid.uuid4().hex
+            patient_uid = options.get('--patient-uid')
+            caretaker_uid = options.get('--caretaker-uid')
+            if patient_uid is not None:
+                caretaker_uid, _, _ = patient_link(storage, patient_uid)
             result = prepare_shared_run(
-                storage, uid=options['--caretaker-uid'], recipient=recipient,
+                storage, uid=caretaker_uid, recipient=recipient,
                 clock=clock, state_root=STATE_ROOT, run_id=run_id,
-                locked_monitoring=mode == '--prepare-monitoring',
+                locked_monitoring=mode != '--prepare', patient_uid=patient_uid,
             )
             print('fixture=shared_synthetic_fall storage=local_emulator no_send')
-            if mode == '--prepare-monitoring':
+            if mode != '--prepare':
                 print('monitoring=waiting_for_phone release=operator_trigger')
+            if patient_uid is not None:
+                print('patient_identity=existing_uid link_source=operator_emulator_fixture not_production_link_verification')
             print(f'run_id={run_id}')
             print(f"incident_id={result['fallDocumentId']}")
             return

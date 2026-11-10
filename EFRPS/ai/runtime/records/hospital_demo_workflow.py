@@ -12,6 +12,7 @@ from .completed_emergency import read_completed_emergency
 from .fall_response import require_safe_document_id
 from .hospital_demo_directory import HospitalDemoDirectory, HospitalDemoRefused, valid_coordinates
 from .storage import PreconditionFailed, RecordStorage, WriteOp
+from .validation import require_safe_patient_id
 
 ADMIN = 'admin'
 PATIENT = 'patient'
@@ -67,14 +68,33 @@ def demo_patient_id(run_id: str, *, shared_emergency: bool = False) -> str:
     return f'{prefix}_{run_id}'
 
 
+def stored_run_workflow(storage, run_id, *, clock):
+    """Resolve only a validated, server-stored demo namespace or account owner."""
+    demo_patient_id(run_id)
+    stored = storage.get(f'hospitalDemoRuns/{run_id}')
+    data = {} if stored is None else stored.data
+    patient = data.get('patientId')
+    if data.get('runId') != run_id:
+        raise HospitalDemoRefused('access_denied', 403)
+    if patient in (f'emu_emergency_{run_id}', f'emu_hospital_{run_id}'):
+        return HospitalDemoWorkflow(storage, run_id, clock=clock,
+                                    shared_emergency=patient == f'emu_emergency_{run_id}')
+    if data.get('patientAccountUid') != patient or not isinstance(patient, str):
+        raise HospitalDemoRefused('access_denied', 403)
+    return HospitalDemoWorkflow(storage, run_id, clock=clock, patient_id=patient)
+
+
 class HospitalDemoWorkflow:
     """Operator-selectable fictional actors. The caller supplies no record path."""
 
     def __init__(
         self, storage: RecordStorage, run_id: str, *, clock: Callable[[], datetime],
         shared_emergency: bool = False,
+        patient_id: str | None = None,
     ):
-        self.patient_id = demo_patient_id(run_id, shared_emergency=shared_emergency)
+        synthetic = demo_patient_id(run_id, shared_emergency=shared_emergency)
+        self.patient_id = synthetic if patient_id is None else require_safe_patient_id(patient_id)
+        self.account_patient = patient_id is not None
         self.run_id = run_id
         self.path = f'hospitalDemoRuns/{run_id}'
         self.storage = storage
@@ -99,6 +119,7 @@ class HospitalDemoWorkflow:
             'preparingAt': None,
             'dispatchedAt': None,
             'responseHistory': [],
+            **({'patientAccountUid': self.patient_id} if self.account_patient else {}),
         }
         if candidates is not None:
             state['dispatch'] = {

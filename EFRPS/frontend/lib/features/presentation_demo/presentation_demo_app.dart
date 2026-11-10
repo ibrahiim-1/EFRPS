@@ -3,10 +3,11 @@ import 'package:flutter/material.dart';
 import '../../core/push/io_push_bridge_transport.dart';
 import '../../core/push/push_bridge_transport.dart';
 import '../../core/theme/app_theme.dart';
-import '../../main_hospital_emulator_demo.dart';
 import '../authenticated_enrollment_demo/authenticated_enrollment_demo_app.dart';
 import '../authenticated_enrollment_demo/authenticated_enrollment_demo_scope.dart';
 import '../hospital/presentation/authenticated_hospital_admin_page.dart';
+import '../patient/presentation/authenticated_patient_monitoring_page.dart';
+import '../patient/presentation/patient_monitoring_session.dart';
 
 /// Borrows the bootstrap's one Firebase account scope for the presentation.
 class PresentationDemoApp extends StatefulWidget {
@@ -14,10 +15,12 @@ class PresentationDemoApp extends StatefulWidget {
     super.key,
     required this.scope,
     this.hospitalTransport = const IoPushBridgeTransport(),
+    this.patientSession,
   });
 
   final AuthenticatedEnrollmentDemoScope scope;
   final PushBridgeTransport hospitalTransport;
+  final PatientMonitoringSession? patientSession;
 
   @override
   State<PresentationDemoApp> createState() => _PresentationDemoAppState();
@@ -86,8 +89,9 @@ class _PresentationDemoAppState extends State<PresentationDemoApp>
       ),
       const SizedBox(height: 12),
       const Text(
-        'Patient monitoring uses a synthetic local fixture. Caretaker and '
-        'Hospital/Admin use real Firebase login with local incident data and role fixtures.',
+        'Patient, Caretaker and Hospital/Admin use real Firebase login. '
+        'Patient has a separate login so Caretaker alerts can stay signed in. '
+        'Incidents, roles and caretaker links use local demo data. Hardware is paused.',
       ),
       const SizedBox(height: 20),
       for (var index = 1; index < _labels.length; index++)
@@ -151,13 +155,19 @@ class _PresentationDemoAppState extends State<PresentationDemoApp>
                 children: [
                   _menu(),
                   if (_visited.contains(1))
-                    HospitalEmulatorDemoPage(
-                      key: const ValueKey('presentation-patient'),
-                      transport: widget.hospitalTransport,
-                      initialActor: 'patient',
-                      patientOnly: true,
-                      active: _selected == 1,
-                    )
+                    widget.patientSession != null
+                        ? AuthenticatedPatientMonitoringPage(
+                            key: const ValueKey('presentation-patient'),
+                            scope: widget.patientSession!,
+                            transport: widget.hospitalTransport,
+                            active: _selected == 1,
+                          )
+                        : PatientMonitoringEntry(
+                            key: const ValueKey('presentation-patient'),
+                            config: widget.scope.config,
+                            transport: widget.hospitalTransport,
+                            active: _selected == 1,
+                          )
                   else
                     const SizedBox.shrink(),
                   if (_visited.contains(2))
