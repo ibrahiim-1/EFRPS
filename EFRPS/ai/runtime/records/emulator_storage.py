@@ -318,6 +318,12 @@ class EmulatorFirestoreStorage:
         return out
 
     def pending_caretaker_link_requests(self, caretaker_id):
+        return self._pending_caretaker_requests(caretaker_id, 'linkRequests')
+
+    def pending_caretaker_unlink_requests(self, caretaker_id):
+        return self._pending_caretaker_requests(caretaker_id, 'unlinkRequests')
+
+    def _pending_caretaker_requests(self, caretaker_id, collection):
         from .validation import require_safe_patient_id
         from .fall_response import require_safe_document_id
         require_safe_patient_id(caretaker_id)
@@ -325,14 +331,14 @@ class EmulatorFirestoreStorage:
                                    'value': {'stringValue': value}}}
                    for field, value in (('caretakerId', caretaker_id), ('status', 'pending'))]
         status, payload = self._request('POST', self._base + ':runQuery', body={'structuredQuery': {
-            'from': [{'collectionId': 'linkRequests'}],
+            'from': [{'collectionId': collection}],
             'where': {'compositeFilter': {'op': 'AND', 'filters': filters}},
             'orderBy': [{'field': {'fieldPath': field}, 'direction': 'DESCENDING'}
                         for field in ('createdAt', '__name__')], 'limit': 20,
         }})
         if status != 200 or not isinstance(payload, list):
             raise RuntimeError('Local link request query failed.')
-        prefix = f'projects/{self.project_id}/databases/(default)/documents/linkRequests/'
+        prefix = f'projects/{self.project_id}/databases/(default)/documents/{collection}/'
         rows, seen = [], set()
         for row in payload:
             if not isinstance(row, dict):

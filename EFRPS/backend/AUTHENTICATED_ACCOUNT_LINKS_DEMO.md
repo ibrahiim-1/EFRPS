@@ -122,3 +122,102 @@ location/readiness, five-minute delivery and one-attempt rules still apply.
 Next planned boundary: Patient requests unlink, the current Caretaker decides,
 and approval ends that exact relationship/revokes subsequent monitoring access
 without deleting old incidents or changing the Patient's own history rights.
+
+## Patient unlink request and Caretaker decision — 2026-11-10
+
+The latest APK adds **Request unlink** under Patient **My caretaker link**.
+The current Caretaker sees a separate **Unlink requests** section under
+**Patient link requests**, with **Approve unlink** and **Reject unlink**.
+Pending unlink retains the existing authorization policy; rejection restores
+`linked` and keeps that relationship active. Approval ends that exact
+relationship and makes the Patient free to send a later link request.
+
+The same bearer `/v1/account-links` endpoint now accepts exact actions:
+
+- `request_unlink` with `linkId`: verified Patient UID determines the actual
+  current relationship; the displayed link ID is only a stale-screen check.
+  A mismatched link returns 409 rather than targeting a later relationship.
+- `approve_unlink` / `reject_unlink` with `requestId`: only the Caretaker
+  recorded in that exact pending request can decide it. Neither Patient,
+  another Caretaker nor a client-supplied owner/actor can decide for them.
+
+Server-generated `appunlink_<uuid>` records use the existing `unlinkRequests`
+model and typed timestamps. Request creation atomically records pending
+unlink while keeping the current active link. Approval atomically marks the
+request approved, marks the target relationship ended, clears Patient active/
+pending pointers and disables only a monitoring binding with that Patient
+and link. Every mutation conditions on observed state/request/relationship,
+relevant account/approval versions and, when disabled, the exact binding
+version. A racing rebind cannot produce a partial approval. Masked writes
+preserve unrelated fields and history. Rejection changes only request/state
+plus unchanged authority guards. Duplicate pending requests/decisions are
+idempotent; replay of an old approval cannot end or disable a later link/run.
+
+The overview now has `patientState`, `requests` and `unlinkRequests` fields.
+The latter uses a separate owner-filtered, at-most-20 pending-candidate query
+with the same participant/current-state validation. Patient pending-unlink
+state carries its unlink request ID. The paired new APK and restarted 18275
+backend are required; no new port/service, credentials or mapping is needed.
+The screen retains existing lifecycle/account/menu fences, clears rejected
+responses and never automatically retries uncertain mutations.
+
+After the approval commit, subsequent authenticated monitoring session/view/
+location/readiness calls deny access and the old binding is inactive. Native
+monitoring already stops when its next backend contact reports 401/403/409;
+this checkpoint does not add remote device-stop push or guarantee immediate
+offline device UI changes. In-flight version changes fail closed. Patient's
+active account and owner history rights remain: recent incidents and their
+saved hospital response/dispatch timestamp can still be read. Clinical
+documents, mappings and saved hospital runs are not deleted or rewritten.
+Old Caretaker link authorization ends. Existing emergency responses are not
+recalled, and no delivery attempt is reset or replayed by unlink approval.
+
+This also supports an existing active operator-fixture relationship, so a
+later deliberate user request/approval can end it without resetting emulator
+data. It does not silently migrate/end any current link. Production roles,
+production link writes and deployment remain outside this local demo scope.
+
+### Focused evidence and artifact
+
+Six new offline Python checks plus two directly affected approval/query
+regressions passed across focused runs. The new integration uses the real
+processor with fake identities/in-memory storage, publishes a completed case,
+saves a hospital dispatch response, requests unlink, confirms pending access,
+approves, checks monitoring denial/inactive binding and compares the entire
+Patient incident/history projection and hospital run unchanged. Other checks
+cover rejection, wrong Caretaker/role/owner, stale link denial, racing binding
+change with no partial approval, approval replay after relink, legacy fixture
+unlink and owner-bounded query shape. Its initial test-only hospital call
+omitted the required run argument; that call was corrected and the integration
+passed. The six new checks were rerun after adding the stale-screen guard.
+
+Six selected mocked Flutter checks passed: three new cases cover Patient
+request/pending/free reload, Caretaker approve/reject plus foreign-row refusal,
+and late approval after sign-out. Three affected regressions cover existing
+Patient/Caretaker linking and history reopening without a current run.
+Scoped Dart analysis is clean. Native denial-stop behavior was inspected in
+existing code; it was not exercised on a physical phone for this checkpoint.
+
+The presentation debug APK built once and was checked offline. Named artifact:
+`frontend/build/app/outputs/flutter-apk/app-presentation-demo-debug.apk`;
+SHA-256 `7eb3c5df981074df160e3d8902213c9ef029a1593610ebe6961cf2d836748bd1`.
+No installation, live Auth/unlink acceptance, device stop timing or physical
+history reopening is claimed. No agent credential access, provider send,
+emulator/production write or service reset occurred. Tests block sockets and
+use temporary journals only. Saved data, running services and unrelated
+changes are preserved; hardware stays paused. Generated APK/state/logs are
+excluded from the checkpoint.
+
+When manual checks resume, restart only the identified existing 18275
+`--all-runs` backend and manually install the paired APK. On the currently
+linked Patient request unlink; pending should keep its link, and only the
+current Caretaker should see the request after reload. Reject once if checking
+that path, then make a new request and approve. Reload Patient: it should be
+free, old monitoring should be denied and **Recent emergencies** should still
+open the same saved incident/response. No new emergency, email or FCM send is
+required. Do not delete/reset old links or clear attempts to force the test.
+These steps remain pending, not completed manual evidence.
+
+Next planned boundary: a Caretaker list of currently linked Patients, verified
+against exact active relationship/state, so accepted Patients remain visible
+after the request disappears and an approved unlink removes their access.

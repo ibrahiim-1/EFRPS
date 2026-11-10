@@ -550,3 +550,22 @@ stays paused. Current linked accounts are deliberately not reset for testing;
 the [linking record](AUTHENTICATED_ACCOUNT_LINKS_DEMO.md) explains profile-only
 bootstrap for a free test Patient and the optional later manual sequence.
 Next planned work is unlink request/approval and exact-link access revocation.
+
+### Patient unlink and preserved history — 2026-11-10
+
+Patient can request unlink from **My caretaker link**; only its current
+Caretaker can approve/reject the addressed request. Pending/rejected retains
+the link; approval atomically ends it and disables that link's monitoring
+binding. A stale screen or replay cannot target a later link. Backend
+monitoring then denies access, while the Patient's own saved emergencies and
+hospital response/dispatch timestamp stay readable. The existing native stop
+on authority denial remains; physical stop timing was not measured.
+
+Eight focused Python fake and six selected mocked Flutter checks passed across
+focused runs; scoped analysis is clean and the presentation APK built.
+SHA-256 `7eb3c5df981074df160e3d8902213c9ef029a1593610ebe6961cf2d836748bd1`.
+Restart the identified existing 18275 `--all-runs` backend when using the new
+APK; no new port/send is required. No installation/live unlink result is
+claimed. The [canonical unlink record](AUTHENTICATED_ACCOUNT_LINKS_DEMO.md#patient-unlink-request-and-caretaker-decision--2026-11-10)
+separates mocked evidence and pending manual steps. Hardware stays paused;
+next planned work is the Caretaker's authorized list of linked Patients.

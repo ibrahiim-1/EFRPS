@@ -6,6 +6,7 @@ import uuid
 from .authenticated_hospital_access import _GuardedStorage
 from .authenticated_patient_monitoring import patient_link
 from .hospital_demo_directory import HospitalDemoRefused
+from .fall_response import require_safe_document_id
 from .production_auth_verifier import ProductionAuthRejected, PRODUCTION_AUTH_PROJECT_ID
 from .storage import PreconditionFailed, WriteOp
 from .validation import require_safe_patient_id
@@ -13,6 +14,12 @@ from .validation import require_safe_patient_id
 
 def _request_id(value):
     if not isinstance(value, str) or re.fullmatch(r'applink_[a-f0-9]{32}', value) is None:
+        raise HospitalDemoRefused('invalid_request', 400)
+    return value
+
+
+def _unlink_id(value):
+    if not isinstance(value, str) or re.fullmatch(r'appunlink_[a-f0-9]{32}', value) is None:
         raise HospitalDemoRefused('invalid_request', 400)
     return value
 
@@ -71,7 +78,7 @@ class AuthenticatedAccountLinks:
 
     def _overview(self, uid, profile):
         observed = {f'users/{uid}': profile}
-        state_result, rows = None, []
+        state_result, rows, unlinks = None, [], []
         if profile.data['role'] == 'patient':
             state = self._state(uid)
             observed[f'patientLinkState/{uid}'] = state
@@ -88,6 +95,12 @@ class AuthenticatedAccountLinks:
             elif phase in ('linked', 'pending_unlink'):
                 caretaker, link, guards = patient_link(self.storage, uid)
                 observed.update(guards)
+                if phase == 'pending_unlink':
+                    request_id = state.data.get('pendingUnlinkRequestId')
+                    request = self._unlink(request_id)
+                    unlink_guards = self._pending_unlink(request_id, request)
+                    observed.update(unlink_guards)
+                    observed[f'unlinkRequests/{request_id}'] = request
             elif state is not None and any(state.data.get(key) is not None for key in
                     ('activeLinkId', 'activeCaretakerId', 'pendingLinkRequestId', 'pendingUnlinkRequestId')):
                 raise HospitalDemoRefused('link_state_unavailable', 403)
@@ -116,8 +129,111 @@ class AuthenticatedAccountLinks:
                                  'caretakerUid': uid, 'caretakerName': self._name(profile, uid)})
                 except (HospitalDemoRefused, ValueError, TypeError, KeyError):
                     continue
+            candidates = self.storage.pending_caretaker_unlink_requests(uid)
+            if len(candidates) > 20:
+                raise HospitalDemoRefused('requests_unavailable', 403)
+            for key, candidate in candidates:
+                try:
+                    request = self._unlink(key)
+                    data = request.data
+                    if request.version != candidate.version or data['caretakerId'] != uid or data['status'] != 'pending':
+                        continue
+                    guards = self._pending_unlink(key, request)
+                    owner = guards[f'users/{data["patientId"]}']
+                    observed.update(guards)
+                    observed[f'unlinkRequests/{key}'] = request
+                    unlinks.append({'requestId': key, 'linkId': data['linkId'], 'patientUid': data['patientId'],
+                                    'patientName': self._name(owner, data['patientId']),
+                                    'caretakerUid': uid, 'caretakerName': self._name(profile, uid)})
+                except (HospitalDemoRefused, ValueError, TypeError, KeyError):
+                    continue
         self._stable(observed)
-        return {'patientState': state_result, 'requests': rows}
+        return {'patientState': state_result, 'requests': rows, 'unlinkRequests': unlinks}
+
+    def _unlink(self, request_id):
+        request_id = _unlink_id(request_id)
+        doc = self.storage.get(f'unlinkRequests/{request_id}')
+        if (doc is None or doc.data.get('requestId') != request_id
+                or doc.data.get('status') not in ('pending', 'approved', 'rejected')):
+            raise HospitalDemoRefused('unlink_unavailable', 403)
+        require_safe_patient_id(doc.data.get('patientId'))
+        require_safe_patient_id(doc.data.get('caretakerId'))
+        require_safe_document_id(doc.data.get('linkId'), field='linkId')
+        return doc
+
+    def _pending_unlink(self, request_id, request):
+        data = request.data
+        patient, caretaker, link = data['patientId'], data['caretakerId'], data['linkId']
+        active_caretaker, active_link, guards = patient_link(self.storage, patient)
+        state = guards[f'patientLinkState/{patient}'].data
+        if (data['status'] != 'pending' or (caretaker, link) != (active_caretaker, active_link)
+                or state.get('phase') != 'pending_unlink' or state.get('pendingUnlinkRequestId') != request_id
+                or state.get('pendingLinkRequestId') is not None):
+            raise HospitalDemoRefused('unlink_changed_reload', 409)
+        return guards
+
+    def _request_unlink(self, uid, expected_link):
+        caretaker, link, guards = patient_link(self.storage, uid)
+        require_safe_document_id(expected_link, field='linkId')
+        if link != expected_link:
+            raise HospitalDemoRefused('relationship_changed_reload', 409)
+        state_path = f'patientLinkState/{uid}'
+        state = guards[state_path]
+        if state.data['phase'] == 'pending_unlink':
+            key = state.data.get('pendingUnlinkRequestId')
+            request = self._unlink(key)
+            current = self._pending_unlink(key, request)
+            self._stable({**current, f'unlinkRequests/{key}': request})
+            return
+        if state.data.get('pendingLinkRequestId') is not None or state.data.get('pendingUnlinkRequestId') is not None:
+            raise HospitalDemoRefused('unlink_changed_reload', 409)
+        key, stamp = 'appunlink_' + uuid.uuid4().hex, self.clock()
+        request = {'requestId': key, 'linkId': link, 'patientId': uid, 'caretakerId': caretaker, 'status': 'pending',
+                   'patientDisplayName': self._name(guards[f'users/{uid}'], uid),
+                   'caretakerDisplayName': self._name(guards[f'users/{caretaker}'], caretaker),
+                   'createdAt': stamp, 'resolvedAt': None}
+        data = {'patientId': uid, 'phase': 'pending_unlink', 'activeLinkId': link, 'activeCaretakerId': caretaker,
+                'pendingLinkRequestId': None, 'pendingUnlinkRequestId': key, 'updatedAt': stamp}
+        authority = {path: doc for path, doc in guards.items() if path != state_path}
+        _GuardedStorage(self.storage, authority).commit([
+            WriteOp(f'unlinkRequests/{key}', request, require_absent=True), self._state_write(uid, state, data)])
+
+    def _decide_unlink(self, uid, key, approved):
+        request = self._unlink(key)
+        data = request.data
+        if data['caretakerId'] != uid:
+            raise HospitalDemoRefused('access_denied', 403)
+        patient, link = data['patientId'], data['linkId']
+        self._profile(patient, 'patient')
+        decision = 'approved' if approved else 'rejected'
+        if data['status'] != 'pending':
+            if data['status'] != decision:
+                raise HospitalDemoRefused('decision_conflict', 409)
+            if approved:
+                old = self.storage.get(f'relationships/{link}')
+                if (old is None or old.data.get('status') != 'ended' or old.data.get('patientId') != patient
+                        or old.data.get('caretakerId') != uid or old.data.get('linkId') != link):
+                    raise HospitalDemoRefused('relationship_changed', 409)
+            return  # Never clear a later link or its binding on replay.
+        guards = self._pending_unlink(key, request)
+        state_path, relationship_path = f'patientLinkState/{patient}', f'relationships/{link}'
+        stamp = self.clock()
+        state_data = {'patientId': patient, 'phase': 'free' if approved else 'linked',
+                      'activeLinkId': None if approved else link, 'activeCaretakerId': None if approved else uid,
+                      'pendingLinkRequestId': None, 'pendingUnlinkRequestId': None, 'updatedAt': stamp}
+        ops = [WriteOp(f'unlinkRequests/{key}', {'status': decision, 'resolvedAt': stamp},
+                       expected_version=request.version, merge_fields=('status', 'resolvedAt')),
+               self._state_write(patient, guards[state_path], state_data)]
+        if approved:
+            ops.append(WriteOp(relationship_path, {'status': 'ended', 'endedAt': stamp},
+                               expected_version=guards[relationship_path].version, merge_fields=('status', 'endedAt')))
+            binding_path = f'patientMonitoringBindings/{patient}'
+            binding = self.storage.get(binding_path)
+            if binding is not None and binding.data.get('ownerUid') == patient and binding.data.get('linkId') == link:
+                ops.append(WriteOp(binding_path, {'active': False}, expected_version=binding.version, merge_fields=('active',)))
+        mutated = {op.path for op in ops}
+        authority = {path: doc for path, doc in guards.items() if path not in mutated}
+        _GuardedStorage(self.storage, authority).commit(ops)
 
     def _send(self, uid, caretaker, profile):
         caretaker = require_safe_patient_id(caretaker)
@@ -190,7 +306,9 @@ class AuthenticatedAccountLinks:
             profile = self._profile(uid)
             role = profile.data['role']
             fields = {'overview': {'action'}, 'request': {'action', 'caretakerUid'},
-                      'accept': {'action', 'requestId'}, 'reject': {'action', 'requestId'}}
+                      'accept': {'action', 'requestId'}, 'reject': {'action', 'requestId'},
+                      'request_unlink': {'action', 'linkId'},
+                      'approve_unlink': {'action', 'requestId'}, 'reject_unlink': {'action', 'requestId'}}
             if not isinstance(body, dict) or not isinstance(body.get('action'), str) or set(body) != fields.get(body['action']):
                 raise HospitalDemoRefused('invalid_request', 400)
             action = body['action']
@@ -202,6 +320,14 @@ class AuthenticatedAccountLinks:
                 if role != 'caretaker':
                     raise HospitalDemoRefused('access_denied', 403)
                 self._decide(uid, body['requestId'], action == 'accept', profile)
+            elif action == 'request_unlink':
+                if role != 'patient':
+                    raise HospitalDemoRefused('access_denied', 403)
+                self._request_unlink(uid, body['linkId'])
+            elif action in ('approve_unlink', 'reject_unlink'):
+                if role != 'caretaker':
+                    raise HospitalDemoRefused('access_denied', 403)
+                self._decide_unlink(uid, body['requestId'], action == 'approve_unlink')
             current = self._profile(uid, role)
             if action == 'overview' and current.version != profile.version:
                 raise HospitalDemoRefused('access_denied', 403)

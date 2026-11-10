@@ -453,3 +453,29 @@ provider result is claimed; services/data/unrelated work and hardware pause
 are preserved. The [canonical linking record](AUTHENTICATED_ACCOUNT_LINKS_DEMO.md)
 has the exact artifact hash, manual setup limits and next planned unlink/
 approval-revocation boundary. No manual test is requested by this checkpoint.
+
+## Unlink approval and retained Patient history — 2026-11-10
+
+Patient **My caretaker link → Request unlink** now submits an exact-current-
+link request. The current Caretaker can approve/reject from its request screen.
+Pending/rejected unlink retains link authorization; approval atomically ends
+the relationship, clears Patient link state and disables only the matching
+monitoring binding. Subsequent authenticated monitoring calls deny access;
+the existing native service stops on its next authority-denial response.
+There is no new device-stop push or measured physical stop latency.
+
+The Patient remains an active account and can open their own **Recent
+emergencies** without that link or binding. A new fake processor integration
+verified saved incident ID, hospital response and dispatch timestamp before/
+after approval and compared clinical records/mapping/hospital run unchanged.
+An old unlink approval cannot clear a later relationship or monitoring binding.
+Existing operator links can use this explicit user request/approval path too;
+no current saved relationship was silently modified during development.
+
+Eight focused Python fake checks and six selected mocked Flutter checks passed
+across focused runs; scoped analysis is clean and the APK built. Phone/live
+unlink, native stop timing and physical history reopening remain untested.
+The [unlink record](AUTHENTICATED_ACCOUNT_LINKS_DEMO.md#patient-unlink-request-and-caretaker-decision--2026-11-10)
+contains the new artifact hash and optional later steps. Services, saved
+emulator data and unrelated changes are preserved; hardware remains paused.
+Next planned work is the Caretaker's authorized active linked-Patients list.

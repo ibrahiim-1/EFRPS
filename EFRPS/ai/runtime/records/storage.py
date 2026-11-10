@@ -51,6 +51,10 @@ class RecordStorage(Protocol):
         """At most 20 pending requests addressed to this caretaker."""
         ...
 
+    def pending_caretaker_unlink_requests(self, caretaker_id: str) -> list[tuple[str, StoredDocument]]:
+        """At most 20 pending unlink requests addressed to this caretaker."""
+        ...
+
     def patient_emergency_candidates(self, patient_id: str) -> list[tuple[str, StoredDocument]]:
         """Newest 20 completed workflow candidates in one patient's collection."""
         ...
@@ -99,9 +103,15 @@ class InMemoryRecordStorage:
         return StoredDocument(data=deepcopy(data), version=str(self._versions[path]))
 
     def pending_caretaker_link_requests(self, caretaker_id):
+        return self._pending_caretaker_requests(caretaker_id, 'linkRequests')
+
+    def pending_caretaker_unlink_requests(self, caretaker_id):
+        return self._pending_caretaker_requests(caretaker_id, 'unlinkRequests')
+
+    def _pending_caretaker_requests(self, caretaker_id, collection):
         from .validation import require_safe_patient_id
         require_safe_patient_id(caretaker_id)
-        rows = [(key, doc) for key, doc in self.list_documents('linkRequests')
+        rows = [(key, doc) for key, doc in self.list_documents(collection)
                 if doc.data.get('caretakerId') == caretaker_id and doc.data.get('status') == 'pending']
         rows.sort(key=lambda item: (str(item[1].data.get('createdAt', '')), item[0]), reverse=True)
         return rows[:20]

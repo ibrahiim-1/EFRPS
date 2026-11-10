@@ -107,6 +107,8 @@ class _LinksState extends State<AccountLinksPage> with WidgetsBindingObserver {
       value is String && RegExp(r'^[A-Za-z0-9_-]{1,128}$').hasMatch(value);
   static bool _requestId(Object? value) =>
       value is String && RegExp(r'^applink_[a-f0-9]{32}$').hasMatch(value);
+  static bool _unlinkId(Object? value) =>
+      value is String && RegExp(r'^appunlink_[a-f0-9]{32}$').hasMatch(value);
   static bool _name(Object? value) =>
       value is String && value.trim().isNotEmpty && value.length <= 128;
 
@@ -119,9 +121,11 @@ class _LinksState extends State<AccountLinksPage> with WidgetsBindingObserver {
     if (reply.context.uid != uid ||
         reply.context.role != role ||
         reply.context.hospitalId != null ||
-        !_keys(data, {'patientState', 'requests'}) ||
+        !_keys(data, {'patientState', 'requests', 'unlinkRequests'}) ||
         data['requests'] is! List ||
-        (data['requests'] as List).length > 20) {
+        (data['requests'] as List).length > 20 ||
+        data['unlinkRequests'] is! List ||
+        (data['unlinkRequests'] as List).length > 20) {
       throw const FormatException('Invalid links');
     }
     final state = data['patientState'];
@@ -134,7 +138,8 @@ class _LinksState extends State<AccountLinksPage> with WidgetsBindingObserver {
             'requestId',
             'linkId',
           }) ||
-          (data['requests'] as List).isNotEmpty) {
+          (data['requests'] as List).isNotEmpty ||
+          (data['unlinkRequests'] as List).isNotEmpty) {
         throw const FormatException('Invalid Patient state');
       }
       final phase = state['phase'];
@@ -152,10 +157,13 @@ class _LinksState extends State<AccountLinksPage> with WidgetsBindingObserver {
           if (!_requestId(state['requestId']) || state['linkId'] != null) {
             throw const FormatException('Invalid pending state');
           }
-        } else if (phase != 'linked' && phase != 'pending_unlink' ||
-            !_uid(state['linkId']) ||
-            state['requestId'] != null) {
-          throw const FormatException('Invalid linked state');
+        } else {
+          if (!_uid(state['linkId']) ||
+              (phase == 'pending_unlink'
+                  ? !_unlinkId(state['requestId'])
+                  : phase != 'linked' || state['requestId'] != null)) {
+            throw const FormatException('Invalid linked state');
+          }
         }
       }
     } else if (state != null) {
@@ -179,6 +187,27 @@ class _LinksState extends State<AccountLinksPage> with WidgetsBindingObserver {
           !_name(row['patientName']) ||
           !_name(row['caretakerName'])) {
         throw const FormatException('Invalid addressed request');
+      }
+    }
+    for (final row in data['unlinkRequests'] as List) {
+      if (row is! Map<String, dynamic> ||
+          !_keys(row, {
+            'requestId',
+            'linkId',
+            'patientUid',
+            'patientName',
+            'caretakerUid',
+            'caretakerName',
+          }) ||
+          !_unlinkId(row['requestId']) ||
+          !seen.add(row['requestId'] as String) ||
+          !_uid(row['linkId']) ||
+          !_uid(row['patientUid']) ||
+          row['patientUid'] == uid ||
+          row['caretakerUid'] != uid ||
+          !_name(row['patientName']) ||
+          !_name(row['caretakerName'])) {
+        throw const FormatException('Invalid addressed unlink request');
       }
     }
     return data;
@@ -257,11 +286,26 @@ class _LinksState extends State<AccountLinksPage> with WidgetsBindingObserver {
               SelectableText('Caretaker UID: ${state['caretakerUid']}'),
             if (state['linkId'] != null)
               SelectableText('Active link: ${state['linkId']}'),
+            if (state['phase'] == 'linked')
+              OutlinedButton(
+                onPressed: () => _send({
+                  'action': 'request_unlink',
+                  'linkId': state['linkId'],
+                }),
+                child: const Text('Request unlink'),
+              ),
+            if (state['phase'] == 'pending_unlink')
+              const Text(
+                'Waiting for Caretaker unlink approval. This link stays active until approval.',
+              ),
             if (state['phase'] == 'pending_link')
               const Text(
                 'Waiting for this Caretaker to accept. Monitoring is not authorized yet.',
               ),
             if (state['phase'] == 'free') ...[
+              const Text(
+                'Monitoring needs an accepted Caretaker link. Your saved emergencies remain available in Recent emergencies.',
+              ),
               TextField(
                 controller: _caretaker,
                 decoration: const InputDecoration(labelText: 'Caretaker UID'),
@@ -311,6 +355,49 @@ class _LinksState extends State<AccountLinksPage> with WidgetsBindingObserver {
                               'requestId': row['requestId'],
                             }),
                             child: const Text('Reject link'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            const Text(
+              'Unlink requests',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+            ),
+            if ((data['unlinkRequests'] as List).isEmpty)
+              const Text('No pending unlink requests.'),
+            for (final row in data['unlinkRequests'] as List)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Patient: ${row['patientName']}'),
+                      SelectableText('Patient UID: ${row['patientUid']}'),
+                      SelectableText('Unlink request: ${row['requestId']}'),
+                      SelectableText('Link to end: ${row['linkId']}'),
+                      const Text(
+                        'Approval ends this link and its monitoring access. Existing emergencies are kept.',
+                      ),
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          FilledButton(
+                            onPressed: () => _send({
+                              'action': 'approve_unlink',
+                              'requestId': row['requestId'],
+                            }),
+                            child: const Text('Approve unlink'),
+                          ),
+                          OutlinedButton(
+                            onPressed: () => _send({
+                              'action': 'reject_unlink',
+                              'requestId': row['requestId'],
+                            }),
+                            child: const Text('Reject unlink'),
                           ),
                         ],
                       ),

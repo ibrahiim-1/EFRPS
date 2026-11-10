@@ -256,6 +256,7 @@ class _AccountLinkClient implements HospitalAccessClient {
   HospitalAccessReply reply() => HospitalAccessReply(
     context: HospitalAccessContext(uid: _uid, role: role),
     result: {
+      'unlinkRequests': [],
       'patientState': role == AccountRole.patient
           ? {
               'phase': phase,
@@ -289,6 +290,57 @@ class _AccountLinkClient implements HospitalAccessClient {
     if (body['action'] == 'request') phase = 'pending_link';
     if (body['action'] == 'accept' || body['action'] == 'reject') {
       accepted = true;
+    }
+    return reply();
+  }
+}
+
+class _UnlinkClient extends _AccountLinkClient {
+  _UnlinkClient(super.role) {
+    phase = 'linked';
+    accepted = true;
+  }
+  bool unlinkPending = false, foreignUnlink = false;
+  static final unlinkId = 'appunlink_${'b' * 32}';
+  @override
+  HospitalAccessReply reply() {
+    final data = super.reply().result;
+    if (role == AccountRole.patient && phase == 'pending_unlink') {
+      data['patientState'] = {
+        ...data['patientState'] as Map<String, dynamic>,
+        'requestId': unlinkId,
+        'linkId': 'rel_${_AccountLinkClient.requestId}',
+      };
+    }
+    data['unlinkRequests'] = role == AccountRole.caretaker && unlinkPending
+        ? [
+            {
+              'requestId': unlinkId,
+              'linkId': 'rel_${_AccountLinkClient.requestId}',
+              'patientUid': 'patient-target',
+              'patientName': 'Unlink Patient',
+              'caretakerUid': foreignUnlink ? 'other-caretaker' : _uid,
+              'caretakerName': 'Fixture',
+            },
+          ]
+        : [];
+    return HospitalAccessReply(
+      context: HospitalAccessContext(uid: _uid, role: role),
+      result: data,
+    );
+  }
+
+  @override
+  Future<HospitalAccessReply> request({
+    required String uid,
+    required Map<String, Object?> body,
+    HospitalAccessContext? expected,
+  }) async {
+    calls.add(body);
+    if (pending != null) return pending!.future;
+    if (body['action'] == 'request_unlink') phase = 'pending_unlink';
+    if (body['action'] == 'approve_unlink' || body['action'] == 'reject_unlink') {
+      unlinkPending = false;
     }
     return reply();
   }
@@ -417,6 +469,131 @@ class _HistoryClient extends _PatientClient {
 }
 
 void main() {
+  testWidgets(
+    'unlink Patient sends exact-link request and can reload free state',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final h = _Harness(AccountRole.patient),
+          client = _UnlinkClient(AccountRole.patient);
+      addTearDown(h.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AccountLinksPage(
+            scope: DemoAccountSession.borrow(h.scope),
+            client: client,
+            onClose: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Request unlink'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Waiting for Caretaker unlink approval.'),
+        findsOneWidget,
+      );
+      expect(find.text('Request unlink'), findsNothing);
+      expect(
+        client.calls.where((body) => body['action'] == 'request_unlink').single,
+        {
+          'action': 'request_unlink',
+          'linkId': 'rel_${_AccountLinkClient.requestId}',
+        },
+      );
+      client.phase = 'free';
+      await tester.tap(find.text('Reload link status'));
+      await tester.pumpAndSettle();
+      expect(find.text('Link status: free'), findsOneWidget);
+      expect(
+        find.textContaining('Your saved emergencies remain available'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'unlink Caretaker decides exact addressed request and hides foreign rows',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final h = _Harness(AccountRole.caretaker);
+      addTearDown(h.dispose);
+      for (final approve in [true, false]) {
+        final client = _UnlinkClient(AccountRole.caretaker)
+          ..unlinkPending = true;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: AccountLinksPage(
+              key: ValueKey(approve),
+              scope: DemoAccountSession.borrow(h.scope),
+              client: client,
+              onClose: () {},
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final label = approve ? 'Approve unlink' : 'Reject unlink';
+        await tester.ensureVisible(find.text(label));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+        expect(
+          client.calls
+              .where(
+                (body) =>
+                    body['action'] ==
+                    (approve ? 'approve_unlink' : 'reject_unlink'),
+              )
+              .single,
+          {
+            'action': approve ? 'approve_unlink' : 'reject_unlink',
+            'requestId': _UnlinkClient.unlinkId,
+          },
+        );
+        expect(find.text('No pending unlink requests.'), findsOneWidget);
+        client.unlinkPending = true;
+        client.foreignUnlink = true;
+        await tester.ensureVisible(find.text('Reload link status'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Reload link status'));
+        await tester.pumpAndSettle();
+        expect(find.text('Patient: Unlink Patient'), findsNothing);
+        expect(find.text('Approve unlink'), findsNothing);
+      }
+    },
+  );
+
+  testWidgets(
+    'unlink late approval reply after signout cannot restore details',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final h = _Harness(AccountRole.caretaker),
+          client = _UnlinkClient(AccountRole.caretaker)..unlinkPending = true;
+      addTearDown(h.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AccountLinksPage(
+            scope: DemoAccountSession.borrow(h.scope),
+            client: client,
+            onClose: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      client.pending = Completer<HospitalAccessReply>();
+      await tester.ensureVisible(find.text('Approve unlink'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Approve unlink'));
+      await tester.pump();
+      await h.scope.authSession.signOut();
+      await tester.pumpAndSettle();
+      client.pending!.complete(client.reply());
+      await tester.pumpAndSettle();
+      expect(find.text('Patient: Unlink Patient'), findsNothing);
+      expect(find.text('Approve unlink'), findsNothing);
+      expect(find.text('Link status saved.'), findsNothing);
+    },
+  );
+
   test(
     'link endpoint uses caller credential and rejects a Hospital role',
     () async {
