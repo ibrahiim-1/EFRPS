@@ -559,3 +559,22 @@ creating a binding alone must not be presented as ready monitoring.
 This is a planned boundary, not implemented functionality. Hardware remains
 paused. This documentation checkpoint reuses prior test evidence; no suite,
 build, service restart, credential access, emulator write, or send occurred.
+
+### Approved link to app session preparation — 2026-11-11
+
+The planned app-managed preparation boundary is now implemented. Patient
+reserves/reuses a local demo session through the 18275 bearer endpoint; every
+request requires the current active link and exact accepted source request
+for app-managed relationships. Worker preparation guards the same authorities,
+and fresh run-bound worker readiness is required for the new managed session.
+Repeated/overlapping requests reuse the winner; uncertain preparation is not
+regenerated. Explicit ended-session renewal preserves old case/history records.
+Link request/accept/unlink authority and production-role boundaries are unchanged.
+
+Six new and two affected offline Python checks, six selected mocked Flutter
+checks and scoped analysis passed across focused runs; the paired APK built
+once. No new live link, app preparation, physical worker-stop or provider
+result is claimed. The [canonical preparation record](AUTHENTICATED_PATIENT_MONITORING_DEMO.md#app-prepared-monitoring-sessions--2026-11-11)
+documents the dynamic worker, fake/live distinction, commands, artifact hash
+and conservative crash-recovery limits. Hardware remains paused. Next planned
+boundary is the brief manual fake session preparation/reuse/readiness rehearsal.

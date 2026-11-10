@@ -245,6 +245,46 @@ class _PatientClient implements HospitalAccessClient {
   }
 }
 
+class _PreparationClient extends _PatientClient {
+  bool workerReady = false, refuse = false;
+  Completer<HospitalAccessReply>? preparationPending;
+  HospitalAccessReply preparationReply() => HospitalAccessReply(
+    context: const HospitalAccessContext(uid: _uid, role: AccountRole.patient),
+    result: {
+      'patientId': _uid,
+      'caretakerUid': 'linked-caretaker',
+      'linkId': 'rel-existing-link',
+      'runId': _run,
+      'preparationStatus': workerReady ? 'ready' : 'queued',
+      'workerReady': workerReady,
+      'deliveryMode': workerReady ? 'fake' : null,
+    },
+  );
+  @override
+  Future<HospitalAccessReply> request({
+    required String uid,
+    required Map<String, Object?> body,
+    HospitalAccessContext? expected,
+  }) async {
+    calls.add(body);
+    if (refuse) throw const HospitalAccessFailure(403);
+    if (body['action'] == 'prepare_session' ||
+        body['action'] == 'preparation_status') {
+      if (preparationPending != null) return preparationPending!.future;
+      return preparationReply();
+    }
+    if (!workerReady) throw const HospitalAccessFailure(409);
+    if (body['action'] == 'session') {
+      final session = reply();
+      return HospitalAccessReply(
+        context: session.context,
+        result: {...session.result, 'workerDelivery': 'fake'},
+      );
+    }
+    return reply(session: body['action'] == 'session');
+  }
+}
+
 class _AccountLinkClient implements HospitalAccessClient {
   _AccountLinkClient(this.role);
   final AccountRole role;
@@ -706,6 +746,125 @@ class _HistoryClient extends _PatientClient {
 }
 
 void main() {
+  testWidgets(
+    'app session preparation waits for worker and suppresses repeated tap',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final h = _Harness(AccountRole.patient), client = _PreparationClient();
+      addTearDown(h.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AuthenticatedPatientMonitoringPage(
+            scope: PatientMonitoringSession.borrow(h.scope),
+            client: client,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      client.preparationPending = Completer<HospitalAccessReply>();
+      await tester.tap(find.text('Prepare monitoring session'));
+      await tester.pump();
+      await tester.tap(find.text('Prepare monitoring session'));
+      expect(
+        client.calls
+            .where((body) => body['action'] == 'prepare_session')
+            .length,
+        1,
+      );
+      expect(find.text('Start monitoring'), findsNothing);
+      client.preparationPending!.complete(client.preparationReply());
+      client.preparationPending = null;
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Waiting for the session worker'),
+        findsOneWidget,
+      );
+      expect(find.text('Start monitoring'), findsNothing);
+      client.workerReady = true;
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Start monitoring'),
+        100,
+        scrollable: find.byType(Scrollable).last,
+      );
+      expect(find.text('Start monitoring'), findsOneWidget);
+      expect(find.textContaining('Worker delivery: fake'), findsOneWidget);
+      expect(find.textContaining('Monitoring ready.'), findsNothing);
+      expect(
+        client.calls
+            .where((body) => body['action'] == 'prepare_session')
+            .single,
+        {'action': 'prepare_session'},
+      );
+      expect(
+        client.calls
+            .where((body) => body['action'] == 'preparation_status')
+            .single,
+        {'action': 'preparation_status'},
+      );
+    },
+  );
+
+  testWidgets(
+    'app session preparation late reply after signout cannot load session',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final h = _Harness(AccountRole.patient), client = _PreparationClient();
+      addTearDown(h.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AuthenticatedPatientMonitoringPage(
+            scope: PatientMonitoringSession.borrow(h.scope),
+            client: client,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      client.preparationPending = Completer<HospitalAccessReply>();
+      await tester.tap(find.text('Prepare monitoring session'));
+      await tester.pump();
+      await h.scope.authSession.signOut();
+      client.workerReady = true;
+      client.preparationPending!.complete(client.preparationReply());
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Patient login — existing accounts only'),
+        findsOneWidget,
+      );
+      expect(find.text('Start monitoring'), findsNothing);
+      expect(
+        client.calls.where((body) => body['action'] == 'session').length,
+        1,
+      );
+    },
+  );
+
+  testWidgets('app session preparation denial never exposes start monitoring', (
+    tester,
+  ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final h = _Harness(AccountRole.patient), client = _PreparationClient();
+    addTearDown(h.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AuthenticatedPatientMonitoringPage(
+          scope: PatientMonitoringSession.borrow(h.scope),
+          client: client,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    client.refuse = true;
+    await tester.tap(find.text('Prepare monitoring session'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Preparation unavailable or not confirmed.'),
+      findsOneWidget,
+    );
+    expect(find.text('Start monitoring'), findsNothing);
+  });
+
   testWidgets(
     'caretaker name search shows duplicate names with emails and selects exact account',
     (tester) async {

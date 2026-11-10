@@ -353,6 +353,33 @@ class EmulatorFirestoreStorage:
             rows.append((uid, StoredDocument(data, str(doc['updateTime']))))
         return rows
 
+    def patient_session_preparations(self):
+        from .validation import require_safe_patient_id
+        status, payload = self._request('POST', self._base + ':runQuery', body={'structuredQuery': {
+            'from': [{'collectionId': 'patientSessionPreparations'}],
+            'orderBy': [{'field': {'fieldPath': '__name__'}, 'direction': 'ASCENDING'}], 'limit': 20,
+        }})
+        if status != 200 or not isinstance(payload, list):
+            raise RuntimeError('Local preparation queue unavailable.')
+        root = f'projects/{self.project_id}/databases/(default)/documents/patientSessionPreparations/'
+        rows, seen = [], set()
+        for row in payload:
+            if not isinstance(row, dict):
+                raise ValueError('Invalid preparation query.')
+            if 'document' not in row:
+                continue
+            doc = row['document']
+            name = doc.get('name') if isinstance(doc, dict) else None
+            if not isinstance(name, str) or not name.startswith(root) or not doc.get('updateTime'):
+                raise ValueError('Invalid preparation resource.')
+            uid = require_safe_patient_id(name[len(root):])
+            data = _decode_document(doc)
+            if uid in seen or len(rows) >= 20 or data.get('ownerUid') != uid:
+                raise ValueError('Invalid preparation owner.')
+            seen.add(uid)
+            rows.append((uid, StoredDocument(data, str(doc['updateTime']))))
+        return rows
+
     def active_caretaker_relationships(self, caretaker_id):
         from .validation import require_safe_patient_id
         from .fall_response import require_safe_document_id

@@ -1,0 +1,99 @@
+"""Durable local-demo preparation requests; no fall trigger or provider send."""
+
+import re
+import uuid
+from datetime import timedelta
+
+from .authenticated_hospital_access import _GuardedStorage
+from .caretaker_emergency_alert_push import parse_operational_utc
+from .caretaker_emergency_alerts import format_alert_created_at
+from .hospital_demo_directory import HospitalDemoRefused
+from .storage import PreconditionFailed, WriteOp
+
+WORKER_WINDOW = timedelta(seconds=15)
+
+
+def preparation_path(uid):
+    return f'patientSessionPreparations/{uid}'
+
+
+def valid_job(uid, job):
+    data = job.data
+    if (data.get('ownerUid') != uid or data.get('schemaVersion') != 1
+            or not isinstance(data.get('runId'), str) or re.fullmatch(r'[a-f0-9]{32}', data['runId']) is None
+            or data.get('status') not in ('queued', 'preparing', 'ready', 'failed')):
+        raise HospitalDemoRefused('preparation_conflict', 409)
+    return data
+
+
+def worker_is_ready(storage, uid, run, link, now):
+    stored = storage.get(preparation_path(uid))
+    if stored is None:
+        return False
+    job = valid_job(uid, stored)
+    if (job['runId'] != run or job.get('linkId') != link or job['status'] != 'ready'
+            or job.get('delivery') not in ('fake', 'live')):
+        return False
+    try:
+        checked = parse_operational_utc(job.get('workerCheckedAt'), field='workerCheckedAt')
+        return now - WORKER_WINDOW < checked <= now
+    except (ValueError, TypeError):
+        return False
+
+
+class PatientSessionPreparation:
+    def __init__(self, storage, *, clock):
+        self.storage, self.clock = storage, clock
+
+    def execute(self, uid, caretaker, link, guards, *, create=False, previous_run=None):
+        path = preparation_path(uid)
+        guarded = _GuardedStorage(self.storage, guards)
+        for _ in range(3):
+            previous = self.storage.get(path)
+            data = None if previous is None else valid_job(uid, previous)
+            renewal = []
+            if previous_run is not None:
+                if data is not None and (data['runId'] != previous_run or data['status'] != 'ready' or data.get('linkId') != link):
+                    raise HospitalDemoRefused('session_changed_reload', 409)
+                old_binding = self.storage.get(f'patientMonitoringBindings/{uid}')
+                if old_binding is None or old_binding.data != {
+                        'schemaVersion': 1, 'ownerUid': uid, 'runId': previous_run, 'linkId': link, 'active': True}:
+                    raise HospitalDemoRefused('session_changed_reload', 409)
+                old_path = f'hospitalDemoRuns/{previous_run}'
+                old = self.storage.get(old_path)
+                if old is None or old.data.get('patientAccountUid') != uid or old.data.get('sourceLinkId') != link:
+                    raise HospitalDemoRefused('access_denied', 403)
+                monitoring = old.data.get('monitoring', {})
+                ended = (monitoring.get('status') == 'ready' and parse_operational_utc(
+                    monitoring.get('readyAt'), field='readyAt') <= self.clock() - timedelta(minutes=3))
+                if not ended and old.data.get('dispatchedAt') is None:
+                    raise HospitalDemoRefused('current_session_not_finished', 409)
+                renewal = [WriteOp(old_path, {'monitoring': monitoring, 'dispatchedAt': old.data.get('dispatchedAt')},
+                                   expected_version=old.version, merge_fields=('monitoring', 'dispatchedAt'))]
+            if previous_run is not None or data is None or data.get('linkId') != link or data.get('caretakerUid') != caretaker:
+                if not create:
+                    raise HospitalDemoRefused('preparation_required', 409)
+                binding = self.storage.get(f'patientMonitoringBindings/{uid}')
+                data = {'schemaVersion': 1, 'ownerUid': uid, 'caretakerUid': caretaker, 'linkId': link,
+                        'runId': uuid.uuid4().hex, 'status': 'queued', 'workerId': None,
+                        'workerCheckedAt': None, 'createdAt': format_alert_created_at(self.clock()),
+                        'bindingSnapshot': None if binding is None else binding.data}
+                try:
+                    guarded.commit([WriteOp(
+                        path, data, require_absent=previous is None,
+                        expected_version=None if previous is None else previous.version), *renewal])
+                except (PreconditionFailed, HospitalDemoRefused):
+                    # Same-value authority guard writes from a competing tap can change versions.
+                    # Reuse only unchanged authority contents; never retry across a changed approval.
+                    refreshed = {key: self.storage.get(key) for key in guarded.guards}
+                    if any(refreshed[key] is None or refreshed[key].data != old.data
+                           for key, old in guarded.guards.items()):
+                        raise HospitalDemoRefused('access_denied', 403) from None
+                    guarded = _GuardedStorage(self.storage, refreshed)
+                    continue
+                previous = self.storage.get(path)
+            _GuardedStorage(self.storage, {**guarded.guards, path: previous}).check()
+            return {'patientId': uid, 'caretakerUid': caretaker, 'linkId': link, 'runId': data['runId'],
+                    'preparationStatus': data['status'], 'deliveryMode': data.get('delivery'),
+                    'workerReady': worker_is_ready(self.storage, uid, data['runId'], link, self.clock())}
+        raise HospitalDemoRefused('preparation_changed_reload', 409)

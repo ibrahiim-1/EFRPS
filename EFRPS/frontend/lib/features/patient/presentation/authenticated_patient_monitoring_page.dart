@@ -40,11 +40,16 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
   late final HospitalAccessClient _client;
   HospitalAccessContext? _account;
   String? _run, _caretaker, _caretakerUid, _link, _owner;
+  String? _deliveryMode;
   bool _busy = false, _error = false, _foreground = true;
   int _generation = 0;
   bool _historyOpen = false;
   bool _familyOpen = false;
   bool _linksOpen = false;
+  bool _waitingPreparation = false;
+  bool _canPrepareNext = false;
+  String? _preparationMessage;
+  late final Timer _preparationTimer;
 
   AccountSessionReady? get _ready {
     final state = widget.scope.accountSession.state;
@@ -71,6 +76,11 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     widget.scope.accountSession.addListener(_accountChanged);
     if (_ready != null) unawaited(_refresh());
+    _preparationTimer = Timer.periodic(const Duration(seconds: 3), (_) {
+      if (_waitingPreparation && !_busy && widget.active && _foreground) {
+        unawaited(_prepare(statusOnly: true));
+      }
+    });
   }
 
   Future<void> _stop([String? requestedOwner]) async {
@@ -87,10 +97,14 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
     _generation++;
     _account = null;
     _run = _caretaker = _caretakerUid = _link = null;
+    _deliveryMode = null;
     _busy = false;
     _historyOpen = false;
     _familyOpen = false;
     _linksOpen = false;
+    _waitingPreparation = false;
+    _canPrepareNext = false;
+    _preparationMessage = null;
   }
 
   void _accountChanged() {
@@ -126,6 +140,75 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
       generation == _generation &&
       _ready?.identity.uid == uid;
 
+  Future<void> _prepare({bool statusOnly = false, bool next = false}) async {
+    final ready = _ready;
+    if (ready == null || !widget.active || !_foreground || _busy) return;
+    final uid = ready.identity.uid;
+    final previousRun = _run;
+    if (next && (!_canPrepareNext || previousRun == null)) return;
+    setState(() {
+      _clear();
+      _busy = true;
+      _error = false;
+    });
+    final generation = _generation;
+    if (!statusOnly) unawaited(_stop());
+    try {
+      final reply = await _client.request(
+        uid: uid,
+        body: next
+            ? {'action': 'prepare_next_session', 'runId': previousRun}
+            : {'action': statusOnly ? 'preparation_status' : 'prepare_session'},
+        expected: HospitalAccessContext(uid: uid, role: AccountRole.patient),
+      );
+      if (!_current(generation, uid)) return;
+      final data = reply.result;
+      bool safeId(Object? value) =>
+          value is String && RegExp(r'^[A-Za-z0-9_-]{1,128}$').hasMatch(value);
+      if (reply.context.uid != uid ||
+          reply.context.role != AccountRole.patient ||
+          reply.context.hospitalId != null ||
+          data.length != 7 ||
+          data['patientId'] != uid ||
+          !safeId(data['caretakerUid']) ||
+          data['caretakerUid'] == uid ||
+          !safeId(data['linkId']) ||
+          data['runId'] is! String ||
+          !RegExp(r'^[a-f0-9]{32}$').hasMatch(data['runId'] as String) ||
+          !const [
+            'queued',
+            'preparing',
+            'ready',
+            'failed',
+          ].contains(data['preparationStatus']) ||
+          data['workerReady'] is! bool ||
+          !const [null, 'fake', 'live'].contains(data['deliveryMode']) ||
+          data['workerReady'] == true && data['preparationStatus'] != 'ready') {
+        throw const FormatException('Invalid session preparation');
+      }
+      setState(() {
+        _busy = false;
+        _waitingPreparation =
+            data['workerReady'] != true &&
+            data['preparationStatus'] != 'failed';
+        _preparationMessage = data['preparationStatus'] == 'failed'
+            ? 'Session preparation was not confirmed. Ask the operator to inspect it; it will not retry automatically.'
+            : data['workerReady'] == true
+            ? 'Session prepared. Worker connected. Start monitoring to check current location.'
+            : 'Session preparation pending. Waiting for the session worker; monitoring is not ready.';
+      });
+      if (data['workerReady'] == true) await _refresh();
+    } catch (_) {
+      if (!_current(generation, uid)) return;
+      setState(() {
+        _busy = false;
+        _waitingPreparation = false;
+        _preparationMessage =
+            'Preparation unavailable or not confirmed. Check your approved Caretaker link and session worker, then check session preparation.';
+      });
+    }
+  }
+
   Future<void> _refresh() async {
     final ready = _ready;
     if (ready == null || !widget.active || !_foreground) return;
@@ -147,7 +230,9 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
           value is String && RegExp(r'^[A-Za-z0-9_-]{1,128}$').hasMatch(value);
       if (reply.context.uid != uid ||
           reply.context.role != AccountRole.patient ||
-          data.length != 6 ||
+          (data.length != 6 && data.length != 7) ||
+          (data.length == 7 &&
+              !const ['fake', 'live'].contains(data['workerDelivery'])) ||
           data['patientId'] != uid ||
           !safeId(data['caretakerUid']) ||
           data['caretakerUid'] == uid ||
@@ -168,6 +253,10 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
         _caretaker = data['caretakerName'] as String;
         _caretakerUid = data['caretakerUid'] as String;
         _link = data['linkId'] as String;
+        _deliveryMode = data['workerDelivery'] as String?;
+        _canPrepareNext =
+            data['incident']['monitoringSessionExpired'] == true ||
+            data['incident']['dispatchedAt'] != null;
         _busy = false;
       });
     } catch (_) {
@@ -226,6 +315,7 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
 
   @override
   void dispose() {
+    _preparationTimer.cancel();
     widget.scope.accountSession.removeListener(_accountChanged);
     WidgetsBinding.instance.removeObserver(this);
     _generation++;
@@ -274,6 +364,11 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
                 ),
               ),
             if (_busy) const LinearProgressIndicator(),
+            if (_preparationMessage != null && account == null)
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: Text(_preparationMessage!),
+              ),
             if (_error)
               const Padding(
                 padding: EdgeInsets.all(12),
@@ -286,6 +381,23 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
                 spacing: 8,
                 alignment: WrapAlignment.center,
                 children: [
+                  if (account == null)
+                    OutlinedButton(
+                      onPressed: _busy ? null : _prepare,
+                      child: const Text('Prepare monitoring session'),
+                    ),
+                  if (account == null)
+                    TextButton(
+                      onPressed: _busy
+                          ? null
+                          : () => _prepare(statusOnly: true),
+                      child: const Text('Check session preparation'),
+                    ),
+                  if (_canPrepareNext)
+                    OutlinedButton(
+                      onPressed: _busy ? null : () => _prepare(next: true),
+                      child: const Text('Prepare next demo session'),
+                    ),
                   OutlinedButton(
                     onPressed: () {
                       setState(() {
@@ -377,6 +489,10 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
                   'Patient UID: ${account.uid}\nLinked caretaker: $_caretaker\nCaretaker UID: $_caretakerUid\nLink: $_link',
                 ),
               ),
+              if (_deliveryMode != null)
+                SelectableText(
+                  'Session run: $_run\nWorker delivery: $_deliveryMode',
+                ),
               Expanded(
                 child: Navigator(
                   key: ValueKey('patient-${account.uid}-$_run-$_generation'),

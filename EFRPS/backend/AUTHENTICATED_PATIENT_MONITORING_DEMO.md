@@ -544,3 +544,164 @@ pending manual steps. No live publication/search/acceptance or phone result is
 claimed. Hardware and saved services/state remain preserved. Next planned
 work is a short manual search → exact-account acceptance → monitoring-access
 rehearsal when manual checks resume, without replacing an existing good link.
+
+## App-prepared monitoring sessions — 2026-11-11
+
+Patient can now use **Prepare monitoring session** instead of running
+`--prepare-patient-monitoring` for each new app-managed session. The existing
+18275 bearer endpoint accepts exact `prepare_session` and read-only
+`preparation_status` actions; it derives Patient/Caretaker/link from verified
+identity and the current active relationship, including the exact accepted
+source request for app-managed links. No client owner, actor, Caretaker,
+destination, run allocator or fall-trigger grant is accepted.
+
+Preparation reserves a durable `patientSessionPreparations/{patientUid}` job
+with a server-generated run ID. Atomic create/version and authority guards
+make repeated or overlapping requests reuse the winning job; retries across
+changed approval contents are denied. Ordinary repeated preparation never
+creates another run. Existing metadata and historical records are retained.
+Queueing alone does not create an incident or promise monitoring readiness.
+
+### Long-running local worker and readiness
+
+The new explicit `ai.verification.patient_session_worker` process discovers
+at most 20 Patient job documents, ordered by document name. It needs no new
+HTTP port. It claims each queued job before executing the existing real
+processor with synthetic demo input, saved family contact settings and the
+approved exact link. It creates the usual local journal/manifest, hospital
+workflow, incident mapping and active binding, tagged `appPrepared`. It
+checks the prior binding snapshot rather than replacing a concurrently
+changed binding. Source link/profile guards cover preparation mutations.
+The existing CLI/manual runs remain compatible and are not automatically
+claimed or converted.
+
+The worker loads the existing automatic dispatch worker before publishing
+`ready`, then advances routing/automatic dispatch and renews its run-bound
+heartbeat every two-second loop. A competing worker cannot take a fresh
+lease; a restarted compatible worker may attach to an already prepared run
+after its heartbeat expires, preserving run/incident and existing attempts.
+No second preparation is performed. Only explicit `fake` or `live` delivery
+is supported, and a saved run cannot change between those modes. The UI
+shows **Worker delivery: fake/live** and the session run ID for operator
+release/inspection. Fake acceptance is not real delivery or receipt.
+
+For app-prepared runs, authenticated session/view/location/monitoring calls
+require a matching ready job with a heartbeat no older than 15 seconds.
+Stale/missing worker readiness returns 409 and cannot mark monitoring ready;
+the existing UI/native denial handling clears/stops the selected session on
+its next check. This is a bounded liveness check, not instantaneous failure
+detection. Worker stalls, including slow provider I/O, can expire readiness;
+physical stop timing is not measured. Legacy operator-created runs keep their
+earlier behavior. Current Android location permission/fix is still required
+for initial **Start monitoring**. Location loss during monitoring continues
+the established Caretaker/family flow and pauses hospital assignment.
+
+The app disables preparation controls while awaiting a response, discards
+late replies across account/menu/lifecycle changes, and polls only
+`preparation_status` every three seconds while pending and foregrounded.
+It opens the monitoring controls only after a validated worker-ready reply
+and a fresh authorized `session` read. Failed or uncertain responses never
+automatically repeat a preparation mutation. **Check session preparation**
+can recover the result of a lost HTTP response without creating a new run.
+On reopening, the normal session read reuses a ready saved binding.
+
+After the selected session expires or has a saved dispatch report, reopening
+Patient monitoring refreshes its status and shows **Prepare next demo session**.
+It sends the exact previous run ID using
+`prepare_next_session`. The backend verifies that selected run/binding/link
+and permits rotation only after the three-minute monitoring session expires
+or dispatch is reported. A stale repeat cannot rotate its successor; it
+returns 409. The old workflow/clinical records remain in history, and a new
+binding is published only during successful new preparation. A pending or
+unresolved active session is not silently replaced by a normal repeated tap.
+
+Preparation still preconstructs a synthetic processor case in the local demo;
+it does not detect a physical fall, release it, acquire GPS or send providers.
+Prepared waiting/ready cases remain hidden from recent-emergency history.
+Fall release is still the explicit operator `--trigger-monitoring` command.
+After release, the dynamic worker reuses the existing per-channel durable
+single-attempt guards and saved destination/enrollment checks. Publication,
+provider acceptance and actual receipt remain separate evidence categories.
+
+### Startup and optional later manual rehearsal
+
+Keep saved Firestore 8280, Caretaker backend 18273 and the identified 18275
+`serve_authenticated_hospital --real-auth --all-runs` listener. Restart only
+18275 when using the paired APK. Preserve the existing services/export; the
+agent has not restarted them. App-managed sessions use 18275, so they do not
+need a newly prepared per-run 18274 server. Existing 18274/manual runs remain
+separate and untouched. Install the paired APK and retain its ADB mappings.
+
+In a free CMD, start the fake session worker once:
+
+```cmd
+cd /d "D:\BAHRIA\SEMESTER #07\Project - 1\EFRPS"
+set "FIRESTORE_EMULATOR_HOST=127.0.0.1:8280"
+"C:\Users\muham\AppData\Local\Programs\Python\Python311\python.exe" -m ai.verification.patient_session_worker --fake-delivery
+```
+
+Expected startup: `patient_session_worker_ready delivery=fake` followed by
+local-emulator/synthetic-only labels. In Patient, use **Prepare monitoring
+session** (or **Prepare next demo session** for an expired selected old run).
+Repeated normal preparation must reuse the run. Worker pending must not show
+monitoring ready. Once connected, check **Worker delivery: fake**, start
+monitoring with location allowed, then lock the phone. Read the run ID from
+the Patient screen and release that run from the existing free operator CMD:
+
+```cmd
+"C:\Users\muham\AppData\Local\Programs\Python\Python311\python.exe" -m ai.verification.shared_emergency_demo --trigger-monitoring --run "RUN_ID_FROM_PATIENT_SCREEN"
+```
+
+This fake worker never sends real FCM/email. Optional worker-loss check:
+stop only this identified worker, wait more than 15 seconds, then check the
+session; it must not authorize new readiness. Restart the same fake worker
+and check preparation/session again; the same prepared run should resume.
+These are pending manual steps, not performed emulator/phone results.
+
+A later explicitly authorized live rehearsal uses the same worker command
+with `--real-delivery --fcm-credentials "C:\Users\muham\.efrps-secrets\efrps-development-fcm.json"`
+instead of `--fake-delivery`. It prompts for sender/App Password once with
+hidden password input. Stop only an identified fake session worker before
+selecting a new live session: existing fake runs cannot be upgraded to live.
+Use a fresh queued session and verify real enrollment/saved enabled family
+contact before release. Credentials remain external and are never saved by
+the app/job. No live worker or send was started for this milestone.
+
+### Focused evidence, artifact and limits
+
+Six new offline Python checks and two affected legacy identity/link/shared
+flow checks passed across focused runs. Tests use blocked sockets, fake
+identity/storage/transports and temporary processor journals. They cover
+overlapping/repeated tap reuse, exact accepted approval, role/owner injection
+denial, approval revocation racing reservation, absent/stale worker refusal,
+restart takeover without duplication, explicit expired-session renewal with
+old records unchanged, and uncertain preparation not being repeated. The
+managed case is absent from history before release and readable afterward;
+fake push/email each receive the same incident once. The adapter's bounded
+fixed-root query rejects foreign resources. These are not live emulator,
+Firebase Auth, physical location, delivery or receipt checks.
+
+Three new mocked Flutter tests plus three affected Patient native-start,
+revocation and history checks passed across focused runs. They cover pending
+readiness without start controls, double-tap suppression, transition through
+the actual managed reply/fake label, denied preparation and discarded late
+response after sign-out. Scoped Dart analysis is clean. The named presentation
+debug APK built once and package metadata was checked offline:
+`frontend/build/app/outputs/flutter-apk/app-presentation-demo-debug.apk`.
+SHA-256 `bbb57208ac11e427c90a80685ce4806400560a5d1fc78f97f6e202804308ebba`.
+
+No new installation, live app preparation, worker restart, locked-phone check
+or provider receipt is claimed. No agent credential read, real Auth/OAuth,
+FCM/email send, emulator/production write, export/reset, billing/IAM change or
+service restart occurred. Generated APKs, manifests and exports are excluded
+from the checkpoint; unrelated changes and hardware pause are preserved.
+
+Crash recovery is deliberately conservative: a failed or interrupted
+`preparing` job is not regenerated automatically because processor/journal
+writes may be partially complete. It remains not ready and requires operator
+inspection. There is no repair/delete endpoint, automatic provider retry,
+unbounded/fair production queue, approved production timing policy or
+hardware inference in this milestone. Historical journal files must remain
+available for same-run worker resume. Next boundary is a short manual fake
+preparation/reuse/worker-loss rehearsal with the paired APK/backend, followed
+by a separately authorized fresh live rehearsal.

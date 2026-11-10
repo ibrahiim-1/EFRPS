@@ -54,6 +54,7 @@ class SharedDemoRefused(RuntimeError):
 def prepare_shared_run(
     storage, *, uid, recipient=None, clock, state_root, run_id,
     engine_for_patient=None, locked_monitoring=False, patient_uid=None,
+    expected_binding='operator', app_prepared=False,
 ):
     saved_contact_only = patient_uid is not None and recipient is None
     if patient_uid is not None:
@@ -91,12 +92,16 @@ def prepare_shared_run(
         current = storage.get(hospital.path)
         binding_path = f'patientMonitoringBindings/{patient}'
         old_binding = storage.get(binding_path)
+        if expected_binding != 'operator' and (
+                None if old_binding is None else old_binding.data) != expected_binding:
+            raise SharedDemoRefused('monitoring_binding_changed')
         if old_binding is not None and (old_binding.data.get('ownerUid') != patient
                                        or old_binding.data.get('schemaVersion') != 1):
             raise SharedDemoRefused('existing_monitoring_binding_conflict')
         mapping = f'patients/{patient}/hospitalIncidentRuns/{manifest["fallDocumentId"]}'
         storage.commit([
-            WriteOp(hospital.path, {**current.data, 'sourceLinkId': link}, expected_version=current.version),
+            WriteOp(hospital.path, {**current.data, 'sourceLinkId': link,
+                    **({'appPrepared': True} if app_prepared else {})}, expected_version=current.version),
             WriteOp(binding_path, {'schemaVersion': 1, 'ownerUid': patient, 'runId': run_id,
                                   'linkId': link, 'active': True}, require_absent=old_binding is None,
                     expected_version=None if old_binding is None else old_binding.version),

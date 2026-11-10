@@ -4,6 +4,7 @@ No HTTP role/link creation, arbitrary patient selector or fall-trigger endpoint.
 """
 
 from types import SimpleNamespace
+import re
 
 from .authenticated_hospital_access import _GuardedStorage
 from .caretaker_emergency_alert_push import locked_relationship_still_authorizes
@@ -14,6 +15,8 @@ from .production_auth_verifier import ProductionAuthRejected, PRODUCTION_AUTH_PR
 from .validation import require_safe_patient_id
 from .patient_emergency_history import PatientEmergencyHistory
 from .patient_family_contact import PatientFamilyContact
+from .patient_session_preparation import PatientSessionPreparation, worker_is_ready
+from .storage import PreconditionFailed
 
 
 def _reply(uid, result):
@@ -66,7 +69,9 @@ class AuthenticatedPatientMonitoring:
             if not isinstance(body, dict):
                 raise HospitalDemoRefused('invalid_request')
             action = body.get('action')
-            fields = {'session': {'action'}, 'view': {'action', 'runId'},
+            fields = {'session': {'action'}, 'prepare_session': {'action'}, 'preparation_status': {'action'},
+                      'prepare_next_session': {'action', 'runId'},
+                      'view': {'action', 'runId'},
                       'recent': {'action'}, 'read_history': {'action', 'fallDocumentId'},
                       'family_contact': {'action'},
                       'save_family_contact': {'action', 'email', 'enabled', 'revision'}, **{
@@ -85,6 +90,13 @@ class AuthenticatedPatientMonitoring:
                 result = history.recent(uid) if action == 'recent' else history.read(uid, body['fallDocumentId'])
                 return _reply(uid, result)
             caretaker, link, guards = patient_link(self.storage, uid)
+            if action in ('prepare_session', 'preparation_status', 'prepare_next_session'):
+                if action == 'prepare_next_session' and (
+                        not isinstance(body['runId'], str) or re.fullmatch(r'[a-f0-9]{32}', body['runId']) is None):
+                    raise HospitalDemoRefused('invalid_request', 400)
+                return _reply(uid, PatientSessionPreparation(self.storage, clock=self.clock).execute(
+                    uid, caretaker, link, guards, create=action != 'preparation_status',
+                    previous_run=body['runId'] if action == 'prepare_next_session' else None))
             path = f'patientMonitoringBindings/{uid}'
             binding = self.storage.get(path)
             if (binding is None or set(binding.data) != {'schemaVersion', 'ownerUid', 'runId', 'linkId', 'active'}
@@ -102,6 +114,8 @@ class AuthenticatedPatientMonitoring:
             if (current is None or workflow.patient_id != uid or current.data.get('patientAccountUid') != uid
                     or current.data.get('sourceLinkId') != link):
                 raise HospitalDemoRefused('access_denied', 403)
+            if current.data.get('appPrepared') is True and not worker_is_ready(self.storage, uid, run, link, self.clock()):
+                raise HospitalDemoRefused('session_worker_unavailable', 409)
             incident = workflow.execute(actor='patient', action='view' if action == 'session' else action,
                                         run_id=run, location=body.get('location'))
             guarded.check()
@@ -111,10 +125,14 @@ class AuthenticatedPatientMonitoring:
                 result = {'patientId': uid, 'caretakerUid': caretaker, 'linkId': link,
                           'caretakerName': name if isinstance(name, str) and 0 < len(name) <= 100 else caretaker,
                           'runId': run, 'incident': incident}
+                if current.data.get('appPrepared') is True:
+                    result['workerDelivery'] = self.storage.get(f'patientSessionPreparations/{uid}').data['delivery']
             return _reply(uid, result)
         except ProductionAuthRejected:
             return 401, {'error': 'unauthenticated'}
         except HospitalDemoRefused as exc:
             return exc.status, {'error': str(exc)}
+        except PreconditionFailed:
+            return 409, {'error': 'preparation_changed_reload'}
         except (PublicationValidationError, KeyError, TypeError, ValueError):
             return 403, {'error': 'access_denied'}

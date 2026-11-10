@@ -632,3 +632,27 @@ setup or send is needed. Caretaker publishes once, then a free-state Patient
 searches/selects by name/email. Do not unlink an existing accepted Patient just
 to populate a test. Hardware remains paused; the next planned boundary is a
 short search/acceptance/monitoring-access rehearsal, still manually pending.
+
+### App-prepared Patient monitoring session — 2026-11-11
+
+Patient now has **Prepare monitoring session** / **Check session preparation**
+when no ready session is selected. Backend verifies the current exact approved
+link and durably reserves/reuses a server-generated run; overlapping/repeated
+requests do not create another session. A long-running explicit fake/live
+session worker discovers queued jobs without a new HTTP port or per-run
+prepare command. Only its matching fresh readiness allows the app-managed
+session to open/start; Android location remains separately required.
+The selected screen shows its run ID and **Worker delivery: fake/live**.
+Expired/dispatched cases can explicitly **Prepare next demo session**, with
+stale-run refusal and retained history. Operator fall release remains separate.
+
+Six new plus two affected offline Python checks and six selected mocked Flutter
+checks passed across focused runs; scoped analysis is clean. The presentation
+APK built once, SHA-256:
+`bbb57208ac11e427c90a80685ce4806400560a5d1fc78f97f6e202804308ebba`.
+No installation, live emulator worker, phone preparation or real sends/receipts
+are claimed. Hardware stays paused. The [canonical session-preparation record](AUTHENTICATED_PATIENT_MONITORING_DEMO.md#app-prepared-monitoring-sessions--2026-11-11)
+contains worker startup commands, exact readiness/renewal limits and pending
+manual rehearsal. Keep existing services/data; restart only the identified
+18275 listener with the paired APK and start one new explicit fake worker CMD.
+Next planned boundary is a brief manual preparation/reuse/worker-loss check.

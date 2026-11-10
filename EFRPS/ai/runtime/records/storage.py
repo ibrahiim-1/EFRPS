@@ -47,6 +47,10 @@ class WriteOp:
 
 
 class RecordStorage(Protocol):
+    def patient_session_preparations(self) -> list[tuple[str, StoredDocument]]:
+        """Bounded local demo worker queue, at most 20 Patient owners."""
+        ...
+
     def search_caretaker_directory(self, prefix: str) -> list[tuple[str, StoredDocument]]:
         """At most 20 active opted-in entries matching a normalized name prefix."""
         ...
@@ -93,6 +97,9 @@ class PreconditionFailed(RuntimeError):
 
 class InMemoryRecordStorage:
     """Process-local document map used as a labeled test harness."""
+
+    def patient_session_preparations(self):
+        return sorted(self.list_documents('patientSessionPreparations'), key=lambda row: row[0])[:20]
 
     def __init__(self):
         self._docs: dict[str, dict] = {}
