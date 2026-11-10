@@ -518,3 +518,22 @@ This checkpoint changes documentation only. Existing automated/mocked
 evidence above is reused; no test suite or APK build was rerun. No agent phone
 UI action, credential read, service restart, emulator mutation, or provider
 send occurred. Saved services/state and unrelated local changes are preserved.
+
+### Linked Patients roster manual result — 2026-11-10
+
+The user confirmed that the Patient is visible in the Caretaker's **Linked
+Patients** list. This is user-reported manual evidence only; no screenshot or
+agent-observed phone/backend verification was supplied. It completes the
+existing-link roster visibility check, not a new directory request/acceptance
+test or an unlink/revocation test.
+
+Next manual step: select **Open Patient emergencies** on that Patient's card.
+If cases appear, choose **Open saved emergency** and inspect the incident and
+saved hospital response. **No completed emergencies available.** may be valid
+for a link with no eligible completed cases; **Patient history unavailable.
+Reload or check your account.** is a separate error to investigate. Selected
+history and response display remain pending. Hardware remains paused.
+
+Documentation-only checkpoint; source inspection verified the exact screen
+labels. Prior automated/mocked evidence is unchanged, so no suites or build
+were rerun. No credentials, sends, service changes, or emulator mutations.
