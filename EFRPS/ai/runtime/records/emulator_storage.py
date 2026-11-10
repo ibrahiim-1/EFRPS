@@ -317,6 +317,43 @@ class EmulatorFirestoreStorage:
             out.append((path, StoredDocument(data=data, version=str(doc['updateTime']))))
         return out
 
+    def patient_emergency_candidates(self, patient_id: str) -> list[tuple[str, StoredDocument]]:
+        from .validation import require_safe_patient_id
+        from .fall_response import require_safe_document_id
+        patient_id = require_safe_patient_id(patient_id)
+        collection = f'patients/{patient_id}/fallResponseWorkflows'
+        status, payload = self._request('POST', self._base + f'/patients/{quote(patient_id, safe="")}:runQuery', body={
+            'structuredQuery': {
+                'from': [{'collectionId': 'fallResponseWorkflows'}],
+                'where': {'fieldFilter': {'field': {'fieldPath': 'status'}, 'op': 'EQUAL',
+                                          'value': {'stringValue': 'completed'}}},
+                'orderBy': [{'field': {'fieldPath': field}, 'direction': 'DESCENDING'}
+                            for field in ('updatedAt', '__name__')],
+                'limit': 20,
+            },
+        })
+        if status != 200 or not isinstance(payload, list):
+            raise RuntimeError('Emulator Patient history query failed.')
+        prefix = f'projects/{self.project_id}/databases/(default)/documents/{collection}/'
+        result, seen = [], set()
+        for row in payload:
+            if not isinstance(row, dict):
+                raise ValueError('Invalid Patient history result.')
+            if 'document' not in row:
+                continue
+            doc = row['document']
+            name = doc.get('name') if isinstance(doc, dict) else None
+            if not isinstance(name, str) or not name.startswith(prefix) or not doc.get('updateTime'):
+                raise ValueError('Invalid Patient history resource.')
+            fall_id = require_safe_document_id(name[len(prefix):], field='fallDocumentId')
+            data = _decode_document(doc)
+            if (fall_id in seen or len(result) >= 20 or data.get('patientId') != patient_id
+                    or data.get('fallDocumentId') != fall_id or data.get('status') != 'completed'):
+                raise ValueError('Invalid Patient history owner.')
+            seen.add(fall_id)
+            result.append((fall_id, StoredDocument(data=data, version=str(doc['updateTime']))))
+        return result
+
     def hospital_run_candidates(self, hospital_id: str | None) -> list[tuple[str, StoredDocument]]:
         """Bounded local query, filtered by the server-derived hospital binding."""
         query = {'from': [{'collectionId': 'hospitalDemoRuns'}], 'limit': 20,

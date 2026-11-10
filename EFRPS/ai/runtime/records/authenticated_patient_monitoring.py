@@ -12,6 +12,12 @@ from .hospital_demo_directory import HospitalDemoRefused
 from .hospital_demo_workflow import stored_run_workflow
 from .production_auth_verifier import ProductionAuthRejected, PRODUCTION_AUTH_PROJECT_ID
 from .validation import require_safe_patient_id
+from .patient_emergency_history import PatientEmergencyHistory
+
+
+def _reply(uid, result):
+    return 200, {'schemaVersion': 1, 'projectId': PRODUCTION_AUTH_PROJECT_ID, 'ownerUid': uid,
+                 'role': 'patient', 'hospitalId': None, 'result': result}
 
 
 def patient_link(storage, uid):
@@ -45,12 +51,17 @@ class AuthenticatedPatientMonitoring:
             if not isinstance(body, dict):
                 raise HospitalDemoRefused('invalid_request')
             action = body.get('action')
-            fields = {'session': {'action'}, 'view': {'action', 'runId'}, **{
+            fields = {'session': {'action'}, 'view': {'action', 'runId'},
+                      'recent': {'action'}, 'read_history': {'action', 'fallDocumentId'}, **{
                 action: {'action', 'runId', 'location'} for action in
                 ('location', 'monitoring_ready', 'monitoring_health', 'monitoring_location')
             }}
             if not isinstance(action, str) or set(body) != fields.get(action):
                 raise HospitalDemoRefused('invalid_request')
+            if action in ('recent', 'read_history'):
+                history = PatientEmergencyHistory(self.storage)
+                result = history.recent(uid) if action == 'recent' else history.read(uid, body['fallDocumentId'])
+                return _reply(uid, result)
             caretaker, link, guards = patient_link(self.storage, uid)
             path = f'patientMonitoringBindings/{uid}'
             binding = self.storage.get(path)
@@ -78,8 +89,7 @@ class AuthenticatedPatientMonitoring:
                 result = {'patientId': uid, 'caretakerUid': caretaker, 'linkId': link,
                           'caretakerName': name if isinstance(name, str) and 0 < len(name) <= 100 else caretaker,
                           'runId': run, 'incident': incident}
-            return 200, {'schemaVersion': 1, 'projectId': PRODUCTION_AUTH_PROJECT_ID, 'ownerUid': uid,
-                         'role': 'patient', 'hospitalId': None, 'result': result}
+            return _reply(uid, result)
         except ProductionAuthRejected:
             return 401, {'error': 'unauthenticated'}
         except HospitalDemoRefused as exc:

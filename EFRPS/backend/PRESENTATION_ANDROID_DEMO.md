@@ -483,3 +483,29 @@ debug APK built once; no Python suite or manual rehearsal was repeated. SHA-256:
 Physical role-session independence and the new build's live hospital response
 remain untested. See the [scope and migration record](AUTHENTICATED_HOSPITAL_ADMIN_DEMO.md#independent-hospitaladmin-login--2026-11-10).
 Next planned development is Patient recent-emergency history; hardware is paused.
+
+### Patient recent emergency history — 2026-11-10
+
+**Patient monitoring → Recent emergencies** now loads the signed-in Patient's
+saved incidents, independently of the current monitoring run/caretaker link.
+Opening an item freshly checks owner access and shows its saved assigned
+hospital, latest response and dispatch-reported time. App restart reloads from
+the backend rather than relying on an in-memory incident. History does not
+start monitoring, advance hospital routing or send alerts; detail rechecks keep
+the previous display during a pending refresh and clear it if access fails.
+
+The existing 18275 Patient endpoint adds the two read-only actions; restart
+that backend when ready to use the new APK. No new port/run/send is required.
+Six new and two affected Python fake checks plus four selected mocked Flutter
+checks passed; scoped analysis is clean. A separate write-blocked local
+emulator read returned one matching historical case with no hospital accepted;
+this is not live Auth or phone evidence. The bounded list examines 20 recent
+completed workflow candidates and can display fewer after validation.
+
+Presentation APK SHA-256:
+`fd2f670a9da9770c08e8036a3889989f406efffeecc89618d58029142bb419f3`.
+No new installation or physical restart/history test is claimed. Manual checks
+and hardware remain paused. Full ownership policy, evidence and optional
+later steps are in the [Patient history record](AUTHENTICATED_PATIENT_MONITORING_DEMO.md#patient-recent-emergency-history--2026-11-10).
+Next planned work is app-managed Patient family email contacts and validated
+saved alert destinations; that work has not started.

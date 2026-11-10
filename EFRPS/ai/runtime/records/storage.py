@@ -47,6 +47,10 @@ class WriteOp:
 
 
 class RecordStorage(Protocol):
+    def patient_emergency_candidates(self, patient_id: str) -> list[tuple[str, StoredDocument]]:
+        """Newest 20 completed workflow candidates in one patient's collection."""
+        ...
+
     def hospital_run_candidates(self, hospital_id: str | None) -> list[tuple[str, StoredDocument]]:
         """At most 20 run candidates; hospital queries filter current assignment."""
         ...
@@ -96,6 +100,14 @@ class InMemoryRecordStorage:
                       (hospital_id is None or doc.data.get('assignedHospital') == hospital_id)]
         candidates.sort(key=lambda item: item[0], reverse=True)
         candidates.sort(key=lambda item: item[1].data['dispatchedAt'] or '')
+        return candidates[:20]
+
+    def patient_emergency_candidates(self, patient_id: str) -> list[tuple[str, StoredDocument]]:
+        from .validation import require_safe_patient_id
+        patient_id = require_safe_patient_id(patient_id)
+        candidates = [(fall, doc) for fall, doc in self.list_documents(f'patients/{patient_id}/fallResponseWorkflows')
+                      if doc.data.get('status') == 'completed' and isinstance(doc.data.get('updatedAt'), str)]
+        candidates.sort(key=lambda item: (item[1].data['updatedAt'], item[0]), reverse=True)
         return candidates[:20]
 
     def recent_emergency_alerts(self, caretaker_id: str) -> list[tuple[str, StoredDocument]]:

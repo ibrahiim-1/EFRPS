@@ -283,3 +283,79 @@ evidence is reused and no manual rehearsal was repeated. Current APK hash and
 one-time login migration are in the [Hospital/Admin record](AUTHENTICATED_HOSPITAL_ADMIN_DEMO.md#independent-hospitaladmin-login--2026-11-10).
 Patient recent-emergency history is the next planned boundary, not completed
 by this follow-up. Hardware remains paused.
+
+## Patient recent emergency history — 2026-11-10
+
+Patient monitoring now offers **Recent emergencies** whenever the signed-in
+account has an active Patient profile, including when no current monitoring
+run is available. Reopening the app reloads the account's saved emergencies
+from the backend; opening a row fetches its exact incident and saved hospital
+response. Details include the assigned hospital, latest hospital-reported
+response/time and dispatch-reported timestamp. These are saved reports, not
+confirmation of ambulance arrival. A later monitoring run or caretaker relink
+does not remove the Patient's access to their own historical incidents.
+
+The existing fixed bearer endpoint `/v1/patient-monitoring` on 18275 adds exact
+`recent` and `read_history` actions. The verified UID chooses the owner path;
+clients cannot supply another owner, caretaker, actor or run. Each read checks
+the active local Patient profile, validated published completed emergency,
+matching incident/run mapping and observed document versions. Prepared but
+untriggered monitoring fixtures are excluded. No current caretaker link or
+monitoring binding is needed for owner history; those checks remain required
+for starting/current monitoring. Roles/incidents are still local operator
+fixtures, not production Firestore role/link authorization.
+
+History is read-only: it does not execute the hospital workflow, advance an
+offer, renew an incident, start monitoring, request location or send alerts.
+The existing whitelisted hospital-response projection excludes location and
+contact data. The query reads at most 20 completed workflow candidates from
+the authenticated Patient's own collection, newest first; validation can
+produce fewer than 20 rows. This is a bounded recent list, not a paginated
+full archive. Saved details recheck every five seconds without hiding during
+a pending refresh, and clear on failed validation/access. Account, lifecycle,
+menu and request-generation fences reject late replies. No clinical snapshot
+is persisted on the device by this screen.
+
+Focused automated/mocked evidence:
+
+- Six new Python checks passed: reopening with a replaced/inactive monitoring
+  binding and removed link, exact saved dispatch and data minimization, wrong
+  owner/role/disabled account, hidden untriggered fixtures and mismatched
+  mapping, late profile/run mutation, and bounded owner-specific query shape.
+  The restart test recreates the backend service over saved fake storage and
+  blocks writes; it is not a physical device or live Auth check.
+- Two affected existing Python checks passed for exact Patient/link selection
+  and a real processor incident reaching fake push/email/hospital response.
+- Four selected mocked Flutter checks passed: three new history cases cover
+  widget recreation/reopening saved dispatch without a current run, late reply
+  after sign-out, and wrong-owner refresh clearing details. The fourth reuses
+  the affected Patient/native-owner regression. Scoped Dart analysis is clean.
+- Separately, a write-blocked read against the existing local 8280 emulator
+  returned one visible owner history row; reading it matched owner and incident
+  and returned saved routing `no_hospital_accepted`. This checks the real local
+  nested query/projection, not bearer verification, phone receipt or successful
+  hospital acknowledgement. Existing live rehearsal limitations above remain.
+
+The presentation debug APK was built and checked offline. Named artifact:
+`frontend/build/app/outputs/flutter-apk/app-presentation-demo-debug.apk`;
+SHA-256 `fd2f670a9da9770c08e8036a3889989f406efffeecc89618d58029142bb419f3`.
+It is generated/ignored and not committed. No new history phone installation,
+restart check or real-login history check was performed; manual rehearsals
+remain paused at the user's request. No agent credential read, real Auth/OAuth
+request, provider send or emulator/production write occurred. Running services,
+saved emulator state and unrelated local changes were preserved. Hardware
+stays paused.
+
+When manual checks resume, restart only the identified existing 18275
+`serve_authenticated_hospital --real-auth --all-runs` backend with its usual
+external credential path and retain its ADB mapping. No extra port, prepared
+run or FCM/email send is required for history. In the new APK sign in to
+Patient, open **Recent emergencies**, select a saved case, then close/reopen
+the app and select it again; compare incident ID, hospital response and exact
+dispatch timestamp where present. An old timed-out case may correctly show
+no hospital accepted. Do not replay or retry delivery for an expired case.
+
+Next planned development boundary: let the Patient manage their family email
+contact in the app, validate it on the backend and use that saved destination
+for family alerts, reducing per-run operator inbox entry. That integration is
+not part of this history checkpoint.

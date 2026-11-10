@@ -244,7 +244,195 @@ class _PatientClient implements HospitalAccessClient {
   }
 }
 
+class _HistoryClient extends _PatientClient {
+  bool wrongHistoryOwner = false;
+  Completer<HospitalAccessReply>? historyPending;
+  HospitalAccessReply historyReply({bool detail = false}) =>
+      HospitalAccessReply(
+        context: const HospitalAccessContext(
+          uid: _uid,
+          role: AccountRole.patient,
+        ),
+        result: detail
+            ? {
+                'patientId': wrongHistoryOwner ? 'other-patient' : _uid,
+                'fallDocumentId': 'b' * 64,
+                'reason': 'EMERGENCY_USER_REQUESTED',
+                'startedAt': '2026-03-02T10:00:00.995000',
+                'resolvedAt': '2026-03-02T10:00:01.040000',
+                'publishedAt': '2026-11-10T12:00:00.000000Z',
+                'hospital': {
+                  'patientId': _uid,
+                  'incidentId': 'b' * 64,
+                  'assignedHospital': {
+                    'id': _hospital,
+                    'name': 'Saved History Hospital',
+                  },
+                  'routingStatus': 'ambulance_dispatched',
+                  'dispatchedAt': '2026-11-10T12:00:03.000000Z',
+                  'latestResponse': {
+                    'hospitalId': _hospital,
+                    'hospitalName': 'Saved History Hospital',
+                    'status': 'ambulance_dispatched',
+                    'recordedAt': '2026-11-10T12:00:03.000000Z',
+                  },
+                },
+              }
+            : {
+                'limit': 20,
+                'items': [
+                  {
+                    'fallDocumentId': 'b' * 64,
+                    'reason': 'EMERGENCY_USER_REQUESTED',
+                    'resolvedAt': '2026-03-02T10:00:01.040000',
+                    'publishedAt': '2026-11-10T12:00:00.000000Z',
+                  },
+                ],
+              },
+      );
+  @override
+  Future<HospitalAccessReply> request({
+    required String uid,
+    required Map<String, Object?> body,
+    HospitalAccessContext? expected,
+  }) async {
+    if (body['action'] == 'session') {
+      calls.add(body);
+      throw const HospitalAccessFailure(403);
+    }
+    if (body['action'] == 'recent' || body['action'] == 'read_history') {
+      calls.add(body);
+      if (historyPending != null) return historyPending!.future;
+      return historyReply(detail: body['action'] == 'read_history');
+    }
+    return super.request(uid: uid, body: body, expected: expected);
+  }
+}
+
 void main() {
+  testWidgets(
+    'patient history reopens saved dispatch after widget restart without a current run',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final h = _Harness(AccountRole.patient);
+      final client = _HistoryClient();
+      addTearDown(h.dispose);
+      const channel = MethodChannel('efrps/demo_patient_location');
+      final nativeCalls = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+        call,
+      ) async {
+        nativeCalls.add(call.method);
+        return null;
+      });
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          channel,
+          null,
+        ),
+      );
+      for (final restart in [false, true]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: AuthenticatedPatientMonitoringPage(
+              key: ValueKey(restart),
+              scope: PatientMonitoringSession.borrow(h.scope),
+              client: client,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Recent emergencies'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Open saved emergency'));
+        await tester.pumpAndSettle();
+        expect(find.text('Saved emergency'), findsOneWidget);
+        expect(
+          find.text('Assigned hospital: Saved History Hospital'),
+          findsOneWidget,
+        );
+        expect(
+          find.text('Dispatch reported (UTC): 2026-11-10T12:00:03.000000Z'),
+          findsOneWidget,
+        );
+        expect(find.text('Start monitoring'), findsNothing);
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+      expect(
+        client.calls.where((body) => body['action'] == 'read_history').length,
+        2,
+      );
+      expect(
+        client.calls.every(
+          (body) => !body.containsKey('actor') && !body.containsKey('ownerUid'),
+        ),
+        true,
+      );
+      expect(nativeCalls, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'patient history late response after signout cannot restore clinical details',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final h = _Harness(AccountRole.patient);
+      final client = _HistoryClient();
+      addTearDown(h.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AuthenticatedPatientMonitoringPage(
+            scope: PatientMonitoringSession.borrow(h.scope),
+            client: client,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Recent emergencies'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open saved emergency'));
+      await tester.pumpAndSettle();
+      client.historyPending = Completer<HospitalAccessReply>();
+      await tester.pump(const Duration(seconds: 5));
+      await h.scope.authSession.signOut();
+      await tester.pumpAndSettle();
+      client.historyPending!.complete(client.historyReply(detail: true));
+      await tester.pumpAndSettle();
+      expect(find.text('Saved emergency'), findsNothing);
+      expect(find.textContaining('Dispatch reported'), findsNothing);
+      expect(
+        find.text('Patient login — existing accounts only'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets('patient history wrong-owner refresh clears the saved response', (
+    tester,
+  ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final h = _Harness(AccountRole.patient);
+    final client = _HistoryClient();
+    addTearDown(h.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AuthenticatedPatientMonitoringPage(
+          scope: PatientMonitoringSession.borrow(h.scope),
+          client: client,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Recent emergencies'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open saved emergency'));
+    await tester.pumpAndSettle();
+    client.wrongHistoryOwner = true;
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Patient history unavailable.'), findsOneWidget);
+    expect(find.textContaining('Dispatch reported'), findsNothing);
+  });
   testWidgets(
     'hospital signout preserves independent caretaker and patient sessions',
     (tester) async {

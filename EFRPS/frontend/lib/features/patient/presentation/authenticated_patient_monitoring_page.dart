@@ -12,8 +12,9 @@ import '../../../core/push/push_bridge_transport.dart';
 import '../../../main_hospital_emulator_demo.dart';
 import '../../auth/presentation/login_screen.dart';
 import 'patient_monitoring_session.dart';
+import 'patient_emergency_history_page.dart';
 
-/// Uses the shared real session; backend chooses the exact patient/link/run.
+/// Uses the Patient session; backend chooses the exact patient/link/run.
 class AuthenticatedPatientMonitoringPage extends StatefulWidget {
   const AuthenticatedPatientMonitoringPage({
     super.key,
@@ -39,6 +40,7 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
   String? _run, _caretaker, _caretakerUid, _link, _owner;
   bool _busy = false, _error = false, _foreground = true;
   int _generation = 0;
+  bool _historyOpen = false;
 
   AccountSessionReady? get _ready {
     final state = widget.scope.accountSession.state;
@@ -82,6 +84,7 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
     _account = null;
     _run = _caretaker = _caretakerUid = _link = null;
     _busy = false;
+    _historyOpen = false;
   }
 
   void _accountChanged() {
@@ -233,6 +236,8 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
       );
     }
     final account = _account;
+    final historyUid = _ready?.identity.uid;
+    final historyGeneration = _generation;
     return Scaffold(
       body: SafeArea(
         child: Column(
@@ -270,12 +275,38 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
                   'Patient monitoring unavailable. Check the linked caretaker and prepared monitoring run.',
                 ),
               ),
-            if (_ready != null && !_busy && account == null)
+            if (_ready != null && !_historyOpen)
+              OutlinedButton(
+                onPressed: () {
+                  setState(() {
+                    _clear();
+                    _error = false;
+                    _historyOpen = true;
+                  });
+                },
+                child: const Text('Recent emergencies'),
+              ),
+            if (_ready != null && !_busy && account == null && !_historyOpen)
               TextButton(
                 onPressed: _refresh,
                 child: const Text('Check patient monitoring access'),
               ),
-            if (account != null) ...[
+            if (_historyOpen && historyUid != null)
+              Expanded(
+                child: PatientEmergencyHistoryPage(
+                  key: ValueKey(
+                    'patient-history-$historyUid-$historyGeneration',
+                  ),
+                  uid: historyUid,
+                  client: _client,
+                  isCurrent: () => _current(historyGeneration, historyUid),
+                  onClose: () {
+                    setState(() => _historyOpen = false);
+                    unawaited(_refresh());
+                  },
+                ),
+              )
+            else if (account != null) ...[
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: Text(
