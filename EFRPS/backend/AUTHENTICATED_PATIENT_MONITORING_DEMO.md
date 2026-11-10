@@ -190,3 +190,47 @@ checks, clean analysis and built APK. No unchanged test/build was repeated;
 the agent did not access credentials, call real Auth/providers, install an
 APK, change running services or mutate emulator/production data. Saved state
 and unrelated local work remain preserved. Hardware stays paused.
+
+## Patient access and USB mapping recovery — 2026-11-10
+
+The user-pasted helper output reported `patient_link_setup=created_missing`
+on local Firestore 8280, explicitly labelling operator role/link fixtures.
+Their fresh account-owned preparation reported run
+`8fe5b16932f94601b78ba9c140a59a42` and incident
+`527377106318b9be5c69889c584f0b69165553f8db870b9cc0aee13da7a3e7af`.
+They reported installing the APK, 18275 `--all-runs` readiness, and 18274
+automatic live-worker readiness. These startup outputs are not sends/receipts.
+The user also reported the caretaker's server generation 6 active before
+the Patient access check; continued caretaker enrollment after Patient login
+has not yet been independently inspected.
+
+The initial screenshot showed the generic Patient access error. Agent checks
+found the local Patient/Caretaker profiles active and exact link/run binding
+valid. A write-blocked business-logic diagnostic against those local records
+returned 200 with an injected fake identity; it did not verify real Auth.
+An unauthenticated local Patient HTTP probe separately returned expected 401.
+ADB inspection found no reverse mappings. The user then confirmed disconnecting
+USB, including after the first repair. The agent restored only the missing
+18275/18273 mappings using `--no-rebind`, verified them, and repeated that
+restoration after the reported second disconnect. No phone UI was automated.
+
+The subsequent phone screenshot shows Patient UID
+`z85trbZrttQTJX1PVNjvM556r2m1`, signed-in name **EFRPS Demo Patient**, linked
+caretaker UID `bWjyfEbwrdUZcqE7Rm1831NcXA12`, exact
+`rel_monitoring_z85trbZrttQTJX1PVNjvM556r2m1`, and the matching incident above.
+It shows **Waiting for monitoring to start**, location pending/unavailable,
+hospital unassigned and no saved response. This is screenshot-supported
+physical-device access/display evidence; it does not establish locked-phone
+token refresh/location capture or a new provider receipt/assignment. The
+reused workflow's inner Hospital/Admin heading remains a cosmetic label in
+this screenshot, not evidence that Patient acquired that role.
+
+A read-only local alert timestamp check confirmed this run's five-minute
+delivery window expired during troubleshooting. Do not trigger/retry its
+live delivery. Next stop only its known 18274 worker, prepare a fresh run,
+start the explicit worker for that new ID, reload Patient access and perform
+the short locked-phone rehearsal with USB connected. Existing incidents and
+saved state are preserved. No code changed, suite reran or APK rebuilt for
+this documentation checkpoint; prior focused evidence is reused. No agent
+credential read, real Auth/OAuth request, provider send or emulator write
+occurred. Hardware remains paused.
