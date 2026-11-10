@@ -537,3 +537,25 @@ history and response display remain pending. Hardware remains paused.
 Documentation-only checkpoint; source inspection verified the exact screen
 labels. Prior automated/mocked evidence is unchanged, so no suites or build
 were rerun. No credentials, sends, service changes, or emulator mutations.
+
+### Manual-check closure and next development boundary — 2026-11-10
+
+After the selected-Patient history instructions, the user reported that tests
+were done and asked to move on. Record this as user-reported completion of the
+manual checks; no exact incident, empty-list outcome, hospital response, or
+dispatch timestamp was supplied. Do not infer those specific outcomes or claim
+new directory acceptance, unlink revocation, or physical delivery evidence.
+
+Source review confirms the next remaining usability gap: the authenticated
+Patient `session` action requires an existing active `patientMonitoringBindings`
+record and prepared workflow. The current preparation entrypoint is the
+operator CLI `--prepare-patient-monitoring`. Proposed next development milestone
+is authenticated app-managed monitoring-session preparation, with exact-link
+verification, safe reuse/idempotency for repeated requests, preservation of
+previous incidents, and explicit separation from fall triggering/provider
+sends. Preparation must account for the existing per-run worker lifecycle;
+creating a binding alone must not be presented as ready monitoring.
+
+This is a planned boundary, not implemented functionality. Hardware remains
+paused. This documentation checkpoint reuses prior test evidence; no suite,
+build, service restart, credential access, emulator write, or send occurred.
