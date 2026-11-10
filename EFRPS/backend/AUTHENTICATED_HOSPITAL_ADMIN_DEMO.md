@@ -145,7 +145,7 @@ with the existing `adb install -r` procedure and add this unused port mapping:
 "C:\Users\muham\AppData\Local\Android\Sdk\platform-tools\adb.exe" -s R5CRC06R39Y reverse --no-rebind tcp:18275 tcp:18275
 ```
 
-Phone checklist, pending: sign out the current caretaker if switching roles
+Original phone checklist (partial results are recorded below): sign out the current caretaker if switching roles
 (this deactivates its notification registration). Sign in as Admin through
 **Hospital / Admin**, register/review a pending fictional hospital and verify
 approval/availability. Sign out and use A to read the matching assigned
@@ -234,3 +234,41 @@ CMD startup, emulator query, key read, OAuth/provider send, install or phone
 operation was performed. Existing suites/build were reused for this guide-only
 checkpoint. The next live setup step is still listing local hospitals/current
 assignment before creating missing account bindings. Hardware remains paused.
+
+## Authenticated phone checkpoint — 2026-11-10
+
+User-pasted emulator CLI output identified the preserved shared run
+`377b016225c04878b0504ba449938e96`, incident
+`a486d20fffb58f5a7d8c3b34c8c118ae73edcb9e8eff8c3fcad73d5d0ee51388`,
+and assigned hospital `hreg-submit-1793979424862684`. It showed saved
+acknowledgement, preparation and ambulance-dispatch timestamps. Its old
+monitoring session was expired; this check did not create a fresh fall.
+The user-pasted directory output showed hospitals A and B approved/active.
+Missing-only local fixture commands reported `created_missing` for the Admin
+and both Hospital roles, binding A to that assignment and B to
+`hreg-submit-1793979515275431`. These remain operator emulator grants.
+
+The user reported backend readiness on 18275 and successful APK installation.
+They then reported real Admin login with **Manage hospital registrations**,
+submitting **Approval Test Hospital**, seeing **Pending review**, approving it,
+and seeing **Approved and active** persist after reload. Deactivation changed
+it to **Approved and inactive**, excluding the fictional addition from future
+routing. The original A/B registrations were left active. These are user-
+reported physical-device/emulator results, not an agent-observed HTTP trace
+or independent masked-commit inspection.
+
+The user subsequently reported Hospital A login, a matching incident ID and
+saved dispatch details, and absence of **Manage hospital registrations**.
+They explicitly stopped further manual testing to prioritize remaining work.
+Hospital B's negative access check, authenticated A-to-B handoff, lifecycle
+clearing and live revocation checks were not performed in this session;
+their existing fake evidence must not be described as phone evidence.
+
+This documentation checkpoint reuses the existing focused fake checks,
+analysis and APK build; no unchanged suite or rebuild was repeated. No agent
+credential read, real Auth request, provider send, installation or emulator
+mutation occurred. Running services, saved state and unrelated work are
+preserved. Hardware remains paused. The next development boundary is a
+hospital assigned-emergency list, removing the need to select one run in
+the launcher for normal hospital case discovery, with backend authorization
+on list and open. Manual tests remain paused at the user's request.

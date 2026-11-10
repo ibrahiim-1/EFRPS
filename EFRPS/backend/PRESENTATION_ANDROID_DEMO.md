@@ -411,3 +411,18 @@ Next: identify separate test Admin/Hospital accounts and live profiles,
 provision only their missing local role/binding fixtures, then start 18275
 and perform the assigned-hospital/other-hospital/Admin phone check. No new
 FCM/email is needed for an existing completed case. Hardware remains paused.
+
+### Hospital/Admin phone checkpoint — 2026-11-10
+
+The user reported installation, authenticated Admin login, pending hospital
+submission, approval persisting after reload and successful deactivation of
+the fictional addition. Hospital A login opened the matching assigned case
+and saved dispatch details without registration-management controls. Pasted
+CLI output separately records saved run/assignment and local role/binding
+setup in the [access checkpoint](AUTHENTICATED_HOSPITAL_ADMIN_DEMO.md#authenticated-phone-checkpoint--2026-11-10).
+Hospital B denial and authenticated handoff were not manually checked; the
+user stopped further manual tests to prioritize remaining development.
+Existing automated checks/build are reused. Hardware remains paused.
+
+Next development boundary: discover assigned hospital emergencies through
+an authorized list, rather than restarting the backend with a selected run.
