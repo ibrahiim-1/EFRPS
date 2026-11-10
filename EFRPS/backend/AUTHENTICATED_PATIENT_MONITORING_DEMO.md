@@ -234,3 +234,37 @@ saved state are preserved. No code changed, suite reran or APK rebuilt for
 this documentation checkpoint; prior focused evidence is reused. No agent
 credential read, real Auth/OAuth request, provider send or emulator write
 occurred. Hardware remains paused.
+
+## Account-owned locked-phone rehearsal boundary — 2026-11-10
+
+The user prepared run `d770a7a40eaf40848d635a4c6cc2315a`, incident
+`cbb8c19ce702c0ed41b5357f6a9c5d901cd1c204c4c605a7e609b99c79fbc2a1`,
+and pasted explicit automatic live-worker readiness. Their inspector output
+showed `monitoringStatus=triggered`, `monitoringLocationSource=locked_phone`,
+`locationStatus=captured`, an assigned registered hospital, available health
+and an unexpired monitoring session. This is user-pasted physical-device/
+emulator evidence for account-owned locked-phone capture and initial routing.
+
+Agent read-only emulator queries separately showed push/email attempts both
+`accepted`, `delivery=live`. Receipt in the phone/inbox was not confirmed for
+this run and must not be inferred from provider acceptance. Routing initially
+included an approved/active **Approval Test Hospital** without a test-account
+binding. It timed out, then A and B also timed out during manual verification.
+The later read-only snapshot showed `assignedHospital=None`, all three in
+`noResponse`, no acknowledgement and captured location. Empty Hospital A/B
+assigned lists are consistent with those expired offers; no permission bypass,
+manual reassignment or timeout reset was performed. This run did not verify
+an authenticated hospital acknowledgement for the real-UID incident.
+
+The user subsequently reported deactivating **Approval Test Hospital** through
+Admin, seeing **Approved and inactive**, and leaving A/B active. That correction
+is user-reported, not an additional agent verification. They explicitly stopped
+further manual tests to prioritize development. No replacement run/send is
+requested in this checkpoint. Existing fake checks and build evidence are
+reused without rerunning unchanged suites or rebuilding. Hardware stays paused;
+running services, prior incidents, saved state and unrelated work are preserved.
+
+Next development boundary: give Hospital/Admin its own login session so the
+hospital can be prepared before the next fall without switching the caretaker
+identity; correct the reused Patient heading. This does not change response
+windows, server role/assignment authority or the pending manual evidence.
