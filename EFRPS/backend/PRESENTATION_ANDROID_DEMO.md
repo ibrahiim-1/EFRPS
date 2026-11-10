@@ -588,3 +588,23 @@ new port, provider setup or send is required. The [canonical roster record](AUTH
 separates mocked evidence and optional later manual steps. Hardware remains
 paused. Next planned work is opening a linked Patient's recent emergencies
 and hospital response through fresh exact-link checks.
+
+### Selected linked Patient emergencies — 2026-11-10
+
+**Caretaker alerts → Patient link requests → Linked Patients → Open Patient
+emergencies** now opens recent completed cases and the latest saved hospital
+response/dispatch time. Both reads require the current exact active link plus
+the incident's original validated alert for that link. New links cannot inherit
+previous-link history. Unlink approval revokes Caretaker access while Patient
+owner history stays available. Five-second foreground rechecks retain content
+while pending and clear it on failed access/validation. No send/routing mutation
+or location access is introduced.
+
+Seven focused Python fake and six selected mocked Flutter checks passed;
+scoped analysis is clean. The presentation debug APK built once; SHA-256:
+`47cce9a5daf948c0b5b2133a4abc4420ae9a29337da52b717dd6ae72f3904777`.
+No installation/live selected-history result is claimed. Use the paired APK
+and restarted existing 18275 `--all-runs` backend when ready; no new port or
+send is needed. The [canonical selected-history record](AUTHENTICATED_ACCOUNT_LINKS_DEMO.md#selected-linked-patient-emergency-history--2026-11-10)
+records limits and optional later steps. Hardware stays paused. Next planned
+work is Caretaker name search/select to simplify Patient link setup.

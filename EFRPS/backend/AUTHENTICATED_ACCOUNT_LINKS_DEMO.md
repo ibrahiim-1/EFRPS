@@ -297,3 +297,91 @@ These are optional later checks, not completed manual results.
 Next planned boundary: open a selected linked Patient's recent emergencies
 and latest saved hospital response through a fresh exact-link access check,
 reusing existing incident readers rather than granting access from list IDs.
+
+## Selected linked Patient emergency history — 2026-11-10
+
+Each **Linked Patients** row now has **Open Patient emergencies**. Caretaker
+can open that Patient's recent completed emergencies, select an incident and
+read its latest saved assigned hospital, response/status time and dispatch-
+reported timestamp. The screen reuses the existing validated Patient history
+view and hospital-response projection. It adds no monitoring controls,
+location/contact display, acknowledgement, dispatch action or provider send.
+Saved hospital reports do not prove actual ambulance movement or arrival.
+
+The existing bearer `/v1/account-links` endpoint adds exact actions
+`patient_recent` with `patientUid`/`linkId`, and `patient_history` with those
+fields plus `fallDocumentId`. Token verification determines the acting UID;
+only an active Caretaker may call them. Each request checks both profiles,
+the exact current relationship/Patient state and accepted app-link approval
+before reading, then rechecks all observed authority versions before replying.
+Patient/link IDs are selectors, not grants. Responses echo the selected
+Patient/link around the canonical history payload; the UI validates both as
+well as the Caretaker owner/role envelope before displaying it.
+
+History further requires the original validated emergency alert under that
+same link for every incident. The adapter reuses the existing authorized
+incident reader and completed-history reader, validates matching clinical
+resolution fields and observes the alert/hospital/workflow versions. Thus
+current access alone does not transfer a previous link's incidents: even the
+same Caretaker with a newly accepted link cannot read the earlier link's
+history through this view. Patient's own history policy is unchanged and
+continues after unlink. Pending unlink still authorizes the original link;
+approval revokes both new reads. No delivery attempt/active enrollment is
+required to read a valid saved incident, and no attempt is created/reset.
+
+The bounded query remains the latest 20 completed Patient workflow candidates,
+filtered by original-link alert and record validation, so fewer than 20 items
+may be shown. It is not a complete paginated archive. A prepared, untriggered
+monitoring fixture remains hidden by the existing history validation. The
+history path is read-only and never executes routing or restarts old monitoring.
+
+Caregiver list/detail views recheck every five seconds while active and
+foregrounded, preserving displayed rows/details while a read is pending.
+Denied/malformed replies clear protected history. Selection, closing the
+history, switching area/account and app lifecycle changes invalidate older
+replies; the roster's polling pauses while the selected view is open. Returning
+to the roster fetches it again. These are bounded foreground reads, not remote
+push revocation or a guarantee of immediate offline screen changes. Patient
+owner history continues to use its unchanged Patient endpoint/credentials.
+
+### Focused evidence and artifact
+
+Five new offline Python checks and two affected owner-history/roster checks
+passed. The new fixture uses the real processor with fake identities/storage
+and temporary journals. Checks verify exact incident/hospital response and
+dispatch time, service recreation/read-only behavior with writes blocked,
+wrong account/role/owner/Patient/link/fall denial, original-link history not
+transferring after same-Caretaker relink, pending-unlink access then approval
+denial while Patient history remains, mid-read revocation discarding a reply,
+and altered alert exclusion. Sockets are blocked; no live Auth, emulator read
+or provider receipt is claimed by these checks.
+
+Six selected mocked Flutter checks passed: three new cases cover roster
+selection through saved incident/response, quiet list and detail refresh
+retaining content then clearing a changed-link reply, and late detail reply
+after sign-out. Three affected cases cover Patient owner history reopening/
+wrong-owner refusal and roster acceptance/unlink behavior. Scoped Dart
+analysis is clean. The named presentation debug APK built once and was checked
+offline: `frontend/build/app/outputs/flutter-apk/app-presentation-demo-debug.apk`.
+SHA-256 `47cce9a5daf948c0b5b2133a4abc4420ae9a29337da52b717dd6ae72f3904777`.
+
+No new phone installation, live-login selected history or physical refresh/
+unlink check is claimed. Hardware stays paused. No agent credential access,
+real Auth/OAuth, FCM/email send, emulator/production write or service reset
+occurred. Saved state and unrelated changes were preserved. Generated APK,
+logs, manifests and emulator exports are excluded from the checkpoint.
+
+When manual checks resume, restart only the identified 18275 `--all-runs`
+backend and manually install the paired APK; no new port/window/send is
+needed. In Caretaker open **Patient link requests**, select **Open Patient
+emergencies** for a currently linked Patient, then open an existing completed
+case published under that link. Compare incident ID and saved hospital
+response/dispatch timestamp where present. A new link may correctly have no
+history even if the Patient owns old cases. Approved unlink should deny the
+selected view on its next read, while Patient's own history remains. These
+are optional later steps, not performed checks; do not reset or resend old
+incidents to populate a list.
+
+Next planned boundary: search/select an active Caretaker by name using the
+existing directory model, reducing manual UID entry in Patient link setup.
+That directory integration is not part of this checkpoint.

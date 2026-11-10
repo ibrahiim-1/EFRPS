@@ -10,6 +10,7 @@ from .fall_response import require_safe_document_id
 from .production_auth_verifier import ProductionAuthRejected, PRODUCTION_AUTH_PROJECT_ID
 from .storage import PreconditionFailed, WriteOp
 from .validation import require_safe_patient_id
+from .linked_patient_history import LinkedPatientHistory
 
 
 def _request_id(value):
@@ -326,6 +327,20 @@ class AuthenticatedAccountLinks:
             }, require_absent=True))
         _GuardedStorage(self.storage, {f'users/{patient}': owner, f'users/{uid}': profile}).commit(ops)
 
+    def _patient_history(self, uid, profile, body):
+        if profile.data['role'] != 'caretaker':
+            raise HospitalDemoRefused('access_denied', 403)
+        patient = require_safe_patient_id(body['patientUid'])
+        requested_link = require_safe_document_id(body['linkId'], field='linkId')
+        caretaker, current_link, guards = patient_link(self.storage, patient)
+        if caretaker != uid or current_link != requested_link or guards[f'users/{uid}'].version != profile.version:
+            raise HospitalDemoRefused('access_denied', 403)
+        history = LinkedPatientHistory(self.storage, caretaker=uid, link=current_link)
+        result = (history.recent(patient) if body['action'] == 'patient_recent' else
+                  history.read(patient, body['fallDocumentId']))
+        self._stable(guards)
+        return {'patientId': patient, 'linkId': current_link, 'history': result}
+
     def handle(self, id_token, body):
         try:
             uid = require_safe_patient_id(self.verifier.verify(id_token).uid)
@@ -334,10 +349,16 @@ class AuthenticatedAccountLinks:
             fields = {'overview': {'action'}, 'request': {'action', 'caretakerUid'},
                       'accept': {'action', 'requestId'}, 'reject': {'action', 'requestId'},
                       'request_unlink': {'action', 'linkId'},
-                      'approve_unlink': {'action', 'requestId'}, 'reject_unlink': {'action', 'requestId'}}
+                      'approve_unlink': {'action', 'requestId'}, 'reject_unlink': {'action', 'requestId'},
+                      'patient_recent': {'action', 'patientUid', 'linkId'},
+                      'patient_history': {'action', 'patientUid', 'linkId', 'fallDocumentId'}}
             if not isinstance(body, dict) or not isinstance(body.get('action'), str) or set(body) != fields.get(body['action']):
                 raise HospitalDemoRefused('invalid_request', 400)
             action = body['action']
+            if action in ('patient_recent', 'patient_history'):
+                result = self._patient_history(uid, profile, body)
+                return 200, {'schemaVersion': 1, 'projectId': PRODUCTION_AUTH_PROJECT_ID, 'ownerUid': uid,
+                             'role': role, 'hospitalId': None, 'result': result}
             if action == 'request':
                 if role != 'patient':
                     raise HospitalDemoRefused('access_denied', 403)

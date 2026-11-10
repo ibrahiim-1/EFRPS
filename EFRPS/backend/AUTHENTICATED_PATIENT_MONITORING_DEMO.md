@@ -498,3 +498,28 @@ Auth result is claimed. The [roster record](AUTHENTICATED_ACCOUNT_LINKS_DEMO.md#
 has exact scope, candidate limits and artifact hash. Existing services/data
 and unrelated work remain preserved; hardware stays paused. Next planned
 work is linked-Patient selection with fresh incident/history access checks.
+
+## Caretaker selected-Patient history — 2026-11-10
+
+Caregiver can now select **Open Patient emergencies** from a verified linked
+Patient row and read that exact link's recent completed incidents and saved
+hospital response/dispatch timestamp. Each list/detail read verifies current
+profiles, relationship/state and app approval before and after reading. An
+incident also requires its original validated alert under the same link;
+relinking does not transfer prior-link history, even for the same Caretaker.
+Unlink approval revokes Caretaker reads while Patient's own history remains.
+
+The existing history UI/projections are reused with a Caretaker credential and
+selected Patient/link binding through the 18275 link API. Foreground list/
+detail refresh checks every five seconds without hiding content while pending;
+access/validation failure clears clinical history. It adds no write, send,
+monitoring start or location display. The latest 20 Patient workflow candidates
+are filtered; this is not a full archive. Patient-mode reads/credentials remain
+unchanged.
+
+Seven focused Python fake and six selected mocked Flutter checks passed;
+scoped analysis is clean and the new APK built. No live selected-history or
+phone result is claimed. See the [selected-history record](AUTHENTICATED_ACCOUNT_LINKS_DEMO.md#selected-linked-patient-emergency-history--2026-11-10)
+for scope, artifact hash and optional later steps. Services/state/unrelated
+changes were preserved and hardware remains paused. Next planned work is
+name-based Caretaker directory search for Patient setup.

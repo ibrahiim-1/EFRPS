@@ -8,6 +8,7 @@ import '../../../core/hospital_access/authenticated_hospital_client.dart';
 import '../../../core/push/io_push_bridge_transport.dart';
 import '../../../core/push/push_bridge_transport.dart';
 import '../../authenticated_enrollment_demo/demo_account_session.dart';
+import 'patient_emergency_history_page.dart';
 
 class AccountLinksPage extends StatefulWidget {
   const AccountLinksPage({
@@ -35,6 +36,7 @@ class _LinksState extends State<AccountLinksPage> with WidgetsBindingObserver {
   late final Timer _refreshTimer;
   int _generation = 0;
   String? _message;
+  Map<String, dynamic>? _selectedPatient;
 
   AccountSessionReady? get _ready {
     final state = widget.scope.accountSession.state;
@@ -84,6 +86,7 @@ class _LinksState extends State<AccountLinksPage> with WidgetsBindingObserver {
     setState(() {
       _generation++;
       _data = null;
+      _selectedPatient = null;
       _message = null;
       _busy = false;
       _refreshing = false;
@@ -302,6 +305,27 @@ class _LinksState extends State<AccountLinksPage> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final account = _ready, data = _data;
+    final selection = _selectedPatient;
+    if (selection != null && account?.profile.role == AccountRole.caretaker) {
+      final generation = _generation;
+      final caretaker = account!.identity.uid;
+      return PatientEmergencyHistoryPage(
+        key: ValueKey(
+          'linked-history-$caretaker-${selection['patientUid']}-${selection['linkId']}-$generation',
+        ),
+        uid: selection['patientUid'] as String,
+        caretakerUid: caretaker,
+        linkId: selection['linkId'] as String,
+        client: _client,
+        isCurrent: () =>
+            _current(generation, caretaker) &&
+            identical(_selectedPatient, selection),
+        onClose: () {
+          setState(() => _selectedPatient = null);
+          unawaited(_load());
+        },
+      );
+    }
     final patient = account?.profile.role == AccountRole.patient;
     final state = data?['patientState'] as Map<String, dynamic>?;
     return Scaffold(
@@ -399,6 +423,18 @@ class _LinksState extends State<AccountLinksPage> with WidgetsBindingObserver {
                         row['phase'] == 'pending_unlink'
                             ? 'Unlink pending'
                             : 'Linked',
+                      ),
+                      FilledButton(
+                        onPressed: () => setState(() {
+                          _generation++;
+                          _busy = _refreshing = false;
+                          _data = null;
+                          _message = null;
+                          _selectedPatient = Map.unmodifiable(
+                            row as Map<String, dynamic>,
+                          );
+                        }),
+                        child: const Text('Open Patient emergencies'),
                       ),
                     ],
                   ),

@@ -6,7 +6,7 @@ import '../../../core/accounts/account_profile_schema.dart';
 import '../../../core/hospital_access/authenticated_hospital_client.dart';
 import '../../../core/push/caretaker_hospital_response.dart';
 
-/// Owner history only: no monitoring controls, location capture or send path.
+/// Read-only owner history or exact-link Caretaker history; no send controls.
 class PatientEmergencyHistoryPage extends StatefulWidget {
   const PatientEmergencyHistoryPage({
     super.key,
@@ -14,11 +14,15 @@ class PatientEmergencyHistoryPage extends StatefulWidget {
     required this.client,
     required this.isCurrent,
     required this.onClose,
-  });
+    this.caretakerUid,
+    this.linkId,
+  }) : assert((caretakerUid == null) == (linkId == null));
   final String uid;
   final HospitalAccessClient client;
   final bool Function() isCurrent;
   final VoidCallback onClose;
+  final String? caretakerUid;
+  final String? linkId;
   @override
   State<PatientEmergencyHistoryPage> createState() => _HistoryState();
 }
@@ -38,8 +42,12 @@ class _HistoryState extends State<PatientEmergencyHistoryPage> {
     _load();
     _timer = Timer.periodic(const Duration(seconds: 5), (_) {
       final detail = _detail;
-      if (_current && detail != null && !_busy && !_refreshing) {
-        unawaited(_open(detail['fallDocumentId'] as String, quiet: true));
+      if (_current && !_busy && !_refreshing) {
+        if (detail != null) {
+          unawaited(_open(detail['fallDocumentId'] as String, quiet: true));
+        } else if (widget.caretakerUid != null && _error == null) {
+          unawaited(_load(quiet: true));
+        }
       }
     });
   }
@@ -53,22 +61,44 @@ class _HistoryState extends State<PatientEmergencyHistoryPage> {
   }
 
   Future<Map<String, dynamic>> _request(Map<String, Object?> body) async {
-    final expected = HospitalAccessContext(
-      uid: widget.uid,
-      role: AccountRole.patient,
-    );
+    final caretaker = widget.caretakerUid;
+    if ((caretaker == null) != (widget.linkId == null)) {
+      throw const HospitalAccessFailure(403);
+    }
+    final actor = caretaker ?? widget.uid;
+    final role = caretaker == null
+        ? AccountRole.patient
+        : AccountRole.caretaker;
+    final expected = HospitalAccessContext(uid: actor, role: role);
     final reply = await widget.client.request(
-      uid: widget.uid,
-      body: body,
+      uid: actor,
+      body: caretaker == null
+          ? body
+          : {
+              ...body,
+              'action': body['action'] == 'recent'
+                  ? 'patient_recent'
+                  : 'patient_history',
+              'patientUid': widget.uid,
+              'linkId': widget.linkId,
+            },
       expected: expected,
     );
     if (!_current ||
-        reply.context.uid != widget.uid ||
-        reply.context.role != AccountRole.patient ||
+        reply.context.uid != actor ||
+        reply.context.role != role ||
         reply.context.hospitalId != null) {
       throw const HospitalAccessFailure(403);
     }
-    return reply.result;
+    if (caretaker == null) return reply.result;
+    final result = reply.result;
+    if (!_keys(result, {'patientId', 'linkId', 'history'}) ||
+        result['patientId'] != widget.uid ||
+        result['linkId'] != widget.linkId ||
+        result['history'] is! Map<String, dynamic>) {
+      throw const HospitalAccessFailure(403);
+    }
+    return result['history'] as Map<String, dynamic>;
   }
 
   static bool _keys(Map<String, dynamic> value, Set<String> keys) =>
@@ -109,17 +139,22 @@ class _HistoryState extends State<PatientEmergencyHistoryPage> {
     });
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool quiet = false}) async {
     if (!_current) return;
-    final serial = ++_serial;
-    setState(() {
-      _detail = null;
-      _hospital = null;
-      _busy = true;
-      _refreshing = false;
-      _error = null;
-      _items = const [];
-    });
+    if (quiet && (_busy || _refreshing)) return;
+    final serial = quiet ? _serial : ++_serial;
+    if (quiet) {
+      _refreshing = true;
+    } else {
+      setState(() {
+        _detail = null;
+        _hospital = null;
+        _busy = true;
+        _refreshing = false;
+        _error = null;
+        _items = const [];
+      });
+    }
     try {
       final result = await _request({'action': 'recent'});
       if (!_current || serial != _serial) return;
@@ -155,6 +190,7 @@ class _HistoryState extends State<PatientEmergencyHistoryPage> {
       setState(() {
         _items = items;
         _busy = false;
+        _refreshing = false;
       });
     } catch (_) {
       _failed(serial);
@@ -231,6 +267,8 @@ class _HistoryState extends State<PatientEmergencyHistoryPage> {
         padding: const EdgeInsets.all(16),
         children: [
           SelectableText('Patient: ${widget.uid}'),
+          if (widget.linkId != null)
+            SelectableText('Caretaker link: ${widget.linkId}'),
           if (_busy) const LinearProgressIndicator(),
           if (_error != null) Text(_error!),
           if (detail == null) ...[

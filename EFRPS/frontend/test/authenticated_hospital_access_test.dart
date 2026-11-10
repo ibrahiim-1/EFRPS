@@ -391,6 +391,104 @@ class _LinkedPatientsClient extends _UnlinkClient {
   }
 }
 
+class _LinkedHistoryClient extends _LinkedPatientsClient {
+  Completer<HospitalAccessReply>? historyPending;
+  bool wrongHistoryLink = false;
+  String? lastHistoryUid;
+  static final historyFall = 'c' * 64;
+  HospitalAccessReply historyReply({bool detail = false}) =>
+      HospitalAccessReply(
+        context: const HospitalAccessContext(
+          uid: _uid,
+          role: AccountRole.caretaker,
+        ),
+        result: {
+          'patientId': 'patient-target',
+          'linkId': wrongHistoryLink
+              ? 'rel-stale'
+              : 'rel_${_AccountLinkClient.requestId}',
+          'history': detail
+              ? {
+                  'patientId': 'patient-target',
+                  'fallDocumentId': historyFall,
+                  'reason': 'EMERGENCY_USER_REQUESTED',
+                  'startedAt': '2026-03-02T10:00:00.995000',
+                  'resolvedAt': '2026-03-02T10:00:01.040000',
+                  'publishedAt': '2026-11-10T16:00:00.000000Z',
+                  'hospital': {
+                    'patientId': 'patient-target',
+                    'incidentId': historyFall,
+                    'assignedHospital': {
+                      'id': _hospital,
+                      'name': 'Selected History Hospital',
+                    },
+                    'routingStatus': 'ambulance_dispatched',
+                    'dispatchedAt': '2026-11-10T16:00:03.000000Z',
+                    'latestResponse': {
+                      'hospitalId': _hospital,
+                      'hospitalName': 'Selected History Hospital',
+                      'status': 'ambulance_dispatched',
+                      'recordedAt': '2026-11-10T16:00:03.000000Z',
+                    },
+                  },
+                }
+              : {
+                  'limit': 20,
+                  'items': [
+                    {
+                      'fallDocumentId': historyFall,
+                      'reason': 'EMERGENCY_USER_REQUESTED',
+                      'resolvedAt': '2026-03-02T10:00:01.040000',
+                      'publishedAt': '2026-11-10T16:00:00.000000Z',
+                    },
+                  ],
+                },
+        },
+      );
+  @override
+  Future<HospitalAccessReply> request({
+    required String uid,
+    required Map<String, Object?> body,
+    HospitalAccessContext? expected,
+  }) async {
+    if (body['action'] == 'patient_recent' ||
+        body['action'] == 'patient_history') {
+      calls.add(body);
+      lastHistoryUid = uid;
+      if (historyPending != null) return historyPending!.future;
+      return historyReply(detail: body['action'] == 'patient_history');
+    }
+    return super.request(uid: uid, body: body, expected: expected);
+  }
+}
+
+Future<void> _openLinkedHistory(
+  WidgetTester tester,
+  _Harness h,
+  _LinkedHistoryClient client, {
+  bool detail = true,
+}) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      home: AccountLinksPage(
+        scope: DemoAccountSession.borrow(h.scope),
+        client: client,
+        onClose: () {},
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  await tester.ensureVisible(find.text('Open Patient emergencies'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Open Patient emergencies'));
+  await tester.pumpAndSettle();
+  if (!detail) return;
+  await tester.ensureVisible(find.text('Open saved emergency'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Open saved emergency'));
+  await tester.pumpAndSettle();
+}
+
 class _FamilyClient extends _PatientClient {
   Map<String, dynamic> saved = {
     'email': null,
@@ -514,6 +612,101 @@ class _HistoryClient extends _PatientClient {
 }
 
 void main() {
+  testWidgets(
+    'linked Patient history opens selected incident and saved hospital response',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final h = _Harness(AccountRole.caretaker),
+          client = _LinkedHistoryClient();
+      addTearDown(h.dispose);
+      await _openLinkedHistory(tester, h, client);
+      expect(find.text('Saved emergency'), findsOneWidget);
+      expect(
+        find.text('Assigned hospital: Selected History Hospital'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Dispatch reported (UTC): 2026-11-10T16:00:03.000000Z'),
+        findsOneWidget,
+      );
+      expect(client.lastHistoryUid, _uid);
+      expect(
+        client.calls
+            .where((body) => body['action'] == 'patient_history')
+            .single,
+        {
+          'action': 'patient_history',
+          'patientUid': 'patient-target',
+          'linkId': 'rel_${_AccountLinkClient.requestId}',
+          'fallDocumentId': _LinkedHistoryClient.historyFall,
+        },
+      );
+      await tester.tap(find.byTooltip('Close Patient history'));
+      await tester.pumpAndSettle();
+      expect(find.text('Linked Patients'), findsOneWidget);
+      expect(h.scope.authSession.currentIdentity?.uid, _uid);
+      expect(
+        client.calls.every(
+          (body) => !body.containsKey('ownerUid') && !body.containsKey('actor'),
+        ),
+        true,
+      );
+    },
+  );
+
+  testWidgets(
+    'linked Patient history refresh keeps details then clears a changed link reply',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final h = _Harness(AccountRole.caretaker);
+      addTearDown(h.dispose);
+      for (final detail in [false, true]) {
+        final client = _LinkedHistoryClient();
+        await tester.pumpWidget(const SizedBox.shrink());
+        await _openLinkedHistory(tester, h, client, detail: detail);
+        client.historyPending = Completer<HospitalAccessReply>();
+        await tester.pump(const Duration(seconds: 5));
+        final visible = detail
+            ? 'Assigned hospital: Selected History Hospital'
+            : 'Incident: ${_LinkedHistoryClient.historyFall}';
+        expect(find.text(visible), findsOneWidget);
+        expect(find.byType(LinearProgressIndicator), findsNothing);
+        client.wrongHistoryLink = true;
+        client.historyPending!.complete(client.historyReply(detail: detail));
+        await tester.pumpAndSettle();
+        expect(find.text(visible), findsNothing);
+        expect(find.textContaining('Dispatch reported'), findsNothing);
+        expect(
+          find.textContaining('Patient history unavailable.'),
+          findsOneWidget,
+        );
+      }
+    },
+  );
+
+  testWidgets(
+    'linked Patient history late reply after signout cannot restore saved details',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final h = _Harness(AccountRole.caretaker),
+          client = _LinkedHistoryClient();
+      addTearDown(h.dispose);
+      await _openLinkedHistory(tester, h, client);
+      client.historyPending = Completer<HospitalAccessReply>();
+      await tester.pump(const Duration(seconds: 5));
+      await h.scope.authSession.signOut();
+      await tester.pumpAndSettle();
+      client.historyPending!.complete(client.historyReply(detail: true));
+      await tester.pumpAndSettle();
+      expect(find.text('Saved emergency'), findsNothing);
+      expect(find.textContaining('Dispatch reported'), findsNothing);
+      expect(
+        find.textContaining('Sign in to your Patient or Caretaker account'),
+        findsOneWidget,
+      );
+    },
+  );
+
   testWidgets(
     'linked Patients appear on acceptance and disappear after unlink approval and restart',
     (tester) async {
