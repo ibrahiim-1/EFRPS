@@ -166,3 +166,27 @@ pause hospital routing and recovery must keep the ID. Patient sign-out should
 stop its service while the Caretaker account stays signed in. These physical
 checks, production relationship verification, hospital background push and
 hardware remain pending; no new manual result is claimed by this checkpoint.
+
+## Patient account/profile setup evidence — 2026-11-10
+
+After reporting a forgotten password for an older Patient account, the user
+supplied new Auth UID `z85trbZrttQTJX1PVNjvM556r2m1` during manual test-account
+setup. Account creation/UID are user-reported. The subsequent screenshot shows
+the saved live Firestore `users/{uid}` profile with displayName **EFRPS Demo
+Patient**, email **efrps.pk+patient@gmail.com**, role **patient**, status
+**active**, and both createdAt/updatedAt displayed as November 10, 2026 at
+5:50:56 PM UTC+5. These fields and timestamp display are screenshot-supported.
+No password or credential contents were received or read.
+
+This establishes profile setup, not successful Patient sign-in, named-session
+independence on the physical phone, local caretaker-link provisioning or a
+new monitored incident. Next create only the missing local role/link fixture
+for this UID and the existing caretaker, prepare a fresh account-owned run,
+then perform the short manual login/monitoring check. Existing accounts are
+preserved; no deletion or password reset is reported as performed.
+
+This documentation-only checkpoint reuses the implementation's focused fake
+checks, clean analysis and built APK. No unchanged test/build was repeated;
+the agent did not access credentials, call real Auth/providers, install an
+APK, change running services or mutate emulator/production data. Saved state
+and unrelated local work remain preserved. Hardware stays paused.
