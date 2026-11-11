@@ -285,6 +285,34 @@ class _PreparationClient extends _PatientClient {
   }
 }
 
+class _ReconnectClient extends _PreparationClient {
+  int? failStatus;
+  bool losePreparationReply = false;
+  Completer<HospitalAccessReply>? recoveryPending;
+  @override
+  Future<HospitalAccessReply> request({
+    required String uid,
+    required Map<String, Object?> body,
+    HospitalAccessContext? expected,
+  }) async {
+    if (failStatus != null) {
+      calls.add(body);
+      throw HospitalAccessFailure(failStatus!);
+    }
+    if (losePreparationReply && body['action'] == 'prepare_session') {
+      calls.add(body);
+      losePreparationReply = false;
+      workerReady = true; // Server prepared it; the response was lost.
+      throw const HospitalAccessFailure(503);
+    }
+    if (body['action'] == 'session' && recoveryPending != null) {
+      calls.add(body);
+      return recoveryPending!.future;
+    }
+    return super.request(uid: uid, body: body, expected: expected);
+  }
+}
+
 class _AccountLinkClient implements HospitalAccessClient {
   _AccountLinkClient(this.role);
   final AccountRole role;
@@ -746,6 +774,178 @@ class _HistoryClient extends _PatientClient {
 }
 
 void main() {
+  testWidgets(
+    'patient reconnect bounds service retries then manual read restores saved session',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final h = _Harness(AccountRole.patient),
+          client = _ReconnectClient()..failStatus = 503;
+      addTearDown(h.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AuthenticatedPatientMonitoringPage(
+            scope: PatientMonitoringSession.borrow(h.scope),
+            client: client,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Monitoring service unavailable.'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Patient monitoring unavailable.'),
+        findsNothing,
+      );
+      expect(find.textContaining('Linked caretaker:'), findsNothing);
+      for (var i = 0; i < 3; i++) {
+        await tester.pump(const Duration(seconds: 3));
+        await tester.pumpAndSettle();
+      }
+      expect(client.calls.length, 4);
+      await tester.pump(const Duration(seconds: 12));
+      await tester.pumpAndSettle();
+      expect(client.calls.length, 4);
+      expect(
+        find.textContaining('Use a status check after restoring'),
+        findsOneWidget,
+      );
+      client.failStatus = null;
+      client.workerReady = true;
+      await tester.tap(find.text('Check patient monitoring access'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Linked caretaker:'), findsOneWidget);
+      expect(
+        find.textContaining('Monitoring service unavailable.'),
+        findsNothing,
+      );
+      expect(
+        client.calls.where(
+          (body) => body['action'].toString().startsWith('prepare_'),
+        ),
+        isEmpty,
+      );
+    },
+  );
+
+  testWidgets(
+    'patient reconnect lost prepare response reads status without repeating mutation',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final h = _Harness(AccountRole.patient), client = _ReconnectClient();
+      addTearDown(h.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AuthenticatedPatientMonitoringPage(
+            scope: PatientMonitoringSession.borrow(h.scope),
+            client: client,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      client.losePreparationReply = true;
+      await tester.tap(find.text('Prepare monitoring session'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Monitoring service unavailable.'),
+        findsOneWidget,
+      );
+      expect(find.text('Start monitoring'), findsNothing);
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Linked caretaker:'), findsOneWidget);
+      expect(find.textContaining('Worker delivery: fake'), findsOneWidget);
+      expect(
+        client.calls
+            .where((body) => body['action'] == 'prepare_session')
+            .length,
+        1,
+      );
+      expect(
+        client.calls
+            .where((body) => body['action'] == 'preparation_status')
+            .length,
+        1,
+      );
+    },
+  );
+
+  testWidgets(
+    'patient reconnect late session after signout cannot restore access',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final h = _Harness(AccountRole.patient),
+          client = _ReconnectClient()..failStatus = 503;
+      addTearDown(h.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AuthenticatedPatientMonitoringPage(
+            scope: PatientMonitoringSession.borrow(h.scope),
+            client: client,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      client.failStatus = null;
+      client.recoveryPending = Completer<HospitalAccessReply>();
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pump();
+      await h.scope.authSession.signOut();
+      client.recoveryPending!.complete(client.reply());
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Patient login — existing accounts only'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Linked caretaker:'), findsNothing);
+      final count = client.calls.length;
+      await tester.pump(const Duration(seconds: 12));
+      expect(client.calls.length, count);
+    },
+  );
+
+  testWidgets('patient reconnect never retries denied or unready authority', (
+    tester,
+  ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    for (final status in [401, 403, 409]) {
+      await tester.pumpWidget(const SizedBox.shrink());
+      final h = _Harness(AccountRole.patient),
+          client = _ReconnectClient()..failStatus = status;
+      addTearDown(h.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AuthenticatedPatientMonitoringPage(
+            scope: PatientMonitoringSession.borrow(h.scope),
+            client: client,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Monitoring service unavailable.'),
+        findsNothing,
+      );
+      if (status == 409) {
+        expect(
+          find.textContaining('Monitoring session is not ready.'),
+          findsOneWidget,
+        );
+      }
+      if (status == 401) {
+        expect(
+          find.textContaining('Patient sign-in could not be verified.'),
+          findsOneWidget,
+        );
+      }
+      await tester.pump(const Duration(seconds: 12));
+      await tester.pumpAndSettle();
+      expect(client.calls.length, 1);
+      expect(find.text('Start monitoring'), findsNothing);
+    }
+  });
+
   testWidgets(
     'app session preparation waits for worker and suppresses repeated tap',
     (tester) async {

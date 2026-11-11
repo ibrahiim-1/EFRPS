@@ -742,3 +742,72 @@ denied link or an unready worker, and recover using bounded foreground reads
 without automatically repeating preparation mutations or restoring stale
 account data. A lost connection should not tell the Patient that their link
 is necessarily missing.
+
+### Patient connection recovery — 2026-11-11
+
+Patient session lookup/preparation now distinguishes unavailable service from
+denied access and unready session. A 5xx/unavailable-client failure shows
+**Monitoring service unavailable**, with phone connection/backend guidance;
+it does not imply that an approved link was removed. A session 401 points to
+sign-in verification; 409 points to session preparation/worker readiness.
+403 keeps the existing access/link guidance. A service failure may also be a
+server authentication/dependency failure; this UI does not claim it diagnosed
+the USB cable or a particular missing port.
+
+After service unavailability, the active foreground Patient screen makes at
+most three automatic saved-status requests on its existing three-second timer,
+one at a time. Exhaustion leaves manual status-check controls available. A
+fresh account/menu/lifecycle entry is a new check; inactive/background or
+signed-out screens cannot continue the old recovery or display a late reply.
+No authorized details are reconstructed from a cached result. Successful
+session validation clears the recovery message and pending preparation poll.
+Recovery opens existing controls, but does not automatically start Android
+monitoring or acquire a new location.
+
+An uncertain `prepare_session` / `prepare_next_session` response recovers with
+`preparation_status`, never by replaying a preparation mutation. Once the
+status confirms worker readiness, a fresh `session` authorization is required
+before showing details. If no preparation reached the backend, a denied/unready
+status stops the automatic recovery; the user can make a deliberate new
+preparation request. Healthy worker-pending status retains the earlier
+foreground status polling, separately from the bounded failure retries.
+401/403/409 do not trigger connection retries or new session allocation.
+
+These are existing read actions, not a new backend repair or send path. The
+backend's existing `session` workflow view can still advance automatic hospital
+routing as before; this change does not claim all session requests are
+storage-write-free. Native/background transport recovery and active child
+workflow error handling are unchanged. Existing stop-on-session-failure
+behavior remains; no physical native-stop or reconnect timing is claimed.
+
+Four new mocked Flutter tests and three affected preparation/revocation/history
+checks passed across focused runs. They verify the three-request retry cap,
+manual saved-session recovery after exhaustion, lost preparation reply with
+only one preparation write request, late reconnect reply after sign-out, no
+retry of denied/unready authority, and retained worker/preparation/history
+fences. Scoped analysis is clean. Python/runtime/provider behavior did not
+change, so existing evidence was reused without rerunning those suites.
+
+The presentation debug APK built once; its package metadata was checked
+offline. Named artifact remains
+`frontend/build/app/outputs/flutter-apk/app-presentation-demo-debug.apk`.
+SHA-256 `c95abe040f399ae67de5003d6510e1d988c41b778d4d6c3ebe364bf4580b5c5d`.
+The earlier user-run fake worker rehearsal belongs to the preceding APK;
+there is no new installation or physical reconnect result for this change.
+No agent credential read, real Auth/OAuth, provider send, emulator write/reset,
+service restart or hardware work occurred. Unrelated files, saved data and
+running services were preserved; generated artifacts stay outside Git.
+
+Optional later phone check: install the paired APK, retain saved emulator and
+fake worker, stop only the identified 18275 backend, then reopen Patient.
+Verify service guidance and no readiness, restore that backend, and use a
+status read if the automatic budget expired. The same prepared run should
+reopen after fresh authorization. Do not prepare another run or send providers
+to populate this check. This manual check remains pending and need not block
+the next software milestone.
+
+Next planned core boundary: reuse the existing recorded-sensor/model path
+with app-prepared sessions under explicit recorded/fake evidence labels,
+reducing reliance on manual fall-release commands. Physical sensor integration,
+new live delivery, new model validation and hardware remain outside that
+planned boundary until separately performed.

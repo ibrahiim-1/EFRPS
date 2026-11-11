@@ -669,3 +669,25 @@ The fake preparation rehearsal is closed. No new fall/location/provider
 receipt is claimed; hardware remains paused. This documentation checkpoint
 reuses existing tests/build. Next software work is clearer backend connection
 errors and read-only reconnect recovery without replaying preparation writes.
+
+### Patient service connection recovery — 2026-11-11
+
+Patient session lookup/preparation now shows service/connection guidance for
+unavailability, distinct from sign-in, link/access denial and session-worker
+readiness. It makes up to three foreground saved-status recovery reads, then
+offers manual checking. Lost preparation responses use `preparation_status`;
+preparation mutations and Android monitoring start are never automatically
+replayed. Fresh backend authorization is required before details reappear,
+and sign-out/menu/lifecycle fences discard old replies. Native/background
+transport behavior is unchanged.
+
+Four new and three affected mocked Flutter checks passed across focused runs;
+scoped analysis is clean. No backend/Python changes required repeating prior
+suites. The presentation APK built once; SHA-256:
+`c95abe040f399ae67de5003d6510e1d988c41b778d4d6c3ebe364bf4580b5c5d`.
+No new phone reconnect/installation result is claimed. The [canonical recovery
+record](AUTHENTICATED_PATIENT_MONITORING_DEMO.md#patient-connection-recovery--2026-11-11)
+records scope, retry limits and optional later manual steps. Existing services,
+saved emulator state and unrelated files remain preserved; hardware is paused.
+Next planned core work is recorded-model event integration with app-prepared
+sessions, preserving recorded/fake versus physical/live evidence boundaries.

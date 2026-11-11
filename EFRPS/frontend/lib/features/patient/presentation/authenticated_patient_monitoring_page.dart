@@ -49,6 +49,8 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
   bool _waitingPreparation = false;
   bool _canPrepareNext = false;
   String? _preparationMessage;
+  String? _connectionMessage, _retryRead, _accessMessage;
+  int _retriesLeft = 0;
   late final Timer _preparationTimer;
 
   AccountSessionReady? get _ready {
@@ -77,8 +79,18 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
     widget.scope.accountSession.addListener(_accountChanged);
     if (_ready != null) unawaited(_refresh());
     _preparationTimer = Timer.periodic(const Duration(seconds: 3), (_) {
-      if (_waitingPreparation && !_busy && widget.active && _foreground) {
+      if (_busy || !widget.active || !_foreground || _ready == null) return;
+      if (_waitingPreparation) {
         unawaited(_prepare(statusOnly: true));
+      } else if (_retryRead != null && _retriesLeft > 0) {
+        final action = _retryRead;
+        _retryRead = null;
+        final remaining = _retriesLeft - 1;
+        unawaited(
+          action == 'preparation_status'
+              ? _prepare(statusOnly: true, retriesLeft: remaining)
+              : _refresh(retriesLeft: remaining),
+        );
       }
     });
   }
@@ -105,6 +117,8 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
     _waitingPreparation = false;
     _canPrepareNext = false;
     _preparationMessage = null;
+    _connectionMessage = _retryRead = _accessMessage = null;
+    _retriesLeft = 0;
   }
 
   void _accountChanged() {
@@ -140,7 +154,22 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
       generation == _generation &&
       _ready?.identity.uid == uid;
 
-  Future<void> _prepare({bool statusOnly = false, bool next = false}) async {
+  bool _serviceUnavailable(Object error) =>
+      error is HospitalAccessFailure && error.status >= 500;
+
+  void _reconnect(String readAction, int retriesLeft) {
+    _retryRead = readAction;
+    _retriesLeft = retriesLeft;
+    _connectionMessage =
+        'Monitoring service unavailable. Check the phone connection and that the monitoring backend is running. '
+        '${retriesLeft > 0 ? 'Checking saved status again shortly.' : 'Use a status check after restoring the connection.'}';
+  }
+
+  Future<void> _prepare({
+    bool statusOnly = false,
+    bool next = false,
+    int retriesLeft = 3,
+  }) async {
     final ready = _ready;
     if (ready == null || !widget.active || !_foreground || _busy) return;
     final uid = ready.identity.uid;
@@ -198,18 +227,22 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
             : 'Session preparation pending. Waiting for the session worker; monitoring is not ready.';
       });
       if (data['workerReady'] == true) await _refresh();
-    } catch (_) {
+    } catch (error) {
       if (!_current(generation, uid)) return;
       setState(() {
         _busy = false;
         _waitingPreparation = false;
         _preparationMessage =
             'Preparation unavailable or not confirmed. Check your approved Caretaker link and session worker, then check session preparation.';
+        if (_serviceUnavailable(error)) {
+          _preparationMessage = null;
+          _reconnect('preparation_status', retriesLeft);
+        }
       });
     }
   }
 
-  Future<void> _refresh() async {
+  Future<void> _refresh({int retriesLeft = 3}) async {
     final ready = _ready;
     if (ready == null || !widget.active || !_foreground) return;
     final generation = ++_generation;
@@ -218,6 +251,7 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
       _account = null;
       _busy = true;
       _error = false;
+      _retryRead = null;
     });
     try {
       final reply = await _client.request(
@@ -258,13 +292,27 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
             data['incident']['monitoringSessionExpired'] == true ||
             data['incident']['dispatchedAt'] != null;
         _busy = false;
+        _connectionMessage = _accessMessage = null;
+        _waitingPreparation = false;
+        _retriesLeft = 0;
       });
-    } catch (_) {
+    } catch (error) {
       if (_current(generation, uid)) {
         unawaited(_stop());
         setState(() {
           _clear();
-          _error = true;
+          if (_serviceUnavailable(error)) {
+            _error = false;
+            _reconnect('session', retriesLeft);
+          } else {
+            _error = true;
+            _accessMessage =
+                error is HospitalAccessFailure && error.status == 409
+                ? 'Monitoring session is not ready. Check session preparation and the session worker.'
+                : error is HospitalAccessFailure && error.status == 401
+                ? 'Patient sign-in could not be verified. Check your sign-in before trying again.'
+                : null;
+          }
         });
       }
     }
@@ -364,16 +412,22 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
                 ),
               ),
             if (_busy) const LinearProgressIndicator(),
+            if (_connectionMessage != null)
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: Text(_connectionMessage!),
+              ),
             if (_preparationMessage != null && account == null)
               Padding(
                 padding: const EdgeInsets.all(12),
                 child: Text(_preparationMessage!),
               ),
             if (_error)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.all(12),
                 child: Text(
-                  'Patient monitoring unavailable. Check the linked caretaker and prepared monitoring run.',
+                  _accessMessage ??
+                      'Patient monitoring unavailable. Check the linked caretaker and prepared monitoring run.',
                 ),
               ),
             if (_ready != null && !_historyOpen && !_familyOpen && !_linksOpen)
