@@ -705,3 +705,40 @@ hardware inference in this milestone. Historical journal files must remain
 available for same-run worker resume. Next boundary is a short manual fake
 preparation/reuse/worker-loss rehearsal with the paired APK/backend, followed
 by a separately authorized fresh live rehearsal.
+
+### Fake session preparation phone result — 2026-11-11
+
+The user reported successful paired APK installation, restarted 18275
+`--all-runs` readiness and explicit fake worker startup. The supplied phone
+screenshot shows the real Patient account, accepted app-link selector,
+**Worker delivery: fake**, an available **Start monitoring** button and
+**Waiting for monitoring to start**. Its session run is
+`47a4726add124f12907a7d2e433d6bac`; the incident is
+`96b9ec4db3550765c67060bab6a5a2d030971c887738f8f6c6f2d81d78202797`.
+This screenshot supports the initial prepared-session display, not started
+monitoring, a GPS fix, fall release or provider receipt.
+
+The subsequent results are user-reported manual evidence, without additional
+screenshots or agent-observed emulator/phone reads:
+
+- Returning to the menu and reopening Patient monitoring retained the same
+  run and incident ID.
+- After stopping only the fake worker and waiting for its lease to expire,
+  the expected worker-pending message appeared and Start monitoring was absent.
+- Restarting the fake worker restored the same run/incident, the fake delivery
+  label and Start monitoring, without another preparation mutation.
+
+The user then closed these checks and requested further software work. This
+completes the instructed fake preparation/reopen/worker-loss/recovery rehearsal.
+It does not add physical double-tap/concurrent-request evidence (those remain
+mocked), current-location readiness, locked-phone fall, fake provider attempts,
+new real FCM/email receipt or hardware evidence. The agent did not operate
+the phone, read credentials, restart services, write the emulator or send
+providers. Hardware remains paused; existing automated evidence and the APK
+hash above are reused without rerunning unchanged checks or rebuilding.
+
+Next software boundary: distinguish backend/USB connection failure from a
+denied link or an unready worker, and recover using bounded foreground reads
+without automatically repeating preparation mutations or restoring stale
+account data. A lost connection should not tell the Patient that their link
+is necessarily missing.

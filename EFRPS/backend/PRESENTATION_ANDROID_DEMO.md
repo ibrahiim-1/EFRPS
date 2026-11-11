@@ -656,3 +656,16 @@ contains worker startup commands, exact readiness/renewal limits and pending
 manual rehearsal. Keep existing services/data; restart only the identified
 18275 listener with the paired APK and start one new explicit fake worker CMD.
 Next planned boundary is a brief manual preparation/reuse/worker-loss check.
+
+### Fake preparation and same-run recovery phone result — 2026-11-11
+
+The supplied Patient screenshot shows the prepared session, fake worker label
+and Start monitoring before any location start. The user then reported the
+same run/incident after menu reopen, worker-loss pending with Start monitoring
+absent, and the same run/incident plus fake label and Start monitoring after
+worker restart. The [canonical phone result](AUTHENTICATED_PATIENT_MONITORING_DEMO.md#fake-session-preparation-phone-result--2026-11-11)
+separates screenshot-supported initial display from user-reported transitions.
+The fake preparation rehearsal is closed. No new fall/location/provider
+receipt is claimed; hardware remains paused. This documentation checkpoint
+reuses existing tests/build. Next software work is clearer backend connection
+errors and read-only reconnect recovery without replaying preparation writes.
