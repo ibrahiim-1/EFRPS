@@ -54,12 +54,12 @@ class SharedDemoRefused(RuntimeError):
 def prepare_shared_run(
     storage, *, uid, recipient=None, clock, state_root, run_id,
     engine_for_patient=None, locked_monitoring=False, patient_uid=None,
-    expected_binding='operator', app_prepared=False,
+    expected_binding='operator', app_prepared=False, expected_link=None,
 ):
     saved_contact_only = patient_uid is not None and recipient is None
     if patient_uid is not None:
         caretaker, link, guards = patient_link(storage, patient_uid)
-        if caretaker != uid or not locked_monitoring:
+        if caretaker != uid or not locked_monitoring or expected_link is not None and link != expected_link:
             raise SharedDemoRefused('patient_link_mismatch')
         contact = saved_family_contact(storage, patient_uid)
         if not saved_contact_only and contact is not None and contact.data != {

@@ -126,7 +126,10 @@ class AuthenticatedPatientMonitoring:
                           'caretakerName': name if isinstance(name, str) and 0 < len(name) <= 100 else caretaker,
                           'runId': run, 'incident': incident}
                 if current.data.get('appPrepared') is True:
-                    result['workerDelivery'] = self.storage.get(f'patientSessionPreparations/{uid}').data['delivery']
+                    job = self.storage.get(f'patientSessionPreparations/{uid}').data
+                    result['workerDelivery'] = job['delivery']
+                    if job.get('eventSource') == 'recorded_sisfall':
+                        result['eventSource'] = 'recorded_sisfall'
             return _reply(uid, result)
         except ProductionAuthRejected:
             return 401, {'error': 'unauthenticated'}

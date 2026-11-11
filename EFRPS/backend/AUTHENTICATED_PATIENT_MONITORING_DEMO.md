@@ -811,3 +811,140 @@ with app-prepared sessions under explicit recorded/fake evidence labels,
 reducing reliance on manual fall-release commands. Physical sensor integration,
 new live delivery, new model validation and hardware remain outside that
 planned boundary until separately performed.
+
+## Recorded model event in an app-prepared session — 2026-11-11
+
+An explicit fake-only session-worker mode now connects the existing recorded
+SisFall inference to an app-prepared Patient run:
+
+```cmd
+cd /d "D:\BAHRIA\SEMESTER #07\Project - 1\EFRPS"
+set "FIRESTORE_EMULATOR_HOST=127.0.0.1:8280"
+"C:\Users\muham\AppData\Local\Programs\Python\Python311\python.exe" -m ai.verification.patient_session_worker --fake-delivery --recorded-replay
+```
+
+Startup reports `patient_session_worker_ready delivery=fake` with
+`event_source=recorded_sisfall hardware=paused`. This mode is rejected with
+live delivery before any credential/provider factory is used. The ordinary
+manual-synthetic worker and earlier CLI remain available; their event source
+is `manual_synthetic` and they still use explicit operator release. No running
+service was restarted or switched by the agent.
+
+The new mode calls the same extracted `infer_recorded_fall` helper as the
+existing offline recorded shared demo. It loads the catalogued training trial
+`sisfall_F01_SE06_R01_complete` and reuses canonical preprocessing, frozen
+TFLite/Flex inference, output bridge and decision engine. Models, thresholds,
+dataset selection and preprocessing contracts are unchanged. Missing assets,
+incomplete inference, non-real replay evidence, no fall, multiple falls or an
+already resolved event refuse preparation; no synthetic event is substituted.
+The existing unresolved live UCI/paired-activity gates remain in effect.
+
+Preparation uses the model-produced engine/event in the existing processor
+and allocator, then stores `patientSessionReplayEvidence/{runId}`. The
+create-only evidence binds the run, Patient, original accepted link, allocated
+fall/incident ID and runtime event ID. It includes the existing replay identity
+(source SHA, assigned recording clock, catalog/split, model and contract
+fingerprints), sample/window counts, initial possible-fall state and explicit
+`scripted_call_for_help` response. This is provenance for a local demonstration,
+not production identity/role authority or hardware evidence. The expected
+exact link is checked again when entering shared preparation, so a same-
+Caretaker relink during model inference cannot publish under a new approval.
+
+The usual run-bound worker heartbeat is published only after preparation and
+evidence validation. Session lookup adds `eventSource=recorded_sisfall` for
+this mode, with fake worker delivery. The paired app validates that combination
+and displays **Recorded SisFall replay. Scripted Call for Help; hardware
+paused.** Unknown source or recorded-plus-live replies are rejected. Older
+manual/legacy reply shapes remain compatible.
+
+### Automatic recorded-event release
+
+Inference occurs during preparation. A prepared case remains hidden from
+completed emergency history and sends nothing while waiting for monitoring.
+After Android location/start readiness, the worker releases the saved model
+event at the first healthy tick at least 10 seconds after `monitoring.readyAt`.
+This delay is explicit presentation timing so the operator can lock the
+phone; it is not recorded fall-onset alignment, real-time playback or a
+production detection/response policy. Existing three-minute session bounds
+still apply. No fall-trigger CMD is needed for this recorded mode.
+
+Before release, the worker checks the stored replay/Patient/link/run/incident
+binding and matching clinical runtime event. Those observations join the
+conditional trigger guards. A mismatched evidence binding or revoked exact
+link cannot release the case. The existing trigger operation is idempotent;
+later ticks and worker resume do not allocate another incident or infer the
+same prepared run again. The dispatcher then uses the existing independent
+durable one-attempt channel guards and saved destinations/enrollment checks.
+Current post-fall phone location still controls nearest approved hospital
+assignment; the recording's coordinates are never treated as Patient GPS.
+
+A restarted recorded worker resumes the saved event and evidence after lease
+expiry. It does not replay the input into a new event or replace old evidence
+with current model output. The source and delivery modes are fixed for that
+run; a manual worker cannot take over/relabel a recorded run, and a recorded
+worker does not convert an existing manual run. Missing journal/evidence or
+uncertain preparation stays blocked for operator inspection, with no automatic
+preparation/provider retry.
+
+### Focused evidence and artifact
+
+Seven distinct focused Python checks passed across focused runs: five new
+recorded app-session cases plus two affected manual-session/no-fall checks.
+Each recorded-focused run performed genuine on-disk inference once on the
+fixed local recording, with network connects blocked. Independent guard cases
+reuse deep copies of that real result, not a fake interpreter or invented
+positive prediction. They use fake identities, in-memory storage, fake GPS,
+fake FCM, composed fake email and temporary processor journals. Simulated
+missing/no-event and altered-approval/evidence cases are refusal checks,
+not additional model-validation recordings.
+
+Observed replay: 3,000 samples, 29 SisFall inferences, one `PFE_0001` event.
+The latest isolated integration example allocated incident
+`44040e213b0b1e9f4f18fce35f63287229f76378234d2805824d36143774bdea`.
+That exact ID matched the app-selected run, fake caretaker push payload,
+composed family email, nearest approved hospital's assigned case and Patient
+history. The other Hospital login was denied; acknowledgement, preparing and
+dispatch actions succeeded in the fake fixture. Repeat ticks produced one
+push/email each. Waiting and the first nine readiness seconds produced no
+release/send; release occurred at the checked 11-second tick. Resume preserved
+the same event/evidence without inference, and a manual worker could not
+relabel it. A changed evidence binding, revoked link, or relink during
+inference blocked release/preparation. These temporary IDs are not saved
+manual-emulator runs or proof of provider/phone/ambulance receipt.
+
+Two new mocked Flutter projection/label checks and two affected preparation/
+reconnect checks passed; scoped analysis is clean. The presentation debug APK
+built once and package metadata was checked offline. Named artifact:
+`frontend/build/app/outputs/flutter-apk/app-presentation-demo-debug.apk`.
+SHA-256 `b0d07de72569b12a60d604b462706a8263ef313d785747d07efbbd5d6637742e`.
+No new installation, physical app replay, locked-phone GPS, emulator execution,
+live Auth/OAuth, credential read, real FCM/email send, production write,
+service reset or billing/IAM change occurred. Saved services/data/unrelated
+work are preserved; generated artifacts/evidence/exports are excluded from Git.
+
+### Optional later phone sequence and next boundary
+
+Use the paired APK and restart only the identified 18275 backend when ready.
+Keep saved Firestore 8280. Start the recorded fake worker for a **fresh queued
+app session**, with the old manual worker stopped before it can claim that
+new job. Do not overwrite/relabel the previous manual session, such as
+`47a4726add124f12907a7d2e433d6bac`, as recorded evidence. If the old session is
+still waiting, its unchanged manual mode can first Start monitoring with
+location, reach the existing three-minute expiry, and be reopened to expose
+**Prepare next demo session**. With that ended-session screen available, stop
+only the identified old manual worker and select the explicit next session;
+then start the recorded worker. This preserves saved data and avoids resets.
+
+Wait for the recorded label, fake delivery and ready worker, then start
+monitoring with location allowed and lock the phone within 10 seconds. Do not
+run the manual trigger or live send commands for this mode. The worker releases
+the saved event automatically; normal phone location and Hospital login can
+then display that same incident. Fake delivery produces no inbox/Android
+notification receipt. This rehearsal is planned, not performed. Preparation
+and send TTLs are unchanged, so finish setup before creating the fresh case.
+
+Next boundary: a brief paired-APK recorded-mode phone rehearsal, then final
+dashboard/navigation and remaining integration work. Physical sensor
+assembly/calibration/streaming and actual live sensor detection remain paused
+and separate; recorded training replay does not establish those results or
+model accuracy on unseen users.

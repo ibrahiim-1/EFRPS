@@ -10,19 +10,25 @@ from ai.runtime.sensor_replay import run_recorded_inference
 from ai.verification.shared_emergency_demo import SharedDemoRefused, run_dry_demo
 
 
-def run_recorded_demo(*, clock, state_root, run_id):
+def infer_recorded_fall(patient_id):
+    """The same fixed training recording and frozen inference path; no substitute event."""
     sample = load_catalogued_sisfall_sample(CATALOG_FALL_TRAIN)
+    inference = run_recorded_inference(sample, patient_id=patient_id)
+    if (
+        inference.evidence_kind != 'real_model_recorded_sensor_replay'
+        or inference.processed_samples != len(sample.samples)
+        or inference.inferred_windows['sisfall'] < 1
+    ):
+        raise SharedDemoRefused('recorded_replay_incomplete')
+    return inference
+
+
+def run_recorded_demo(*, clock, state_root, run_id):
     inference = None
 
     def engine_for_patient(patient_id):
         nonlocal inference
-        inference = run_recorded_inference(sample, patient_id=patient_id)
-        if (
-            inference.evidence_kind != 'real_model_recorded_sensor_replay'
-            or inference.processed_samples != len(sample.samples)
-            or inference.inferred_windows['sisfall'] < 1
-        ):
-            raise SharedDemoRefused('recorded_replay_incomplete')
+        inference = infer_recorded_fall(patient_id)
         return inference.engine
 
     ids = run_dry_demo(

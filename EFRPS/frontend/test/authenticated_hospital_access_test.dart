@@ -285,6 +285,28 @@ class _PreparationClient extends _PatientClient {
   }
 }
 
+class _RecordedSessionClient extends _PreparationClient {
+  bool wrongDelivery = false;
+  String source = 'recorded_sisfall';
+  @override
+  Future<HospitalAccessReply> request({
+    required String uid,
+    required Map<String, Object?> body,
+    HospitalAccessContext? expected,
+  }) async {
+    final value = await super.request(uid: uid, body: body, expected: expected);
+    if (body['action'] != 'session') return value;
+    return HospitalAccessReply(
+      context: value.context,
+      result: {
+        ...value.result,
+        'eventSource': source,
+        'workerDelivery': wrongDelivery ? 'live' : 'fake',
+      },
+    );
+  }
+}
+
 class _ReconnectClient extends _PreparationClient {
   int? failStatus;
   bool losePreparationReply = false;
@@ -774,6 +796,69 @@ class _HistoryClient extends _PatientClient {
 }
 
 void main() {
+  testWidgets(
+    'recorded app session labels replay scripted response and fake delivery',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final h = _Harness(AccountRole.patient),
+          client = _RecordedSessionClient()..workerReady = true;
+      addTearDown(h.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AuthenticatedPatientMonitoringPage(
+            scope: PatientMonitoringSession.borrow(h.scope),
+            client: client,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Recorded SisFall replay. Scripted Call for Help; hardware paused.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Worker delivery: fake'), findsOneWidget);
+      expect(find.textContaining('Session run: $_run'), findsOneWidget);
+      expect(find.textContaining('Linked caretaker:'), findsOneWidget);
+      expect(
+        client.calls.where((body) => body['action'] == 'prepare_session'),
+        isEmpty,
+      );
+    },
+  );
+
+  testWidgets(
+    'recorded app session rejects live or unknown source projection',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      for (final live in [true, false]) {
+        await tester.pumpWidget(const SizedBox.shrink());
+        final h = _Harness(AccountRole.patient),
+            client = _RecordedSessionClient()
+              ..workerReady = true
+              ..wrongDelivery = live
+              ..source = live ? 'recorded_sisfall' : 'unverified_sensor';
+        addTearDown(h.dispose);
+        await tester.pumpWidget(
+          MaterialApp(
+            home: AuthenticatedPatientMonitoringPage(
+              scope: PatientMonitoringSession.borrow(h.scope),
+              client: client,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining('Patient monitoring unavailable.'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('Recorded SisFall replay.'), findsNothing);
+        expect(find.text('Start monitoring'), findsNothing);
+      }
+    },
+  );
+
   testWidgets(
     'patient reconnect bounds service retries then manual read restores saved session',
     (tester) async {

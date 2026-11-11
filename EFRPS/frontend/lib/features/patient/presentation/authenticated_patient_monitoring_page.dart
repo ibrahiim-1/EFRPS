@@ -41,6 +41,7 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
   HospitalAccessContext? _account;
   String? _run, _caretaker, _caretakerUid, _link, _owner;
   String? _deliveryMode;
+  String? _eventSource;
   bool _busy = false, _error = false, _foreground = true;
   int _generation = 0;
   bool _historyOpen = false;
@@ -110,6 +111,7 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
     _account = null;
     _run = _caretaker = _caretakerUid = _link = null;
     _deliveryMode = null;
+    _eventSource = null;
     _busy = false;
     _historyOpen = false;
     _familyOpen = false;
@@ -264,9 +266,12 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
           value is String && RegExp(r'^[A-Za-z0-9_-]{1,128}$').hasMatch(value);
       if (reply.context.uid != uid ||
           reply.context.role != AccountRole.patient ||
-          (data.length != 6 && data.length != 7) ||
-          (data.length == 7 &&
+          (data.length != 6 && data.length != 7 && data.length != 8) ||
+          (data.length >= 7 &&
               !const ['fake', 'live'].contains(data['workerDelivery'])) ||
+          (data.length == 8 &&
+              (data['eventSource'] != 'recorded_sisfall' ||
+                  data['workerDelivery'] != 'fake')) ||
           data['patientId'] != uid ||
           !safeId(data['caretakerUid']) ||
           data['caretakerUid'] == uid ||
@@ -288,6 +293,7 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
         _caretakerUid = data['caretakerUid'] as String;
         _link = data['linkId'] as String;
         _deliveryMode = data['workerDelivery'] as String?;
+        _eventSource = data['eventSource'] as String?;
         _canPrepareNext =
             data['incident']['monitoringSessionExpired'] == true ||
             data['incident']['dispatchedAt'] != null;
@@ -546,6 +552,10 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
               if (_deliveryMode != null)
                 SelectableText(
                   'Session run: $_run\nWorker delivery: $_deliveryMode',
+                ),
+              if (_eventSource == 'recorded_sisfall')
+                const Text(
+                  'Recorded SisFall replay. Scripted Call for Help; hardware paused.',
                 ),
               Expanded(
                 child: Navigator(

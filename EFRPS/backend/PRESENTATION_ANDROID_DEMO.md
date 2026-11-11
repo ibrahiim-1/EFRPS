@@ -691,3 +691,29 @@ records scope, retry limits and optional later manual steps. Existing services,
 saved emulator state and unrelated files remain preserved; hardware is paused.
 Next planned core work is recorded-model event integration with app-prepared
 sessions, preserving recorded/fake versus physical/live evidence boundaries.
+
+### Recorded event in an app-prepared session — 2026-11-11
+
+The explicit fake worker option `--recorded-replay` now prepares an app run
+from the existing catalogued SisFall training recording and frozen model.
+The saved runtime event/provenance is bound to the allocated incident and
+approved link. After monitoring/location readiness, it auto-releases the
+saved event on a tick at least 10 seconds later, so this mode does not require
+the operator fall-trigger command. That delay and Call for Help response are
+scripted demo behavior, not physical fall onset or a measured patient response.
+The Patient screen labels recorded replay, fake delivery and hardware pause.
+Existing manual-source runs are preserved and cannot be relabeled/reused as
+recorded evidence. Recorded-plus-live startup/replies are refused.
+
+Seven focused Python checks passed across focused runs, including real
+on-disk inference on 3,000 samples/29 windows and one `PFE_0001` event. With
+fake identity/storage/GPS/senders, the same incident reached the app run,
+caretaker push, composed family email and assigned Hospital; the other
+Hospital was denied. Two new plus two affected mocked Flutter checks passed;
+scoped analysis is clean. The APK built once, SHA-256:
+`b0d07de72569b12a60d604b462706a8263ef313d785747d07efbbd5d6637742e`.
+No physical replay/installation, real send or emulator run is claimed. The
+[canonical recorded-session record](AUTHENTICATED_PATIENT_MONITORING_DEMO.md#recorded-model-event-in-an-app-prepared-session--2026-11-11)
+has worker commands, evidence separation, fresh-session transition, timing
+limits and pending manual steps. Hardware remains paused. Next planned work
+is a short recorded-mode phone rehearsal followed by final dashboard flow.

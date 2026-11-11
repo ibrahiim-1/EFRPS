@@ -602,3 +602,27 @@ fake evidence; a real-login shared phone rehearsal is still pending. Switching
 accounts signs out the caretaker and can deactivate its registration, so
 verify/re-enroll that binding before another live notification rehearsal.
 No new provider delivery is claimed by this access implementation.
+
+## App-prepared recorded session bridge — 2026-11-11
+
+The existing recorded shared inference is now reused by the authenticated
+app-session worker in explicit `--fake-delivery --recorded-replay` mode.
+This keeps the same fixed training recording/preprocessing/model/engine,
+projects one allocated incident under the approved Patient link, and stores
+run-bound provenance. A healthy worker auto-releases that saved event after
+monitoring readiness plus a ten-second demo delay. No manual fall-trigger
+command is required in this mode. The patient response remains scripted.
+
+Focused offline checks verified one actual `PFE_0001` from 3,000 samples and
+29 model windows; its allocated incident ID matched the app session, fake
+caretaker payload, composed fake family email, assigned Hospital and history.
+Saved evidence/event survives worker recreation without reinference or
+duplicate channel attempts. Mismatched evidence, wrong Hospital, revoked link
+and a relink during model inference are refused. These combine genuine
+recorded inference with fake identities/storage/GPS/delivery; they do not
+claim physical hardware, phone receipt, model onset accuracy or new live sends.
+
+The [recorded-session record](AUTHENTICATED_PATIENT_MONITORING_DEMO.md#recorded-model-event-in-an-app-prepared-session--2026-11-11)
+contains exact evidence, APK hash, worker command and pending manual steps.
+Existing manual sessions cannot be relabeled as recorded. Models/contracts,
+saved emulator state and running services remain preserved. Hardware is paused.
