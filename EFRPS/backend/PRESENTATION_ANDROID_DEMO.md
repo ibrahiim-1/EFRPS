@@ -717,3 +717,24 @@ No physical replay/installation, real send or emulator run is claimed. The
 has worker commands, evidence separation, fresh-session transition, timing
 limits and pending manual steps. Hardware remains paused. Next planned work
 is a short recorded-mode phone rehearsal followed by final dashboard flow.
+
+### Readable Patient dashboard — 2026-11-11
+
+Patient monitoring now has one scrollable dashboard: monitoring status first,
+then an active-emergency card after trigger with assigned Hospital, latest
+reported response/dispatch time and location/Maps. Account/link/run/incident
+IDs, exact saved times and response history are in collapsed **Details**.
+Fake/live worker and recorded/scripted evidence labels remain visible. Existing
+link, family contact, recent-history and native monitoring actions remain.
+Quiet pending reads retain the emergency card; failed/denied reads clear it.
+Fresh polled expiry can expose the existing next-session action without a page
+reopen, while the backend still verifies the exact previous run and eligibility.
+
+Ten distinct focused mocked Flutter checks passed; scoped analysis is clean.
+The APK built once and metadata was checked offline. SHA-256:
+`be2193b0de2510c0719954a7672f8e870536bb2d9ba52840b2dc32b3d059e548`.
+No new phone, emulator, GPS, provider receipt or model result is claimed; manual
+rehearsals are deferred and hardware remains paused. Backend/Python behavior is
+unchanged. The [canonical dashboard record](AUTHENTICATED_PATIENT_MONITORING_DEMO.md#readable-patient-dashboard--2026-11-11)
+records behavior, focused evidence and the optional later paired-APK check.
+Next planned work is Caretaker dashboard readability; it has not started.

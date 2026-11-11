@@ -285,6 +285,63 @@ class _PreparationClient extends _PatientClient {
   }
 }
 
+class _DashboardClient extends _PreparationClient {
+  _DashboardClient() {
+    workerReady = true;
+  }
+  String monitoring = 'ready';
+  bool locationAvailable = true;
+  bool expired = false;
+  String response = 'dispatched';
+  Completer<HospitalAccessReply>? viewPending;
+  @override
+  HospitalAccessReply reply({bool session = true}) {
+    final original = super.reply(session: session);
+    final incident = <String, dynamic>{
+      ...super.reply(session: false).result,
+      'monitoringStatus': monitoring,
+      'monitoringLocationStatus': locationAvailable
+          ? 'available'
+          : 'unavailable',
+      'monitoringSessionExpired': expired,
+      'locationStatus': monitoring == 'triggered' ? 'captured' : 'pending',
+      'assignedHospital': monitoring == 'triggered' ? _hospital : null,
+      'acknowledgedAt': monitoring == 'triggered'
+          ? '2026-11-11T12:00:00Z'
+          : null,
+      'preparingAt': monitoring == 'triggered' ? '2026-11-11T12:01:00Z' : null,
+      'dispatchedAt': monitoring == 'triggered' && response == 'dispatched'
+          ? '2026-11-11T12:02:00Z'
+          : null,
+      'hospitalOptions': [
+        {'id': _hospital, 'name': 'City Hospital', 'eligible': true},
+      ],
+    };
+    return HospitalAccessReply(
+      context: original.context,
+      result: session ? {...original.result, 'incident': incident} : incident,
+    );
+  }
+
+  @override
+  Future<HospitalAccessReply> request({
+    required String uid,
+    required Map<String, Object?> body,
+    HospitalAccessContext? expected,
+  }) async {
+    if (body['action'] == 'view' && viewPending != null) {
+      calls.add(body);
+      return viewPending!.future;
+    }
+    if (body['action'] == 'prepare_next_session') {
+      calls.add(body);
+      workerReady = false;
+      return preparationReply();
+    }
+    return super.request(uid: uid, body: body, expected: expected);
+  }
+}
+
 class _RecordedSessionClient extends _PreparationClient {
   bool wrongDelivery = false;
   String source = 'recorded_sisfall';
@@ -797,6 +854,159 @@ class _HistoryClient extends _PatientClient {
 
 void main() {
   testWidgets(
+    'patient dashboard status is prominent and identifiers stay in Details',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      tester.view.physicalSize = const Size(360, 740);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final h = _Harness(AccountRole.patient), client = _DashboardClient();
+      addTearDown(h.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AuthenticatedPatientMonitoringPage(
+            scope: PatientMonitoringSession.borrow(h.scope),
+            client: client,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Patient dashboard'), findsOneWidget);
+      expect(find.text('Monitoring ready'), findsOneWidget);
+      expect(find.text('Active emergency'), findsNothing);
+      client.locationAvailable = false;
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      expect(find.text('Location unavailable'), findsOneWidget);
+      expect(
+        find.textContaining('Hospitals wait for a current location'),
+        findsOneWidget,
+      );
+      client.locationAvailable = true;
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Session run:'), findsNothing);
+      expect(find.textContaining('Patient UID:'), findsNothing);
+      await tester.scrollUntilVisible(
+        find.text('Details'),
+        120,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.tap(find.text('Details'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Session run: $_run'),
+        120,
+        scrollable: find.byType(Scrollable).last,
+      );
+      expect(find.text('Patient UID: $_uid'), findsOneWidget);
+      expect(find.text('Caretaker UID: linked-caretaker'), findsOneWidget);
+      expect(find.text('Session run: $_run'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await h.scope.authSession.signOut();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Session run:'), findsNothing);
+      expect(
+        find.text('Patient login — existing accounts only'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'patient dashboard emergency keeps latest response during refresh and clears on denial',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final h = _Harness(AccountRole.patient),
+          client = _DashboardClient()..monitoring = 'triggered';
+      addTearDown(h.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AuthenticatedPatientMonitoringPage(
+            scope: PatientMonitoringSession.borrow(h.scope),
+            client: client,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Active emergency'), findsOneWidget);
+      expect(find.text('Assigned hospital: City Hospital'), findsOneWidget);
+      expect(
+        find.text('Hospital reported: Ambulance Dispatched'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('2026-11-11T12:02:00Z'), findsNothing);
+      expect(find.textContaining('Incident:'), findsNothing);
+      client.viewPending = Completer<HospitalAccessReply>();
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pump();
+      expect(
+        find.text('Hospital reported: Ambulance Dispatched'),
+        findsOneWidget,
+      );
+      client.response = 'preparing';
+      client.viewPending!.complete(client.reply(session: false));
+      client.viewPending = null;
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Hospital reported: Preparing Response'),
+        findsOneWidget,
+      );
+      client.refuse = true;
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      expect(find.text('Active emergency'), findsNothing);
+      expect(find.text('Details'), findsNothing);
+      expect(
+        find.textContaining('Patient monitoring unavailable.'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'patient dashboard offers next session from fresh expired status with exact run',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final h = _Harness(AccountRole.patient), client = _DashboardClient();
+      addTearDown(h.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AuthenticatedPatientMonitoringPage(
+            scope: PatientMonitoringSession.borrow(h.scope),
+            client: client,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Prepare next demo session'), findsNothing);
+      client.expired = true;
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      expect(find.text('Session ended'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Prepare next demo session'),
+        100,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.tap(find.text('Prepare next demo session'));
+      await tester.pumpAndSettle();
+      expect(
+        client.calls
+            .where((body) => body['action'] == 'prepare_next_session')
+            .single,
+        {'action': 'prepare_next_session', 'runId': _run},
+      );
+      expect(
+        find.textContaining('Waiting for the session worker'),
+        findsOneWidget,
+      );
+      expect(find.text('Start monitoring'), findsNothing);
+    },
+  );
+
+  testWidgets(
     'recorded app session labels replay scripted response and fake delivery',
     (tester) async {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
@@ -819,7 +1029,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.textContaining('Worker delivery: fake'), findsOneWidget);
-      expect(find.textContaining('Session run: $_run'), findsOneWidget);
+      expect(find.textContaining('Session run: $_run'), findsNothing);
       expect(find.textContaining('Linked caretaker:'), findsOneWidget);
       expect(
         client.calls.where((body) => body['action'] == 'prepare_session'),

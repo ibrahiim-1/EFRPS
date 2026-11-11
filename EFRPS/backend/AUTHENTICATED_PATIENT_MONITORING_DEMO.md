@@ -948,3 +948,63 @@ dashboard/navigation and remaining integration work. Physical sensor
 assembly/calibration/streaming and actual live sensor detection remain paused
 and separate; recorded training replay does not establish those results or
 model accuracy on unseen users.
+
+## Readable Patient dashboard — 2026-11-11
+
+The authenticated Patient screen now uses one scrollable dashboard. Monitoring
+status is the first card: preparation/worker pending, ready to start, monitoring
+ready, location unavailable, stopped, ended or connection/access unavailable.
+Preparing a case does not claim monitoring has started. The active emergency
+card appears only after the saved monitoring case is triggered (or for a legacy
+released emergency), and shows the friendly assigned Hospital, latest reported
+response, readable response/dispatch time and incident location/Maps action.
+Hospital-reported dispatch still does not prove vehicle arrival.
+
+Patient/Caretaker UIDs, approved-link ID, session run, incident/Hospital IDs,
+exact saved timestamps, response history and coordinates are in the collapsed
+**Details** panel. Older instructions/screenshots showing these IDs inline
+remain historical evidence; expand Details to obtain them in this APK.
+The account name, linked Caretaker name, fake/live worker label and recorded
+replay/scripted-response label remain visible. Link, family contact and recent
+emergency actions are retained, alongside a saved-status dashboard refresh.
+
+The existing native Start/Stop methods, owner/run payloads, current-account and
+menu/lifecycle fences, exact-link backend checks, worker readiness policy and
+quiet polling are reused. A pending quiet read keeps the current emergency
+visible; denial/failure removes its details. Fresh polled session expiry or a
+saved dispatch report can offer the existing explicit next-session action
+without reopening the page. Its request still names the selected previous run;
+backend renewal authorization remains authoritative. No session is allocated,
+Android monitoring started or provider operation retried by this layout.
+
+### Focused verification and boundary
+
+Ten distinct mocked Flutter checks passed across focused runs: three dashboard
+checks plus affected replay labels, exact-link/native owner/run binding,
+lost-preparation-response recovery, reopened Patient history, legacy locked-phone
+start and two presentation navigation checks. New checks cover a 360 x 740
+logical viewport, collapsed IDs and sign-out clearing, location-loss/readiness
+display, active-emergency persistence during a pending read, fresh response and
+access-denial clearing, and next-session eligibility from a fresh expired view
+with the exact previous-run request. These are widget/fake-transport results,
+not phone/GPS/provider evidence. Scoped Dart analysis of the three changed
+source/test files is clean. Backend/runtime/model behavior did not change;
+previous Python/model evidence is reused without repeating those suites.
+
+The presentation debug APK built once; offline metadata reports package
+`com.example.efrps_mobile`, minimum SDK 24, target SDK 36. Named artifact:
+`frontend/build/app/outputs/flutter-apk/app-presentation-demo-debug.apk`.
+SHA-256 `be2193b0de2510c0719954a7672f8e870536bb2d9ba52840b2dc32b3d059e548`.
+No installation or new physical-dashboard/manual rehearsal is claimed. Manual
+checks are deferred at the user's request. No credential read, live Auth/OAuth,
+real push/email, emulator execution/reset, production write or billing/IAM
+change occurred. Existing services, saved data and unrelated work are preserved;
+generated APKs and exports remain outside Git. Hardware stays paused.
+
+Optional later layout check: use the paired APK with existing services/worker,
+confirm the status card, expand Details for IDs, and reopen the existing history.
+No fresh incident or live send is necessary solely to inspect this layout.
+The recorded-mode physical rehearsal also remains pending, as recorded above.
+Next planned software boundary: a readable Caretaker dashboard centered on linked
+Patients, recent emergencies and latest Hospital response, preserving the same
+backend authorization and evidence labels. That work has not started here.

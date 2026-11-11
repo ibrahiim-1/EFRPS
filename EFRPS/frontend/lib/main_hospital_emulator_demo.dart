@@ -58,7 +58,18 @@ class HospitalEmulatorDemoPage extends StatefulWidget {
     this.authenticatedSend,
     this.accountLabel,
     this.monitoringOwnerUid,
-  }) : assert(initialActor == 'admin' || initialActor == 'patient');
+    this.patientDashboard = false,
+    this.dashboardHeader,
+    this.dashboardActions,
+    this.dashboardDetails,
+    this.onPrepareNextSession,
+  }) : assert(initialActor == 'admin' || initialActor == 'patient'),
+       assert(
+         !patientDashboard ||
+             patientOnly &&
+                 fixedActor == 'patient' &&
+                 authenticatedSend != null,
+       );
   final PushBridgeTransport transport;
   final String initialActor;
   final bool active;
@@ -66,6 +77,9 @@ class HospitalEmulatorDemoPage extends StatefulWidget {
   final String? fixedActor;
   final String? accountLabel;
   final String? monitoringOwnerUid;
+  final bool patientDashboard;
+  final Widget? dashboardHeader, dashboardActions, dashboardDetails;
+  final VoidCallback? onPrepareNextSession;
   final Future<PushBridgeResponse> Function(Map<String, Object?>)?
   authenticatedSend;
 
@@ -337,9 +351,265 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
     }
   }
 
+  String _patientTime(BuildContext context, String value) {
+    final parsed = DateTime.tryParse(value)?.toLocal();
+    if (parsed == null) return 'Time unavailable';
+    final labels = MaterialLocalizations.of(context);
+    return '${labels.formatCompactDate(parsed)} ${labels.formatTimeOfDay(TimeOfDay.fromDateTime(parsed), alwaysUse24HourFormat: true)}';
+  }
+
+  Widget _patientPanel(
+    BuildContext context, {
+    required String title,
+    required IconData icon,
+    required List<Widget> children,
+    bool attention = false,
+  }) {
+    final colors = Theme.of(context).colorScheme;
+    return Card(
+      color: attention ? colors.errorContainer : colors.surfaceContainerLow,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(icon),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            ...children,
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _patientDashboard(BuildContext context, _Incident? incident) {
+    final emergency =
+        incident != null &&
+        (incident.monitoringStatus == 'triggered' ||
+            incident.monitoringStatus == null);
+    final ended = incident?.monitoringSessionExpired == true && !emergency;
+    final stopped =
+        _monitoringMessage == 'Monitoring stopped on this phone.' && !emergency;
+    final locationReady = incident?.monitoringLocationStatus == 'available';
+    final title = incident == null
+        ? (_busy ? 'Checking monitoring' : 'Monitoring unavailable')
+        : emergency
+        ? 'Emergency response active'
+        : ended
+        ? 'Session ended'
+        : stopped
+        ? 'Monitoring stopped'
+        : incident.monitoringStatus == 'waiting'
+        ? 'Ready to start'
+        : locationReady
+        ? 'Monitoring ready'
+        : 'Location unavailable';
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        if (widget.dashboardHeader != null) widget.dashboardHeader!,
+        if (_busy) const LinearProgressIndicator(),
+        _patientPanel(
+          context,
+          title: title,
+          icon: emergency
+              ? Icons.notification_important_outlined
+              : Icons.health_and_safety_outlined,
+          attention:
+              emergency ||
+              (incident == null
+                  ? !_busy
+                  : !locationReady && incident.monitoringStatus == 'ready'),
+          children: [
+            Text(
+              incident == null
+                  ? (_message ?? 'Checking current monitoring status.')
+                  : emergency
+                  ? 'Your emergency is being tracked below.'
+                  : ended
+                  ? 'Prepare a new session when you are ready to monitor again.'
+                  : stopped
+                  ? 'Stopped on this phone. Start monitoring to check location again.'
+                  : incident.monitoringStatus == 'waiting'
+                  ? 'Start monitoring to check your current location.'
+                  : locationReady
+                  ? 'Monitoring is active. Keep location enabled.'
+                  : 'Monitoring is active. Hospitals wait for a current location; Caretaker and family alerts remain enabled.',
+            ),
+            if (_monitoringMessage != null && !stopped)
+              Text(_monitoringMessage!),
+          ],
+        ),
+        if (emergency)
+          _patientPanel(
+            context,
+            title: 'Active emergency',
+            icon: Icons.emergency_outlined,
+            attention: true,
+            children: [
+              Text(
+                incident.reason,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Assigned hospital: ${_hospitalNames[incident.assignedHospital] ?? (incident.assignedHospital == null ? 'Unassigned' : 'Assigned hospital')}',
+              ),
+              Text(
+                incident.dispatchedAt != null
+                    ? 'Hospital reported: Ambulance Dispatched'
+                    : incident.preparingAt != null
+                    ? 'Hospital reported: Preparing Response'
+                    : incident.acknowledgedAt != null
+                    ? 'Hospital reported: Acknowledged'
+                    : 'Waiting for hospital response',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              if (incident.dispatchedAt != null) ...[
+                Text(
+                  'Reported dispatch: ${_patientTime(context, incident.dispatchedAt!)}',
+                ),
+                const Text(
+                  'This hospital report does not confirm vehicle arrival.',
+                ),
+              ] else if (incident.preparingAt != null)
+                Text('Updated: ${_patientTime(context, incident.preparingAt!)}')
+              else if (incident.acknowledgedAt != null)
+                Text(
+                  'Updated: ${_patientTime(context, incident.acknowledgedAt!)}',
+                ),
+              if (incident.noHospitalAccepted)
+                const Text(
+                  'No hospital has accepted this incident. Hospital response is unconfirmed.',
+                ),
+              for (final hospital in incident.noResponseHospitals)
+                Text(
+                  '${_hospitalNames[hospital] ?? 'Previous hospital'}: No response',
+                ),
+              if (incident.responseDeadline != null)
+                Text(
+                  'Hospital response due: ${_patientTime(context, incident.responseDeadline!)}',
+                ),
+              const SizedBox(height: 8),
+              Text(
+                incident.locationStatus == 'captured'
+                    ? 'Incident location received.'
+                    : incident.locationStatus == 'permission_denied'
+                    ? 'Location permission denied. Hospital notification is paused.'
+                    : 'Location unavailable. Hospital notification waits for a current location.',
+              ),
+              if (incident.patientLocation case final location?)
+                OutlinedButton.icon(
+                  onPressed: () => _openPatientMap(location),
+                  icon: const Icon(Icons.map_outlined),
+                  label: const Text('Open patient location in Maps'),
+                ),
+            ],
+          ),
+        if (incident != null && incident.monitoringStatus != null) ...[
+          if (!emergency && !ended)
+            FilledButton.icon(
+              onPressed: _startingMonitoring
+                  ? null
+                  : () => _setMonitoring(incident.runId, start: true),
+              icon: const Icon(Icons.play_arrow),
+              label: const Text('Start monitoring'),
+            ),
+          if (incident.locationStatus != 'captured')
+            OutlinedButton(
+              onPressed: _startingMonitoring
+                  ? null
+                  : () => _setMonitoring(incident.runId, start: false),
+              child: const Text('Stop monitoring'),
+            ),
+          if ((ended || incident.dispatchedAt != null) &&
+              widget.onPrepareNextSession != null)
+            FilledButton(
+              onPressed: _busy || _startingMonitoring
+                  ? null
+                  : widget.onPrepareNextSession,
+              child: const Text('Prepare next demo session'),
+            ),
+          if (!emergency && !locationReady && !stopped)
+            const Padding(
+              padding: EdgeInsets.all(8),
+              child: Text(
+                'Location is required before monitoring can start. If location is lost later, hospital notification pauses while Caretaker and family alerts remain enabled.',
+              ),
+            ),
+        ],
+        if (widget.dashboardActions != null) widget.dashboardActions!,
+        if (incident != null)
+          Card(
+            child: ExpansionTile(
+              key: ValueKey(
+                'patient-details-${widget.monitoringOwnerUid}-${incident.runId}-${incident.id}',
+              ),
+              title: const Text('Details'),
+              subtitle: const Text(
+                'Account, session and saved incident information',
+              ),
+              childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              expandedCrossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (widget.dashboardDetails != null) widget.dashboardDetails!,
+                SelectableText('Incident: ${incident.id}'),
+                Text(
+                  '${emergency ? 'Emergency' : 'Prepared demo outcome'}: ${incident.reason}',
+                ),
+                if (incident.assignedHospital != null)
+                  SelectableText('Hospital ID: ${incident.assignedHospital}'),
+                if (incident.acknowledgedAt != null)
+                  SelectableText('Acknowledged at ${incident.acknowledgedAt}'),
+                if (incident.preparingAt != null)
+                  SelectableText(
+                    'Preparing Response saved at ${incident.preparingAt}',
+                  ),
+                if (incident.dispatchedAt != null)
+                  SelectableText(
+                    'Hospital-reported Ambulance Dispatched at ${incident.dispatchedAt}',
+                  ),
+                for (final response in incident.responseHistory)
+                  SelectableText(
+                    '${response.hospitalId}: ${response.label} — ${response.recordedAt} (hospital-reported)',
+                  ),
+                if (incident.patientLocation case final location?) ...[
+                  SelectableText(
+                    'Patient location: ${location['latitude']}, ${location['longitude']}',
+                  ),
+                  Text('Location accuracy: ${location['accuracyM']} m'),
+                ],
+                if (incident.locationReceivedAt != null)
+                  Text(
+                    'Location received (UTC): ${incident.locationReceivedAt}',
+                  ),
+              ],
+            ),
+          ),
+        if (widget.dashboardActions == null)
+          OutlinedButton(
+            onPressed: _busy ? null : () => _request(),
+            child: const Text('Refresh monitoring status'),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final incident = _incident;
+    if (widget.patientDashboard) return _patientDashboard(context, incident);
     final actors = {
       'admin': _actors['admin']!,
       if (_showPatient) 'patient': _actors['patient']!,

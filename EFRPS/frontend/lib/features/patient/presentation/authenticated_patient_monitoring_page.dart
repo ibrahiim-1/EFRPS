@@ -48,7 +48,6 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
   bool _familyOpen = false;
   bool _linksOpen = false;
   bool _waitingPreparation = false;
-  bool _canPrepareNext = false;
   String? _preparationMessage;
   String? _connectionMessage, _retryRead, _accessMessage;
   int _retriesLeft = 0;
@@ -117,7 +116,6 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
     _familyOpen = false;
     _linksOpen = false;
     _waitingPreparation = false;
-    _canPrepareNext = false;
     _preparationMessage = null;
     _connectionMessage = _retryRead = _accessMessage = null;
     _retriesLeft = 0;
@@ -176,7 +174,7 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
     if (ready == null || !widget.active || !_foreground || _busy) return;
     final uid = ready.identity.uid;
     final previousRun = _run;
-    if (next && (!_canPrepareNext || previousRun == null)) return;
+    if (next && previousRun == null) return;
     setState(() {
       _clear();
       _busy = true;
@@ -294,9 +292,6 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
         _link = data['linkId'] as String;
         _deliveryMode = data['workerDelivery'] as String?;
         _eventSource = data['eventSource'] as String?;
-        _canPrepareNext =
-            data['incident']['monitoringSessionExpired'] == true ||
-            data['incident']['dispatchedAt'] != null;
         _busy = false;
         _connectionMessage = _accessMessage = null;
         _waitingPreparation = false;
@@ -376,6 +371,98 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
     super.dispose();
   }
 
+  Widget _header(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Row(
+        children: [
+          const Icon(Icons.health_and_safety_outlined),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Patient dashboard',
+              style: Theme.of(context).textTheme.headlineSmall,
+            ),
+          ),
+        ],
+      ),
+      if (_ready != null)
+        Text(
+          _ready!.profile.displayName,
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+      const Text('Real login · local demo data · hardware paused'),
+      if (_caretaker != null) Text('Linked caretaker: $_caretaker'),
+      if (_deliveryMode != null) Text('Worker delivery: $_deliveryMode'),
+      if (_eventSource == 'recorded_sisfall')
+        const Text(
+          'Recorded SisFall replay. Scripted Call for Help; hardware paused.',
+        ),
+      Align(
+        alignment: Alignment.centerRight,
+        child: TextButton(
+          onPressed: () async {
+            try {
+              await widget.scope.authSession.signOut();
+            } catch (_) {
+              if (mounted) setState(() => _error = true);
+            }
+          },
+          child: const Text('Sign out of Patient'),
+        ),
+      ),
+    ],
+  );
+
+  void _openSection(String section) => setState(() {
+    _clear();
+    _error = false;
+    _linksOpen = section == 'links';
+    _familyOpen = section == 'family';
+    _historyOpen = section == 'history';
+  });
+
+  Widget _actions(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 12),
+    child: Wrap(
+      spacing: 8,
+      runSpacing: 4,
+      children: [
+        OutlinedButton.icon(
+          onPressed: () => _openSection('links'),
+          icon: const Icon(Icons.people_outline),
+          label: const Text('My caretaker link'),
+        ),
+        OutlinedButton.icon(
+          onPressed: () => _openSection('family'),
+          icon: const Icon(Icons.email_outlined),
+          label: const Text('Family email contact'),
+        ),
+        OutlinedButton.icon(
+          onPressed: () => _openSection('history'),
+          icon: const Icon(Icons.history),
+          label: const Text('Recent emergencies'),
+        ),
+        if (_account != null)
+          TextButton.icon(
+            onPressed: _busy ? null : _refresh,
+            icon: const Icon(Icons.refresh),
+            label: const Text('Refresh dashboard'),
+          ),
+      ],
+    ),
+  );
+
+  Widget _sessionDetails() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      SelectableText('Patient UID: ${_account!.uid}'),
+      SelectableText('Caretaker UID: $_caretakerUid'),
+      SelectableText('Link: $_link'),
+      SelectableText('Session run: $_run'),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
     if (widget.scope.accountSession.state is AccountSessionSignedOut) {
@@ -388,192 +475,129 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
     final account = _account;
     final historyUid = _ready?.identity.uid;
     final historyGeneration = _generation;
+    Widget? section;
+    if (_linksOpen && historyUid != null) {
+      section = AccountLinksPage(
+        scope: widget.scope,
+        transport: widget.transport,
+        active: widget.active,
+        onClose: () {
+          setState(() => _linksOpen = false);
+          unawaited(_refresh());
+        },
+      );
+    } else if (_familyOpen && historyUid != null) {
+      section = PatientFamilyContactPage(
+        key: ValueKey('patient-family-$historyUid-$historyGeneration'),
+        uid: historyUid,
+        client: _client,
+        isCurrent: () => _current(historyGeneration, historyUid),
+        onClose: () {
+          setState(() => _familyOpen = false);
+          unawaited(_refresh());
+        },
+      );
+    } else if (_historyOpen && historyUid != null) {
+      section = PatientEmergencyHistoryPage(
+        key: ValueKey('patient-history-$historyUid-$historyGeneration'),
+        uid: historyUid,
+        client: _client,
+        isCurrent: () => _current(historyGeneration, historyUid),
+        onClose: () {
+          setState(() => _historyOpen = false);
+          unawaited(_refresh());
+        },
+      );
+    }
+    if (section != null) {
+      return Scaffold(
+        body: SafeArea(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: _header(context),
+              ),
+              Expanded(child: section),
+            ],
+          ),
+        ),
+      );
+    }
+    if (account != null) {
+      return Scaffold(
+        body: SafeArea(
+          child: HospitalEmulatorDemoPage(
+            key: ValueKey('patient-${account.uid}-$_run-$_generation'),
+            fixedActor: 'patient',
+            patientOnly: true,
+            patientDashboard: true,
+            active: widget.active,
+            monitoringOwnerUid: account.uid,
+            authenticatedSend: _send,
+            dashboardHeader: _header(context),
+            dashboardActions: _actions(context),
+            dashboardDetails: _sessionDetails(),
+            onPrepareNextSession: () => _prepare(next: true),
+          ),
+        ),
+      );
+    }
+    final status = _connectionMessage != null
+        ? 'Connection unavailable'
+        : _waitingPreparation
+        ? 'Waiting for session worker'
+        : _busy
+        ? 'Checking monitoring'
+        : _error
+        ? 'Monitoring not ready'
+        : 'Prepare monitoring';
     return Scaffold(
       body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        child: ListView(
+          padding: const EdgeInsets.all(16),
           children: [
-            const Padding(
-              padding: EdgeInsets.all(12),
-              child: Text(
-                'Patient monitoring — real login, local demo incident. Hardware paused.',
+            _header(context),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(status, style: Theme.of(context).textTheme.titleLarge),
+                    if (_busy) const LinearProgressIndicator(),
+                    if (_ready == null)
+                      const Text(
+                        'An existing active Patient account with a verified live profile is required.',
+                      ),
+                    if (_connectionMessage != null) Text(_connectionMessage!),
+                    if (_preparationMessage != null) Text(_preparationMessage!),
+                    if (_error)
+                      Text(
+                        _accessMessage ??
+                            'Patient monitoring unavailable. Check the linked caretaker and prepared monitoring run.',
+                      ),
+                    if (_ready != null) ...[
+                      FilledButton(
+                        onPressed: _busy ? null : _prepare,
+                        child: const Text('Prepare monitoring session'),
+                      ),
+                      TextButton(
+                        onPressed: _busy
+                            ? null
+                            : () => _prepare(statusOnly: true),
+                        child: const Text('Check session preparation'),
+                      ),
+                      TextButton(
+                        onPressed: _busy ? null : _refresh,
+                        child: const Text('Check patient monitoring access'),
+                      ),
+                    ],
+                  ],
+                ),
               ),
             ),
-            if (widget.scope.authSession.currentIdentity != null)
-              OutlinedButton(
-                onPressed: () async {
-                  try {
-                    await widget.scope.authSession.signOut();
-                  } catch (_) {
-                    if (mounted) setState(() => _error = true);
-                  }
-                },
-                child: const Text('Sign out of Patient'),
-              ),
-            if (_ready == null)
-              const Padding(
-                padding: EdgeInsets.all(12),
-                child: Text(
-                  'An existing active Patient account with a verified live profile is required.',
-                ),
-              ),
-            if (_busy) const LinearProgressIndicator(),
-            if (_connectionMessage != null)
-              Padding(
-                padding: const EdgeInsets.all(12),
-                child: Text(_connectionMessage!),
-              ),
-            if (_preparationMessage != null && account == null)
-              Padding(
-                padding: const EdgeInsets.all(12),
-                child: Text(_preparationMessage!),
-              ),
-            if (_error)
-              Padding(
-                padding: EdgeInsets.all(12),
-                child: Text(
-                  _accessMessage ??
-                      'Patient monitoring unavailable. Check the linked caretaker and prepared monitoring run.',
-                ),
-              ),
-            if (_ready != null && !_historyOpen && !_familyOpen && !_linksOpen)
-              Wrap(
-                spacing: 8,
-                alignment: WrapAlignment.center,
-                children: [
-                  if (account == null)
-                    OutlinedButton(
-                      onPressed: _busy ? null : _prepare,
-                      child: const Text('Prepare monitoring session'),
-                    ),
-                  if (account == null)
-                    TextButton(
-                      onPressed: _busy
-                          ? null
-                          : () => _prepare(statusOnly: true),
-                      child: const Text('Check session preparation'),
-                    ),
-                  if (_canPrepareNext)
-                    OutlinedButton(
-                      onPressed: _busy ? null : () => _prepare(next: true),
-                      child: const Text('Prepare next demo session'),
-                    ),
-                  OutlinedButton(
-                    onPressed: () {
-                      setState(() {
-                        _clear();
-                        _error = false;
-                        _linksOpen = true;
-                      });
-                    },
-                    child: const Text('My caretaker link'),
-                  ),
-                  OutlinedButton(
-                    onPressed: () {
-                      setState(() {
-                        _clear();
-                        _error = false;
-                        _historyOpen = true;
-                      });
-                    },
-                    child: const Text('Recent emergencies'),
-                  ),
-                  OutlinedButton(
-                    onPressed: () {
-                      setState(() {
-                        _clear();
-                        _error = false;
-                        _familyOpen = true;
-                      });
-                    },
-                    child: const Text('Family email contact'),
-                  ),
-                ],
-              ),
-            if (_ready != null &&
-                !_busy &&
-                account == null &&
-                !_historyOpen &&
-                !_familyOpen &&
-                !_linksOpen)
-              TextButton(
-                onPressed: _refresh,
-                child: const Text('Check patient monitoring access'),
-              ),
-            if (_linksOpen && historyUid != null)
-              Expanded(
-                child: AccountLinksPage(
-                  scope: widget.scope,
-                  transport: widget.transport,
-                  active: widget.active,
-                  onClose: () {
-                    setState(() => _linksOpen = false);
-                    unawaited(_refresh());
-                  },
-                ),
-              )
-            else if (_familyOpen && historyUid != null)
-              Expanded(
-                child: PatientFamilyContactPage(
-                  key: ValueKey(
-                    'patient-family-$historyUid-$historyGeneration',
-                  ),
-                  uid: historyUid,
-                  client: _client,
-                  isCurrent: () => _current(historyGeneration, historyUid),
-                  onClose: () {
-                    setState(() => _familyOpen = false);
-                    unawaited(_refresh());
-                  },
-                ),
-              )
-            else if (_historyOpen && historyUid != null)
-              Expanded(
-                child: PatientEmergencyHistoryPage(
-                  key: ValueKey(
-                    'patient-history-$historyUid-$historyGeneration',
-                  ),
-                  uid: historyUid,
-                  client: _client,
-                  isCurrent: () => _current(historyGeneration, historyUid),
-                  onClose: () {
-                    setState(() => _historyOpen = false);
-                    unawaited(_refresh());
-                  },
-                ),
-              )
-            else if (account != null) ...[
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Text(
-                  'Patient UID: ${account.uid}\nLinked caretaker: $_caretaker\nCaretaker UID: $_caretakerUid\nLink: $_link',
-                ),
-              ),
-              if (_deliveryMode != null)
-                SelectableText(
-                  'Session run: $_run\nWorker delivery: $_deliveryMode',
-                ),
-              if (_eventSource == 'recorded_sisfall')
-                const Text(
-                  'Recorded SisFall replay. Scripted Call for Help; hardware paused.',
-                ),
-              Expanded(
-                child: Navigator(
-                  key: ValueKey('patient-${account.uid}-$_run-$_generation'),
-                  onGenerateRoute: (_) => MaterialPageRoute<void>(
-                    builder: (_) => HospitalEmulatorDemoPage(
-                      fixedActor: 'patient',
-                      patientOnly: true,
-                      active: widget.active,
-                      monitoringOwnerUid: account.uid,
-                      accountLabel:
-                          'Signed-in patient: ${_ready!.profile.displayName}',
-                      authenticatedSend: _send,
-                    ),
-                  ),
-                ),
-              ),
-            ],
+            if (_ready != null) _actions(context),
           ],
         ),
       ),
