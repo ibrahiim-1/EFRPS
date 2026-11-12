@@ -1,37 +1,33 @@
-EFRPS - WINDOWS CMD STARTUP GUIDE
-Updated: 9 November 2026 | Easy Roman Urdu | Hardware paused
+EFRPS - DAILY WINDOWS CMD GUIDE
+Updated: 12 November 2026 | Easy Roman Urdu | Hardware paused
 
-Ye Windows Command Prompt (CMD) ki commands hain. PowerShell mein paste na karo.
-Har numbered window alag CMD hai. Sirf commands copy karo; headings/explanation nahi.
-Jo service pehle se sahi chal rahi ho uski duplicate window start na karo.
-Passwords, App Passwords aur JSON key contents is file mein kabhi save na karo.
+PEHLE PARHO
+Ye Windows CMD commands hain, PowerShell nahi. Har CMD number alag window hai.
+Commands ke end par backslash mat lagao. Run ID manually type nahi karni.
+Already-running expected service reuse karo; duplicate start mat karo.
+Restart sirf us service ki apni known window mein Ctrl+C se karo.
+Emulator export delete/reset, app uninstall ya data clear nahi karna.
 
-KONSI WINDOWS CHAHIYE?
-- Caretaker / Recent emergencies: CMD 1 + CMD 2 + CMD 3.
-- Existing incident ka authenticated Hospital/Admin check: CMD 1 + CMD 3 + CMD 5.
-- Patient monitoring / shared rehearsal: CMD 1 + CMD 2 + CMD 3 + CMD 4;
-  Hospital/Admin login bhi use karna ho to CMD 5 same run par start karo.
-- CMD 3 free operator window hai. Is mein long-running server mat chalao.
-- 18274 purana patient/shared/operator fixture hai; ye authenticated API nahi.
-  Nayi Hospital/Admin screen 18275 use karti hai. Roles/bindings local fixtures hain.
-
-HAR DAFA KYA BADAL SAKTA HAI?
-- Run ID: 32 characters; prepare command ka run_id. Incident ID (64 characters)
-  iski jagah mat lagana. CURRENT_SHARED_RUN_ID ko apne actual run ID se replace karo.
-- Phone serial: USB par ab tak R5CRC06R39Y hai. Pehle devices -l se check karo.
-- Enrollment Request: phone par latest Request value. Purana request hardcode nahi.
-- Har CMD ke environment variables alag hain. Har window ka setup block chalao.
+CURRENT RECORDED/FAKE REHEARSAL - 5 WINDOWS
+CMD 1: saved Firestore 8280.
+CMD 2: Caretaker backend 18273.
+CMD 3: free phone/check window; actual current run automatically select hogi.
+CMD 4: recorded/fake patient session worker; is worker ka HTTP port nahi.
+CMD 5: authenticated Patient + Hospital/Admin backend 18275, all runs.
+18274 server is mode mein required nahi. Purani operator/live instructions:
+WINDOWS_CMD_OPERATOR_REFERENCE.txt (optional, daily default nahi).
+Fake emergency push/email se actual Android notification ya inbox mail nahi aati.
+Real Firebase login hota hai; roles/links/incidents local emulator fixtures hain.
 
 ======================================================================
-CMD 1 - SAVED FIRESTORE EMULATOR (8280)
+CMD 1 - SAVED EMULATOR
 ======================================================================
-Pehle ports check karo:
+Pehle check:
 
 netstat -ano -p tcp | findstr LISTENING | findstr /C:":8280 " /C:":4473 " /C:":4573 "
 
-Agar expected emulator pehle se chal raha hai, usay reuse karo; start block skip.
-Agar port ka process unknown hai to neeche PORT TAKEN section dekho.
-Ports free hon to ye complete block paste karo:
+Expected emulator already running ho to start block skip. Unknown PID ho to
+neeche PORT TAKEN section use karo. Ports free hon to:
 
 cd /d "D:\BAHRIA\SEMESTER #07\Project - 1\EFRPS\backend"
 title EFRPS CMD 1 - Firestore 8280
@@ -39,20 +35,14 @@ set "EFRPS_AUTH_ENROLLMENT_STATE=D:\BAHRIA\SEMESTER #07\Project - 1\EFRPS\ai\eva
 if exist "%EFRPS_AUTH_ENROLLMENT_STATE%\firebase-export-metadata.json" (
   firebase emulators:start --config firebase.authenticated-enrollment.json --only firestore --project demo-efrps-accounts --import="%EFRPS_AUTH_ENROLLMENT_STATE%" --export-on-exit="%EFRPS_AUTH_ENROLLMENT_STATE%"
 ) else (
-  echo STOP: Saved emulator export metadata nahi mili. Existing data ka path check karo. Blank emulator start mat karo.
+  echo STOP: Saved export nahi mili. Blank emulator start mat karo.
 )
 
-Expected: All emulators ready aur Firestore 127.0.0.1:8280.
-Ye window khuli rakho. Is block mein data import + exit par export dono hain.
-Export missing ho to purana live emulator/export locate karo; reset/empty fallback nahi.
-Firebase Spark/billing, old 8270/18270 harness aur doosri services ko change nahi karna.
+Expected: All emulators ready, Firestore 127.0.0.1:8280. Window khuli rakho.
 
 ======================================================================
-CMD 2 - CARETAKER BACKEND (18273)
+CMD 2 - CARETAKER BACKEND
 ======================================================================
-CMD 1 ready honay ke baad. Agar isi backend ko update/restart karna hai to
-usi CMD 2 mein aik baar Ctrl+C dabao; emulator ko stop na karo.
-
 cd /d "D:\BAHRIA\SEMESTER #07\Project - 1\EFRPS"
 title EFRPS CMD 2 - Caretaker 18273
 set "FIRESTORE_EMULATOR_HOST=127.0.0.1:8280"
@@ -63,13 +53,13 @@ set "EFRPS_AUTH_CREDENTIALS=C:\Users\muham\.efrps-secrets\efrps-development-auth
 set "EFRPS_FCM_CREDENTIALS=C:\Users\muham\.efrps-secrets\efrps-development-fcm.json"
 "%EFRPS_PYTHON%" -m ai.verification.serve_authenticated_emergency_demo --real-auth --real-delivery --auth-credentials "%EFRPS_AUTH_CREDENTIALS%" --fcm-credentials "%EFRPS_FCM_CREDENTIALS%" --caretaker-uid "%EFRPS_CARETAKER_UID%" --policy proposed_default
 
-Expected: authenticated_enrollment_ready port=18273 auth_access=not_yet_verified
-Startup par not_yet_verified normal hai. Ye line actual login/phone receipt ka proof nahi.
-Window khuli rakho. Startup keys load karta hai; phone par Enroll press karna
-real FCM enrollment challenge bhejne ki action hai. Har startup par enroll zaroori nahi.
+Expected: authenticated_enrollment_ready port=18273. Window khuli rakho.
+Is backend ka --real-delivery enrollment challenge capability hai. Startup
+keys load karta hai; fake rehearsal ke liye Enroll button mat dabao.
+Emergency delivery ka mode CMD 4 select karti hai. No Gmail password needed.
 
 ======================================================================
-CMD 3 - PHONE, PORTS AUR OPERATOR CHECKS
+CMD 3 - PHONE / FREE CHECK WINDOW
 ======================================================================
 cd /d "D:\BAHRIA\SEMESTER #07\Project - 1\EFRPS"
 title EFRPS CMD 3 - Phone and checks
@@ -77,224 +67,170 @@ set "FIRESTORE_EMULATOR_HOST=127.0.0.1:8280"
 set "FIREBASE_AUTH_EMULATOR_HOST="
 set "EFRPS_PYTHON=C:\Users\muham\AppData\Local\Programs\Python\Python311\python.exe"
 set "EFRPS_ADB=C:\Users\muham\AppData\Local\Android\Sdk\platform-tools\adb.exe"
+set "EFRPS_PATIENT_UID=z85trbZrttQTJX1PVNjvM556r2m1"
 set "EFRPS_DEMO_SERIAL=R5CRC06R39Y"
-set "EFRPS_CARETAKER_UID=bWjyfEbwrdUZcqE7Rm1831NcXA12"
+set "EFRPS_SHARED_RUN="
 "%EFRPS_ADB%" devices -l
 
-Serial ke samne device chahiye. Unauthorized ho to phone unlock karke apne
-laptop ka USB-debugging prompt allow karo. Offline ho to connection theek karo;
-phone ready honay se pehle next commands mat chalao. Wireless details neeche hain.
-
-"%EFRPS_ADB%" -s "%EFRPS_DEMO_SERIAL%" reverse --list
-
-Expected mappings, jis feature ki zarurat ho:
-  tcp:18273 tcp:18273   Caretaker
-  tcp:18274 tcp:18274   Patient/shared fixture
-  tcp:18275 tcp:18275   Authenticated Hospital/Admin
-
-Sirf missing mapping ki line chalao. Existing exact mapping ho to skip karo:
+Serial ke saamne device chahiye. Unauthorized ho to phone unlock karke USB
+prompt allow karo. Ready honay ke baad:
 
 "%EFRPS_ADB%" -s "%EFRPS_DEMO_SERIAL%" reverse --no-rebind tcp:18273 tcp:18273
-"%EFRPS_ADB%" -s "%EFRPS_DEMO_SERIAL%" reverse --no-rebind tcp:18274 tcp:18274
 "%EFRPS_ADB%" -s "%EFRPS_DEMO_SERIAL%" reverse --no-rebind tcp:18275 tcp:18275
+"%EFRPS_ADB%" -s "%EFRPS_DEMO_SERIAL%" reverse --list
 
-Cannot rebind aaye to reverse --list dekho: exact mapping pehle se ho to ready hai.
-Different mapping ko bina identify kiye replace/remove mat karo.
+Dono exact mappings chahiye. Cannot rebind aaye lekin reverse --list mein
+exact mapping already ho to ready hai. Different mapping ho to inspect karo.
+Cable disconnect/reconnect par devices aur mappings phir verify karo.
+Rehearsal ke dauran cable connected rakho. Wireless optional instructions
+legacy reference mein hain; us mode mein actual wireless serial select karo.
 
-Care taker backend reachability (jab CMD 2 running ho):
+Nayi APK sirf nayi build mili ho tab install karo, har startup par nahi:
+
+"%EFRPS_ADB%" -s "%EFRPS_DEMO_SERIAL%" install -r "frontend\build\app\outputs\flutter-apk\app-presentation-demo-debug.apk"
+
+Expected: Success. Is guide ke liye nayi APK/build required nahi.
+CMD 5 ready ho jaye to reachability check:
 
 curl.exe --max-time 5 -i http://127.0.0.1:18273/
 
-Expected: HTTP 404 aur {"error":"not_found"}. Root page ka ye result normal hai;
-ye sirf reachability hai. Phone browser http://127.0.0.1:18273/ par bhi same body chahiye.
-
-Phone par Caretaker alerts -> same account -> Check this device registration.
-Server active true ho to sirf Local enrollment Not registered dekh kar re-enroll mat karo.
-Active false ho aur naya notification test karna ho to foreground mein aik baar enroll
-karo, Registered ka wait karo, phir actual request ID se inspect karo (neeche).
-Recent emergencies sirf kholne ke liye active notification registration zaroori nahi.
+404 aur {"error":"not_found"} expected hai: sirf connection check, login proof nahi.
 
 ======================================================================
-CMD 4 - PATIENT / SHARED BACKEND (18274), SIRF ZARURAT PAR
+CMD 4 - RECORDED / FAKE SESSION WORKER
 ======================================================================
-MODE A existing run ki monitoring/hospital fixture ke liye hai: real send worker nahi.
-MODE B sirf jaan-boojh kar REAL automatic push/email rehearsal ke liye hai.
-Ek waqt mein sirf aik mode. Purana known CMD 4 badalna ho to usi mein Ctrl+C.
-
-Pehle CURRENT_SHARED_RUN_ID ko actual 32-character shared run_id se replace karo.
-Completed run restart karne ke liye wahi existing ID; naya run prepare mat karo.
+Ek waqt mein sirf aik patient session worker chalao. Purana known manual/live
+worker chal raha ho to uski apni window mein pehle Ctrl+C. Doosri services choro.
 
 cd /d "D:\BAHRIA\SEMESTER #07\Project - 1\EFRPS"
-title EFRPS CMD 4 - Shared fixture 18274
+title EFRPS CMD 4 - Recorded fake worker
 set "FIRESTORE_EMULATOR_HOST=127.0.0.1:8280"
+set "FIREBASE_AUTH_EMULATOR_HOST="
 set "EFRPS_PYTHON=C:\Users\muham\AppData\Local\Programs\Python\Python311\python.exe"
-set "EFRPS_SHARED_RUN=CURRENT_SHARED_RUN_ID"
+"%EFRPS_PYTHON%" -m ai.verification.patient_session_worker --fake-delivery --recorded-replay
 
-MODE A - existing run, no real-send worker:
-
-"%EFRPS_PYTHON%" -m ai.verification.shared_emergency_demo --serve-hospital --run "%EFRPS_SHARED_RUN%"
-
-Expected: hospital_demo_ready ... port=18274. Window khuli rakho.
-Ye operator/patient fixture hai; authenticated Hospital/Admin screen CMD 5 use karti hai.
-
-MODE B - REAL AUTOMATIC DELIVERY (sirf live test chahiye to Mode A ki jagah):
-
-set "EFRPS_CARETAKER_UID=bWjyfEbwrdUZcqE7Rm1831NcXA12"
-set "EFRPS_FCM_CREDENTIALS=C:\Users\muham\.efrps-secrets\efrps-development-fcm.json"
-"%EFRPS_PYTHON%" -m ai.verification.shared_emergency_demo --serve-auto --run "%EFRPS_SHARED_RUN%" --caretaker-uid "%EFRPS_CARETAKER_UID%" --fcm-credentials "%EFRPS_FCM_CREDENTIALS%"
-
-Sender prompt: efrps.pk@gmail.com. Hidden prompt par Google App Password enter karo.
-Password is guide/chat/CMD set command mein save mat karo. Window khuli rakho.
-Fall trigger ke baad worker real push/email attempt karega; ye routine startup mode nahi.
-Existing durable claim/attempt automatic resend rokta hai. Claimed/uncertain/error ko
-blind retry ya data delete se clear mat karo. Accepted ko phone/inbox receipt se alag verify karo.
+Expected: patient_session_worker_ready delivery=fake ...
+event_source=recorded_sisfall hardware=paused. Window khuli rakho.
+Startup line akeli kisi saved job ka fresh heartbeat prove nahi karti.
+Old manual/live run recorded/fake mein convert nahi hota; recovery note neeche hai.
 
 ======================================================================
-CMD 5 - AUTHENTICATED HOSPITAL / ADMIN (18275), SIRF ZARURAT PAR
+CMD 5 - PATIENT / HOSPITAL / ADMIN BACKEND
 ======================================================================
-Pehli dafa accounts/live profiles ke saath local roles/hospital bindings bhi
-setup honi chahiye. Ye startup command role ya binding create nahi karti.
-Isi --all-runs backend par naya authenticated Patient monitoring API bhi hai.
-Patient ka login Caretaker se alag hai; local link/run setup ke liye dekho:
-backend\AUTHENTICATED_PATIENT_MONITORING_DEMO.md
-Nayi APK ka Patient "My caretaker link" aur Caretaker "Patient link requests"
-bhi isi 18275 --all-runs backend par hain; koi naya port/window nahi chahiye.
-Existing link delete/reset mat karo. Free test Patient aur profile-only setup:
-backend\AUTHENTICATED_ACCOUNT_LINKS_DEMO.md
-Naye assigned-emergency inbox mein run ID dene ki zarurat nahi.
-Sirf saved Hospital/Admin read test ke liye CMD 4 running hona zaroori nahi.
-Live patient monitoring/routing ke liye uska worker running rehna chahiye.
-CMD 1 aur phone mapping zaroori hain.
-
 cd /d "D:\BAHRIA\SEMESTER #07\Project - 1\EFRPS"
-title EFRPS CMD 5 - Hospital Admin 18275
+title EFRPS CMD 5 - Patient Hospital Admin 18275
 set "FIRESTORE_EMULATOR_HOST=127.0.0.1:8280"
 set "FIREBASE_AUTH_EMULATOR_HOST="
 set "EFRPS_PYTHON=C:\Users\muham\AppData\Local\Programs\Python\Python311\python.exe"
 set "EFRPS_AUTH_CREDENTIALS=C:\Users\muham\.efrps-secrets\efrps-development-auth-reader.json"
 "%EFRPS_PYTHON%" -m ai.verification.serve_authenticated_hospital --real-auth --all-runs --auth-credentials "%EFRPS_AUTH_CREDENTIALS%"
 
-Expected: authenticated_hospital_ready port=18275. Window khuli rakho.
-Is backend mein push/email transport nahi. It uses real Firebase identity;
-authorization roles/bindings aur incidents abhi local emulator fixtures hain.
-Purana selected-case mode bhi supported hai; uske liye runbook dekho.
-User-run full setup: backend\AUTHENTICATED_HOSPITAL_ADMIN_DEMO.md
-
-Phone -> Hospital / Admin -> relevant existing account se sign in.
-Nayi APK mein Patient, Caretaker aur Hospital/Admin ke logins alag hain.
-Hospital ko pehle se login rakh sakte ho; Caretaker se sign out nahi karna.
-Upgrade ke baad Hospital/Admin mein ek baar apna account login karo. Agar purani
-default login Admin/Hospital hai, Caretaker area mein caretaker dobara login karo.
-Manual tests filhal user ne pause kiye hain; koi naya live send khud se na chalao.
+Expected: authenticated_hospital_ready port=18275 run_id=all. Window khuli rakho.
+Ye startup roles/bindings create nahi karta. Existing saved profiles/link use honge.
 
 ======================================================================
-OPTIONAL CHECKS - CMD 3 (SERVER WINDOWS KO Ctrl+C KI ZARURAT NAHI)
+FRESH PREPARATION SE PEHLE - PHONE SETUP
 ======================================================================
-Local hospital IDs dekhna, read-only; current setup ka immediate next step:
+Sab 5 windows/ports pehle ready karo. Guide poori pehle parh lo.
+1. Caretaker login -> Notification settings -> Check this device registration.
+   Server active true check karo. Local confirmation unavailable akela inactive
+   binding ka proof nahi. Active false ho to Enroll/fake seed khud se mat karo;
+   operator ko result do. Real enrollment alag explicit action hai.
+2. Patient login -> My caretaker link: approved/linked hona chahiye.
+3. Patient -> Family email contact: saved controlled inbox + enabled check karo.
+4. Location ON; permission allow. Hardware paused rahega.
+5. Hospital login ready rakho. Existing local mapping:
+   A: hreg-submit-1793979424862684 -> efrps.pk+hospitala@gmail.com
+   B: hreg-submit-1793979515275431 -> efrps.pk+hospitalb@gmail.com
+   Current assignment inspector se check karna; hamesha A assume nahi karna.
+   Current registered hospitals CMD 3 se dekh sakte ho:
 
 "%EFRPS_PYTHON%" -m ai.verification.setup_hospital_access_profile --list-hospitals
 
-Isi existing CMD 3 mein pehle se run variable hai ya nahi:
+Passwords/App Passwords/key contents chat ya guide mein save nahi karna.
 
-set EFRPS_SHARED_RUN
+======================================================================
+CURRENT RUN AUTO-SELECT - CMD 3 (READ ONLY)
+======================================================================
+Patient se Prepare monitoring session ya eligible ended/dispatched case par
+Prepare next demo session ek baar dabao. Repeated normal prepare old run reuse
+karti hai. Worker delivery fake aur Recorded SisFall replay label ka wait karo.
+Phir CMD 3 mein SIRF ye command:
 
-New CMD mein variable lost ho sakta hai. Apna saved run_id use karke set karo:
+call scripts\set_current_patient_run.cmd
 
-set "EFRPS_SHARED_RUN=CURRENT_SHARED_RUN_ID"
+Ye EFRPS_SHARED_RUN mein actual current 32-character run set karegi aur dikhayegi.
+Manual placeholder/Incident ID type nahi karni. Har fresh preparation ke baad
+ye CALL dobara chalao. FAIL aaye to ruk jao: helper purana run clear kar deti hai.
+CLI/body errors safe stderr par aati hain. Backend 18275 ka session call nahi hota.
+Optional read-only saved source/heartbeat summary:
+
+"%EFRPS_PYTHON%" -m ai.verification.inspect_patient_session --patient-uid "%EFRPS_PATIENT_UID%"
+
+Expected eventSource=recorded_sisfall, delivery=fake, workerFresh=True when current.
+workerFresh is observed metadata, monitoring authorization nahi. Stale worker
+ke saath saved run inspect ho sakti hai; app readiness backend hi decide karta hai.
+Queued/preparing/failed ya mismatched binding/link ho to no run select hoti hai.
+Is CALL ko inspection command ke saath aik hi CMD line par join mat karo:
+next commands alag lines par chalani hain taake variable fresh expand ho.
+
+======================================================================
+TIMED RECORDED/FAKE REHEARSAL - SETUP KE BAAD
+======================================================================
+1. Fresh session aur recorded/fake labels ready hon; CALL se current run select ho.
+2. Foran Start monitoring -> Monitoring ready -> 10 seconds ke andar phone lock.
+3. 15 seconds baad CMD 3 mein:
+
 "%EFRPS_PYTHON%" -m ai.verification.shared_emergency_demo --inspect-monitoring --run "%EFRPS_SHARED_RUN%"
 
-Enrollment inspection: CURRENT_REQUEST_ID ko actual phone Request se replace karo:
-
-set "EFRPS_AUTH_REQUEST=CURRENT_REQUEST_ID"
-"%EFRPS_PYTHON%" -m ai.verification.inspect_authenticated_enrollment --caretaker-uid "%EFRPS_CARETAKER_UID%" --request "%EFRPS_AUTH_REQUEST%"
-
-Challenge confirmed + one active matching registration notification enrollment ka
-useful check hai. Challenge present=False/purana request akela registration inactive
-honay ka proof nahi. Phone ka Check this device registration current binding batata hai.
-
-NAYI APK - sirf nayi build mili ho tab, har startup par install nahi:
-
-"%EFRPS_ADB%" -s "%EFRPS_DEMO_SERIAL%" install -r "D:\BAHRIA\SEMESTER #07\Project - 1\EFRPS\frontend\build\app\outputs\flutter-apk\app-presentation-demo-debug.apk"
-
-Expected: Success. App uninstall ya data clear karne ki zarurat nahi.
-
-======================================================================
-OPTIONAL: NAYA SHARED LIVE TEST (ROUTINE STARTUP NAHI)
-======================================================================
-Pehle services, phone, caretaker active registration, approved hospitals aur
-sender App Password ready hon. Prepare ke baad delivery window 5 minutes hai;
-Monitoring ready ke baad demo session 3 minutes hai. Purana expired run fresh
-delivery ke liye reuse mat karo. Recent/read tests ke liye naya run zaroori nahi.
-
-CMD 3 mein:
-
-"%EFRPS_PYTHON%" -m ai.verification.shared_emergency_demo --prepare-monitoring --caretaker-uid "%EFRPS_CARETAKER_UID%"
-
-Test inbox prompt par apna controlled inbox enter karo. Printed run_id aur
-incident_id note karo. Is prepare command se push/email nahi jata.
-Naya run_id CMD 3, CMD 4 aur zarurat par CMD 5 mein same set karo:
-
-set "EFRPS_SHARED_RUN=CURRENT_SHARED_RUN_ID"
-
-Known old CMD 4/5 ko unki apni window mein Ctrl+C se stop karke isi naye run
-par start karo. Live delivery chahiye to CMD 4 ka Mode B choose karo.
-Phone: Patient monitoring -> Location ON -> Start monitoring -> Monitoring ready.
-Phone lock karo. Phir CMD 3 mein aik baar:
-
-"%EFRPS_PYTHON%" -m ai.verification.shared_emergency_demo --trigger-monitoring --run "%EFRPS_SHARED_RUN%"
-
-10-15 seconds baad:
+4. Captured + assignedHospital dekho. Pending ho to locked phone rakh kar 5 seconds
+   baad wahi command repeat. Manual fall-trigger command is mode mein nahi chalani.
+5. Assigned Hospital account -> current Incident ID ka Case details match ->
+   Open emergency -> Acknowledge incident. 60-second window mein respond karo;
+   acknowledgement se pehle chat reply ka wait mat karo. Handoff ho jaye to
+   current assigned Hospital dobara check karo; purana dispatched case use na karo.
+6. Save Preparing Response -> Record Ambulance Dispatched.
+7. CMD 3 mein:
 
 "%EFRPS_PYTHON%" -m ai.verification.shared_emergency_demo --inspect-monitoring --run "%EFRPS_SHARED_RUN%"
 "%EFRPS_PYTHON%" -m ai.verification.shared_emergency_demo --inspect-auto --run "%EFRPS_SHARED_RUN%"
 
-Location ON: locked_phone/captured aur assignedHospital expected. Mode B mein
-accepted delivery=live ke saath actual notification/inbox receipt alag check karo.
-Hospital ko 60 seconds mein acknowledge karna hota hai, warna next offer ho sakta hai.
-Real Hospital/Admin test ke liye mapped account se CMD 5 wale login par jao.
-Manual --send-push/--send-email saath mat chalao jab Mode B automatic worker use ho.
+Expected fake push/email accepted delivery=fake; actual notification/mail nahi.
+Preparation par saved emergency/alert banti hai: delivery ki five-minute age
+limit Start monitoring se reset nahi hoti. Fresh prepare ke baad screenshots/chat
+wait mein time mat lagao. Refused/uncertain attempts ko blindly resend/delete nahi.
+8. Caretaker -> Load recent emergencies -> Review emergency; Patient -> Recent
+   emergencies: same ID/Hospital/dispatch timestamp compare. Raw UTC Details mein.
+
+Purana complete result dekhne ke liye fresh session prepare nahi karni. Current
+lookup sirf current binding select karti hai; older cases app history se kholo.
 
 ======================================================================
-WIRELESS PHONE (SIRF AGAR USB USE NAHI KARNA)
+PENDING WORKER / OLD SOURCE RECOVERY
 ======================================================================
-Phone/laptop same network par hon. Phone ki Wireless debugging settings se
-current IP aur CONNECT port lo; ye har session mein badal sakta hai.
-PHONE_IP:CONNECT_PORT ko phone par dikhne wali actual value se replace karo:
-
-"%EFRPS_ADB%" connect PHONE_IP:CONNECT_PORT
-"%EFRPS_ADB%" devices -l
-set "EFRPS_DEMO_SERIAL=PHONE_IP:CONNECT_PORT"
-
-Agar pairing dobara chahiye: phone par Pair device with pairing code kholo.
-PAIRING port connect port se alag ho sakta hai; code sirf local prompt par enter karo:
-
-"%EFRPS_ADB%" pair PHONE_IP:PAIRING_PORT
-
-Phir actual connect command/device check karo aur selected serial ki missing
-reverse mappings dobara add karo. USB + wireless dono listed hon tab bhi har
-command mein -s "%EFRPS_DEMO_SERIAL%" ek target select karta hai.
+FAIL preparation_queued/preparing: CMD 4 running aur Patient ka accepted link check.
+FAIL preparation_failed ya generic inspection failure: exact output operator ko do;
+retry/reset se uncertain preparation replace nahi karni.
+eventSource=manual_synthetic + recorded worker: old job ko recorded mat samjho.
+Us old mode ko resume karke ended-session renewal karo; full transition:
+backend\AUTHENTICATED_PATIENT_MONITORING_DEMO.md (recorded app-session section).
+New ended/no-Hospital-acceptance recovery existing backend policy se gated hai;
+active Hospital offer/response ko force-finish ya fake dispatch nahi karna.
+No source/delivery migration, new enrollment ya state rewrite lookup helper mein hai.
 
 ======================================================================
-PORT TAKEN / BAND KARNE KA TAREEQA
+PORT TAKEN / SHUTDOWN
 ======================================================================
-Port taken aaye to duplicate server start karne ki koshish mat karte raho:
+netstat -ano -p tcp | findstr LISTENING | findstr /C:":8280 " /C:":18273 " /C:":18275 "
 
-netstat -ano -p tcp | findstr LISTENING | findstr /C:":8280 " /C:":18273 " /C:":18274 " /C:":18275 "
+Expected service already running ho to reuse. Unknown PID ko taskkill mat karo.
+Backend restart sirf uski known window mein Ctrl+C; emulator ko choro.
+Kaam ke end par CMD 4/5/2 apni windows mein Ctrl+C se stop kar sakte ho.
+Sabse aakhir CMD 1 Ctrl+C; export complete honay ke baad window/laptop band karo.
 
-Output ka PID identify karne ke liye PID_NUMBER replace karo:
-
-tasklist /FI "PID eq PID_NUMBER"
-
-Expected already-running service ho to reuse karo. Unknown process ko kill na karo.
-Backend restart karna ho to sirf uski known CMD window mein aik baar Ctrl+C.
-Existing emulator ko backend change ke liye stop/reset/export-folder delete nahi karna.
-
-Kaam khatam: running CMD 5, CMD 4, CMD 2 ko unki windows mein Ctrl+C se stop karo.
-Sabse aakhir CMD 1 mein aik baar Ctrl+C; emulator ka export complete honay do.
-Export/shutdown complete honay se pehle window/laptop band mat karo.
-
-VERIFICATION NOTE
-Ye guide repository ke current launchers/config se statically check hui hai.
-Is file ko banate waqt koi emulator/backend start, credential read, OAuth/FCM/email
-send, APK install ya phone operation nahi hua. Existing test/build evidence reused.
-Actual ready lines aur phone/manual outcomes alag evidence hain.
+EVIDENCE
+Guide current source/config se checked hai. Lookup tests fake read-only storage
+use karti hain; CMD export/clear smoke test real cmd.exe + fake Python command hai.
+No live emulator query/start, credential read, provider send, APK install, service
+restart ya phone automation is tooling milestone mein perform nahi hui.
+Pehle completed recorded/fake phone rehearsal ka record project docs mein alag hai.

@@ -839,3 +839,63 @@ Services, saved data and unrelated work are preserved; hardware remains paused.
 Next planned work: current-mode five-window CMD instructions and a read-only
 current-run lookup, with setup completed before fresh preparation. It has not
 started here; the completed rehearsal does not require another APK build.
+
+### Current-mode CMD guide and run lookup — 2026-11-12
+
+The [daily startup guide](../WINDOWS_CMD_STARTUP.txt) now uses the current five
+windows: saved Firestore 8280, Caretaker 18273, a free phone/check CMD, the
+recorded/fake patient-session worker (no HTTP port), and Patient/Hospital/Admin
+18275 --all-runs. Previous per-run 18274/manual/live commands remain preserved
+in [the optional operator reference](../WINDOWS_CMD_OPERATOR_REFERENCE.txt).
+The default guide requires service/phone/login/contact setup before fresh
+preparation, then immediate monitoring and Hospital acknowledgement. It explains
+that the five-minute delivery age begins at preparation/publication, and keeps
+fake acceptance separate from actual notification/inbox receipt. No policy,
+readiness, provider, runtime/model or app behavior was changed by this tooling.
+
+From the application root in CMD 3, with EFRPS_PYTHON, EFRPS_PATIENT_UID and
+FIRESTORE_EMULATOR_HOST set as in the guide, use:
+
+```cmd
+call scripts\set_current_patient_run.cmd
+```
+
+The helper exports the actual current EFRPS_SHARED_RUN to that caller CMD. It
+clears any previous run first, so a missing/pending/failed/mismatched lookup
+does not leave an earlier run selected. Run it after each new preparation;
+ordinary history review does not require preparing another session. Keep the
+CALL and later commands on separate CMD lines so percent-variable expansion
+uses the freshly selected value. This removes manual placeholder replacement.
+
+The underlying `ai.verification.inspect_patient_session` CLI requires a selected
+Patient and the exact local demo host 127.0.0.1:8280. It reuses the existing
+current local role/approved-link reads and checks the ready job, active matching
+binding and same-owner/link/run/incident case. Observed version changes refuse
+the selection. Only validated references, source/delivery enums and observed
+worker freshness are displayed; --run-id-only prints exactly one lowercase
+32-character hex run or nothing on failure. Unknown failures use fixed stderr
+messages without backend bodies. Legacy ready jobs without an eventSource are
+labeled manual_synthetic rather than relabeled recorded. Queued/preparing jobs
+cannot cause selection of the previous binding. No cloud credential/Auth SDK,
+workflow view/guard commit, preparation, routing or send is executed by lookup.
+It is a privileged local operator aid, not a public Patient API or production
+role verification. Worker freshness is descriptive metadata; the app/backend
+remain responsible for authorization/readiness, including after this read.
+
+Five distinct focused checks passed across focused runs. Four use fake read-only
+storage with network blocked and exercise exact selection, stale worker labels,
+pending/mismatched/revoked/malicious fields, version-race refusal, local-host
+validation before storage creation, safe single-run output and error redaction.
+One uses actual Windows cmd.exe with a fake Python command in a temporary path
+containing spaces; it verifies caller-variable export, failure status and
+clearing a stale selection. That shell check does not use the emulator or real
+Patient data. Manual live-emulator helper execution remains pending. Existing
+app/model/phone evidence is unchanged, so Flutter suites and APK builds were
+not repeated. No services, saved emulator state, credentials or providers were
+accessed/changed by the agent. Hardware remains paused and unrelated work is
+preserved; no generated artifacts/exports are staged.
+
+The completed recorded/fake rehearsal remains closed. Next planned boundary
+is a short presentation checklist/backup recording script and software-demo
+freeze, with physical sensor integration still separately paused. No new
+rehearsal, real send or deployment is required by this tooling checkpoint.
