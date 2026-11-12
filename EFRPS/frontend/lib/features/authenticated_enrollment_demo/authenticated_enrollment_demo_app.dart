@@ -10,6 +10,7 @@ import 'authenticated_enrollment_demo_config.dart';
 import 'authenticated_enrollment_demo_scope.dart';
 import 'authenticated_emergency_panel.dart';
 import 'authenticated_device_cleanup_panel.dart';
+import 'caretaker_emergency_dashboard.dart';
 
 /// A controlled shell: existing login form and enrollment, no write workflows.
 /// The owner disposes [scope]; this widget only borrows it.
@@ -17,10 +18,14 @@ class AuthenticatedEnrollmentDemoApp extends StatefulWidget {
   const AuthenticatedEnrollmentDemoApp({
     required this.scope,
     this.embedded = false,
+    this.dashboard = false,
+    this.linkedPatients,
     super.key,
   });
   final AuthenticatedEnrollmentDemoScope scope;
   final bool embedded;
+  final bool dashboard;
+  final Widget? linkedPatients;
 
   @override
   State<AuthenticatedEnrollmentDemoApp> createState() =>
@@ -90,17 +95,68 @@ class _AuthenticatedEnrollmentDemoAppState
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  header,
-                  const SizedBox(height: 24),
-                  if (ready)
-                    AuthenticatedEnrollmentPanel(controller: scope.enrollment)
-                  else
-                    Text(message),
-                  if (ready && scope.emergency != null)
-                    AuthenticatedEmergencyPanel(controller: scope.emergency!),
-                  if (scope.cleanup != null &&
-                      scope.authSession.currentIdentity != null)
-                    AuthenticatedDeviceCleanupPanel(controller: scope.cleanup!),
+                  if (widget.dashboard && ready) ...[
+                    Text(
+                      'Caretaker dashboard',
+                      style: Theme.of(context).textTheme.headlineSmall,
+                    ),
+                    Text(
+                      state.profile.displayName,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const Text(
+                      'Real login · local demo data · hardware paused',
+                    ),
+                    Text(
+                      scope.enrollment.isRegistered
+                          ? 'Notifications: locally confirmed'
+                          : 'Notifications: local confirmation unavailable',
+                    ),
+                    const Text(
+                      'Local confirmation can reset after restart. Verify saved registration in Notification settings.',
+                    ),
+                    if (scope.emergency != null)
+                      CaretakerEmergencyDashboard(
+                        controller: scope.emergency!,
+                        linkedPatients: widget.linkedPatients,
+                      ),
+                    ExpansionTile(
+                      key: ValueKey(
+                        'caretaker-notification-settings-${scope.authSession.currentIdentity?.uid}',
+                      ),
+                      title: const Text('Notification settings'),
+                      subtitle: const Text(
+                        'Enroll, check registration or deactivate this device',
+                      ),
+                      children: [
+                        AuthenticatedEnrollmentPanel(
+                          controller: scope.enrollment,
+                        ),
+                        if (scope.cleanup != null)
+                          AuthenticatedDeviceCleanupPanel(
+                            controller: scope.cleanup!,
+                          ),
+                        ExpansionTile(
+                          title: const Text('Account and notification details'),
+                          children: [header],
+                        ),
+                      ],
+                    ),
+                  ] else ...[
+                    header,
+                    const SizedBox(height: 24),
+                    if (ready)
+                      AuthenticatedEnrollmentPanel(controller: scope.enrollment)
+                    else
+                      Text(message),
+                    if (ready && scope.emergency != null)
+                      AuthenticatedEmergencyPanel(controller: scope.emergency!),
+                    if (scope.cleanup != null &&
+                        scope.authSession.currentIdentity != null)
+                      AuthenticatedDeviceCleanupPanel(
+                        controller: scope.cleanup!,
+                      ),
+                  ],
                   if (!ready && scope.authSession.currentIdentity != null)
                     TextButton(
                       onPressed: scope.accountSession.retryProfileObservation,

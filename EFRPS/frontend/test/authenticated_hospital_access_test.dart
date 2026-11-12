@@ -854,6 +854,115 @@ class _HistoryClient extends _PatientClient {
 
 void main() {
   testWidgets(
+    'caretaker dashboard roster shows names and exact selectors without mutations and removes revoked rows',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final h = _Harness(AccountRole.caretaker),
+          client = _LinkedPatientsClient();
+      addTearDown(h.dispose);
+      (String, String)? selected;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: AccountLinksPage(
+                scope: DemoAccountSession.borrow(h.scope),
+                client: client,
+                dashboard: true,
+                onOpenPatient: (patient, link) => selected = (patient, link),
+                onClose: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Linked patients'), findsOneWidget);
+      expect(find.text('Current Patient'), findsOneWidget);
+      expect(find.textContaining('Patient UID:'), findsNothing);
+      expect(find.text('Accept link'), findsNothing);
+      await tester.tap(find.text('Current Patient'));
+      expect(selected, (
+        'patient-target',
+        'rel_${_AccountLinkClient.requestId}',
+      ));
+      final pending = Completer<HospitalAccessReply>();
+      client.pending = pending;
+      await tester.pump(const Duration(seconds: 15));
+      expect(find.text('Current Patient'), findsOneWidget);
+      client.visible = false;
+      pending.complete(client.reply());
+      client.pending = null;
+      await tester.pumpAndSettle();
+      expect(find.text('Current Patient'), findsNothing);
+      expect(find.text('No active linked Patients.'), findsOneWidget);
+      client.visible = true;
+      client.foreignLinked = true;
+      await tester.tap(find.text('Refresh linked Patients'));
+      await tester.pumpAndSettle();
+      expect(find.text('Current Patient'), findsNothing);
+      expect(
+        find.textContaining('Linked Patients are unavailable.'),
+        findsOneWidget,
+      );
+      expect(client.calls.every((body) => body['action'] == 'overview'), true);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'caretaker dashboard selection is validated by fresh overview before exact link history',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      for (final matching in [true, false]) {
+        final h = _Harness(AccountRole.caretaker),
+            client = _LinkedHistoryClient();
+        await tester.pumpWidget(
+          MaterialApp(
+            home: AccountLinksPage(
+              key: ValueKey(matching),
+              scope: DemoAccountSession.borrow(h.scope),
+              client: client,
+              initialPatientUid: 'patient-target',
+              initialLinkId: matching
+                  ? 'rel_${_AccountLinkClient.requestId}'
+                  : 'rel-stale',
+              onClose: () {},
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final reads = client.calls.where(
+          (body) => body['action'] == 'patient_recent',
+        );
+        if (matching) {
+          expect(reads.single, {
+            'action': 'patient_recent',
+            'patientUid': 'patient-target',
+            'linkId': 'rel_${_AccountLinkClient.requestId}',
+          });
+          await tester.ensureVisible(find.text('Open saved emergency'));
+          await tester.tap(find.text('Open saved emergency'));
+          await tester.pumpAndSettle();
+          expect(
+            find.text('Assigned hospital: Selected History Hospital'),
+            findsOneWidget,
+          );
+          await tester.tap(find.byTooltip('Close Patient history'));
+          await tester.pumpAndSettle();
+          expect(find.text('Linked Patients'), findsOneWidget);
+          expect(reads.length, 1); // Returning does not auto-select again.
+        } else {
+          expect(reads, isEmpty);
+          expect(find.text('Saved emergency'), findsNothing);
+        }
+        await tester.pumpWidget(const SizedBox.shrink());
+        await h.dispose();
+      }
+    },
+  );
+
+  testWidgets(
     'patient dashboard status is prominent and identifiers stay in Details',
     (tester) async {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);

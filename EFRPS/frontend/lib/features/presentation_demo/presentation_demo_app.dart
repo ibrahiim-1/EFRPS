@@ -39,6 +39,7 @@ class _PresentationDemoAppState extends State<PresentationDemoApp>
   int _selected = 0;
   String? _openedAlertKey;
   bool _caretakerLinksOpen = false;
+  String? _caretakerPatientUid, _caretakerPatientLink;
   static const _labels = [
     'Demo menu',
     'Patient monitoring',
@@ -69,7 +70,12 @@ class _PresentationDemoAppState extends State<PresentationDemoApp>
   }
 
   void _caretakerAccountChanged() {
-    if (mounted) setState(() => _caretakerLinksOpen = false);
+    if (mounted) {
+      setState(() {
+        _caretakerLinksOpen = false;
+        _caretakerPatientUid = _caretakerPatientLink = null;
+      });
+    }
   }
 
   void _alertChanged() {
@@ -81,6 +87,7 @@ class _PresentationDemoAppState extends State<PresentationDemoApp>
       if (!mounted || widget.scope.emergency?.openedAlertKey != key) return;
       _navigator.currentState?.popUntil((route) => route.isFirst);
       _caretakerLinksOpen = false;
+      _caretakerPatientUid = _caretakerPatientLink = null;
       _select(2);
     });
     WidgetsBinding.instance.ensureVisualUpdate();
@@ -224,27 +231,38 @@ class _PresentationDemoAppState extends State<PresentationDemoApp>
         state is AccountSessionReady &&
         state.profile.role == AccountRole.caretaker &&
         state.profile.status == AccountStatus.active;
-    return Column(
-      children: [
-        if (eligible && !_caretakerLinksOpen)
-          OutlinedButton(
-            onPressed: () => setState(() => _caretakerLinksOpen = true),
-            child: const Text('Patient link requests'),
-          ),
-        Expanded(
-          child: _caretakerLinksOpen && eligible
-              ? AccountLinksPage(
-                  scope: DemoAccountSession.borrow(widget.scope),
-                  transport: widget.hospitalTransport,
-                  active: _selected == 2,
-                  onClose: () => setState(() => _caretakerLinksOpen = false),
-                )
-              : AuthenticatedEnrollmentDemoApp(
-                  scope: widget.scope,
-                  embedded: true,
-                ),
-        ),
-      ],
-    );
+    void openLinks([String? patientUid, String? linkId]) => setState(() {
+      _caretakerPatientUid = patientUid;
+      _caretakerPatientLink = linkId;
+      _caretakerLinksOpen = true;
+    });
+    return _caretakerLinksOpen && eligible
+        ? AccountLinksPage(
+            key: ValueKey(
+              'caretaker-links-${state.identity.uid}-$_caretakerPatientUid-$_caretakerPatientLink',
+            ),
+            scope: DemoAccountSession.borrow(widget.scope),
+            transport: widget.hospitalTransport,
+            active: _selected == 2,
+            initialPatientUid: _caretakerPatientUid,
+            initialLinkId: _caretakerPatientLink,
+            onClose: () => setState(() => _caretakerLinksOpen = false),
+          )
+        : AuthenticatedEnrollmentDemoApp(
+            scope: widget.scope,
+            embedded: true,
+            dashboard: true,
+            linkedPatients: eligible
+                ? AccountLinksPage(
+                    key: ValueKey('caretaker-roster-${state.identity.uid}'),
+                    scope: DemoAccountSession.borrow(widget.scope),
+                    transport: widget.hospitalTransport,
+                    active: _selected == 2,
+                    dashboard: true,
+                    onOpenPatient: openLinks,
+                    onClose: openLinks,
+                  )
+                : null,
+          );
   }
 }

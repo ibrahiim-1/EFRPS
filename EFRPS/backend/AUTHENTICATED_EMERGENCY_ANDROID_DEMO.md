@@ -538,3 +538,88 @@ measurement was reported. The agent performed no live query/Auth/send or
 phone operation for this documentation-only checkpoint; the prior 34 Python
 and 33 Flutter/presentation checks, analysis and APK build were reused.
 Hardware remains paused. See the [next boundary](PRESENTATION_ANDROID_DEMO.md#recent-emergencies-phone-result--2026-11-09).
+
+## Readable Caretaker dashboard — 2026-11-12
+
+The presentation APK's Caretaker area now opens a single scrollable dashboard.
+The account name and explicit real-login/local-demo/hardware-paused label are
+followed by emergency review, **Linked patients** and **Recent emergencies**
+cards. When an authorized incident is open, its assigned Hospital, routing
+state, latest hospital-reported response and readable response/dispatch times
+are prominent. Device-local dates/times are formatted for display; the exact
+stored UTC response/dispatch values remain in collapsed **Incident details**,
+alongside Patient/incident/link references and original event timestamps.
+Dispatch remains a Hospital report, not confirmation of vehicle arrival.
+Closing the view does not resolve or otherwise mutate the emergency.
+
+Linked Patient names/statuses reuse the existing validated account-links
+overview and its 15-second foreground/selected-page refresh. Pending unlink
+still means the link is active. Selecting a name passes only that row's
+Patient/link selectors into the existing full links/history workflow. A fresh
+overview must still contain that exact pair before the existing exact-link
+history reader runs. A stale/missing pair does not silently switch to a new
+link or Patient; it leaves the normal link-management screen available. Return
+from history does not repeatedly auto-select. Manage Patient links retains the
+existing publish/search, request, acceptance and unlink controls. No link
+mutation is performed by displaying or refreshing the compact roster.
+
+Recent emergencies still use the explicit **Load recent emergencies** action.
+Rows display receipt time and **Review emergency** rather than a long ID button;
+Patient/incident IDs and exact creation time are in **Reference details**. The
+existing list protocol does not provide Patient names, so this view does not
+invent them or fetch another profile; use named Linked patients for per-Patient
+history. Listing is not incident authorization. Review reuses the current
+controller's fresh incident read and exact original-link/backend checks.
+Hospital information describes the selected authorized incident, not an
+unverified summary of every list row. Existing five-second quiet refresh
+retains its report while pending and clears it on access/read failure.
+
+Notification enrollment, saved registration check and exact-generation cleanup
+are under **Notification settings**. Technical account/enrollment diagnostics
+are under its nested **Account and notification details**. The compact header
+reports local confirmation only and explains that it can reset on restart;
+it does not equate local state with an active/inactive server binding.
+Expanding settings does not enroll, check, deactivate, fetch an FCM token or
+request notification permission automatically. Explicit existing controls own
+those operations. Sign-out and account/menu/lifecycle guards remain in force.
+The older standalone enrollment/emergency targets keep their original layout.
+
+### Focused evidence and artifact
+
+Eight distinct focused mocked Flutter checks passed across focused runs:
+four new dashboard/roster/selection cases, two affected presentation navigation
+checks, one legacy authorized foreground alert case and one existing selected
+Patient/history-response case. They cover a 360 x 640 logical viewport with
+1.3 text scale, collapsed references and working expandable notification
+controls without automatic requests, recent review reauthorization, quiet
+refresh retention then denial clearing, and sign-out fencing a late reply.
+The compact roster checks cover exact selection, removal after unlink,
+rejection of another Caretaker's row and overview-only requests. Fresh exact-pair
+history selection and stale-pair refusal were checked separately. Navigation
+checks retain independent role/session boundaries and foreground/background/
+cold-start notification routing through fake transports/SDK events.
+
+Scoped analysis of four source files and three test files is clean. Backend,
+Python runtime, model, protocol and delivery policies are unchanged, so their
+existing evidence was reused without rerunning those suites. The presentation
+debug APK built once; offline package metadata reports
+`com.example.efrps_mobile`, minimum SDK 24 and target SDK 36. Named artifact:
+`frontend/build/app/outputs/flutter-apk/app-presentation-demo-debug.apk`.
+SHA-256 `77d948322e0b4b7a1cab36ce02fb05975cb06539bef4f7c5a03066de62eb9cc0`.
+
+No new installation, phone/dashboard rehearsal, live emulator execution or
+provider receipt is claimed. Those checks remain pending; earlier user-reported
+flows are separate evidence. The agent did not read credentials, request live
+Auth/OAuth, send FCM/email, change production data, restart/reset services or
+change billing/IAM. Saved emulator data and unrelated local work are preserved;
+generated APKs/logs/exports remain excluded from Git. Hardware stays paused.
+
+### Next boundary
+
+Next planned work is the Hospital/Admin readability pass: assigned emergencies
+and permitted response actions prominent for Hospital, registration approval
+status/actions prominent for Admin, preserving existing role/binding checks.
+That work has not started in this checkpoint. The optional later phone check
+uses this paired APK with existing services: review a linked Patient, reopen
+an existing incident and compare its saved Hospital response in Incident
+details. No new run or provider send is required just to inspect the layout.

@@ -18,12 +18,19 @@ class AccountLinksPage extends StatefulWidget {
     this.active = true,
     this.client,
     this.transport = const IoPushBridgeTransport(),
-  });
+    this.dashboard = false,
+    this.onOpenPatient,
+    this.initialPatientUid,
+    this.initialLinkId,
+  }) : assert((initialPatientUid == null) == (initialLinkId == null));
   final DemoAccountSession scope;
   final VoidCallback onClose;
   final bool active;
   final HospitalAccessClient? client;
   final PushBridgeTransport transport;
+  final bool dashboard;
+  final void Function(String patientUid, String linkId)? onOpenPatient;
+  final String? initialPatientUid, initialLinkId;
   @override
   State<AccountLinksPage> createState() => _LinksState();
 }
@@ -39,6 +46,7 @@ class _LinksState extends State<AccountLinksPage> with WidgetsBindingObserver {
   int _generation = 0;
   String? _message;
   Map<String, dynamic>? _selectedPatient;
+  bool _initialSelectionHandled = false;
 
   AccountSessionReady? get _ready {
     final state = widget.scope.accountSession.state;
@@ -392,6 +400,19 @@ class _LinksState extends State<AccountLinksPage> with WidgetsBindingObserver {
             _ => 'Link status saved.',
           };
         }
+        if (!_initialSelectionHandled && body['action'] == 'overview') {
+          _initialSelectionHandled = true;
+          if (!widget.dashboard &&
+              account.profile.role == AccountRole.caretaker) {
+            for (final row in data['linkedPatients'] as List) {
+              if (row['patientUid'] == widget.initialPatientUid &&
+                  row['linkId'] == widget.initialLinkId) {
+                _selectPatient(row as Map<String, dynamic>);
+                break;
+              }
+            }
+          }
+        }
       });
     } catch (_) {
       if (!_current(generation, uid)) return;
@@ -405,9 +426,81 @@ class _LinksState extends State<AccountLinksPage> with WidgetsBindingObserver {
     }
   }
 
+  void _selectPatient(Map<String, dynamic> row) {
+    _generation++;
+    _busy = _refreshing = false;
+    _data = null;
+    _message = null;
+    _selectedPatient = Map.unmodifiable(row);
+  }
+
+  Widget _dashboard(
+    AccountSessionReady? account,
+    Map<String, dynamic>? data,
+  ) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Linked patients',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          if (_busy) const LinearProgressIndicator(),
+          if (account?.profile.role != AccountRole.caretaker)
+            const Text('A verified active Caretaker account is required.')
+          else if (data == null && !_busy)
+            const Text(
+              'Linked Patients are unavailable. Check your connection and refresh.',
+            )
+          else if (data != null) ...[
+            if ((data['linkedPatients'] as List).isEmpty)
+              const Text('No active linked Patients.'),
+            for (final row in data['linkedPatients'] as List)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.person_outline),
+                title: Text(row['patientName'] as String),
+                subtitle: Text(
+                  row['phase'] == 'pending_unlink'
+                      ? 'Unlink pending · link remains active'
+                      : 'Linked',
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: widget.onOpenPatient == null
+                    ? null
+                    : () => widget.onOpenPatient!(
+                        row['patientUid'] as String,
+                        row['linkId'] as String,
+                      ),
+              ),
+            const Text(
+              'Select a Patient to review their emergencies. Access is checked again.',
+            ),
+          ],
+          Wrap(
+            spacing: 8,
+            children: [
+              OutlinedButton(
+                onPressed: widget.onClose,
+                child: const Text('Manage Patient links'),
+              ),
+              TextButton(
+                onPressed: _busy || account == null ? null : _load,
+                child: const Text('Refresh linked Patients'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final account = _ready, data = _data;
+    if (widget.dashboard) return _dashboard(account, data);
     final selection = _selectedPatient;
     if (selection != null && account?.profile.role == AccountRole.caretaker) {
       final generation = _generation;
@@ -578,15 +671,9 @@ class _LinksState extends State<AccountLinksPage> with WidgetsBindingObserver {
                             : 'Linked',
                       ),
                       FilledButton(
-                        onPressed: () => setState(() {
-                          _generation++;
-                          _busy = _refreshing = false;
-                          _data = null;
-                          _message = null;
-                          _selectedPatient = Map.unmodifiable(
-                            row as Map<String, dynamic>,
-                          );
-                        }),
+                        onPressed: () => setState(
+                          () => _selectPatient(row as Map<String, dynamic>),
+                        ),
                         child: const Text('Open Patient emergencies'),
                       ),
                     ],

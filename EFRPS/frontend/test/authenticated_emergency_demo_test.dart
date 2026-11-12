@@ -218,7 +218,7 @@ class _Harness {
       credentials: _Credentials(),
       tokens: _Tokens(),
       messages: const Stream.empty(),
-      transport: _Transport(),
+      transport: transport,
       emergencyReader: reader,
       messaging: messaging,
     );
@@ -228,6 +228,7 @@ class _Harness {
   final profiles = FakeAccountProfileService();
   final messaging = FakePushMessagingAdapter();
   final reader = _Reader();
+  final transport = _Transport();
   AuthenticatedEmergencyAlertController get controller => scope.emergency!;
   Future<void> dispose() async {
     scope.dispose();
@@ -243,6 +244,124 @@ Future<void> _pump(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets(
+    'caretaker dashboard puts hospital response first and hides references on narrow screens',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.binding.setSurfaceSize(const Size(360, 640));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final h = _Harness(initialTap: true);
+      h.reader.response = _withHospital();
+      addTearDown(h.dispose);
+      await tester.pumpWidget(
+        AuthenticatedEnrollmentDemoApp(scope: h.scope, dashboard: true),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Caretaker dashboard'), findsOneWidget);
+      expect(find.text('Assigned hospital: Care City'), findsOneWidget);
+      expect(
+        find.text('Hospital reported: Ambulance Dispatched'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Dispatch reported:'), findsOneWidget);
+      expect(find.text('Patient: patient-fixture'), findsNothing);
+      expect(find.text('Incident: fall-fixture'), findsNothing);
+      expect(find.text('Signed-in UID: $_uid'), findsNothing);
+      expect(h.transport.calls, isEmpty);
+      expect(h.messaging.requestPermissionCalls, 0);
+      expect(h.messaging.getTokenCalls, 0);
+      await tester.ensureVisible(find.text('Incident details'));
+      await tester.tap(find.text('Incident details'));
+      await tester.pumpAndSettle();
+      expect(find.text('Incident: fall-fixture'), findsOneWidget);
+      expect(
+        find.text('Dispatch reported (UTC): 2026-11-09T10:00:00.000000Z'),
+        findsOneWidget,
+      );
+      await tester.ensureVisible(find.text('Notification settings'));
+      await tester.tap(find.text('Notification settings'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('device-cleanup-check')), findsOneWidget);
+      await tester.ensureVisible(find.text('Account and notification details'));
+      await tester.tap(find.text('Account and notification details'));
+      await tester.pumpAndSettle();
+      expect(find.text('Signed-in UID: $_uid'), findsOneWidget);
+      expect(h.transport.calls, isEmpty);
+      expect(tester.takeException(), isNull);
+      final pending = Completer<AuthorizedEmergencyIncident>();
+      h.reader.pending = pending;
+      await tester.pump(const Duration(seconds: 5));
+      await h.scope.authSession.signOut();
+      await tester.pumpAndSettle();
+      pending.complete(
+        parseAuthorizedEmergencyIncident(
+          _withHospital(),
+          uid: _uid,
+          payload: _payload,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Incident: fall-fixture'), findsNothing);
+      expect(find.text('Assigned hospital: Care City'), findsNothing);
+      expect(find.text('Signed-in UID: $_uid'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'caretaker dashboard recent review rechecks access and quiet refresh retains then clears response',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final h = _Harness();
+      addTearDown(h.dispose);
+      h.reader.response = _withHospital();
+      await tester.pumpWidget(
+        AuthenticatedEnrollmentDemoApp(scope: h.scope, dashboard: true),
+      );
+      await tester.pumpAndSettle();
+      expect(h.reader.calls, isEmpty);
+      await tester.ensureVisible(find.text('Load recent emergencies'));
+      await tester.tap(find.text('Load recent emergencies'));
+      await tester.pumpAndSettle();
+      expect(find.text('Incident: fall-fixture'), findsNothing);
+      expect(h.reader.calls, isEmpty);
+      await tester.ensureVisible(find.text('Review emergency'));
+      await tester.tap(find.text('Review emergency'));
+      await tester.pumpAndSettle();
+      expect(h.reader.calls, [_uid]);
+      expect(
+        find.text('Hospital reported: Ambulance Dispatched'),
+        findsOneWidget,
+      );
+      final pending = Completer<AuthorizedEmergencyIncident>();
+      h.reader.pending = pending;
+      await tester.pump(const Duration(seconds: 5));
+      expect(
+        find.text('Hospital reported: Ambulance Dispatched'),
+        findsOneWidget,
+      );
+      expect(find.text('Checking current incident access…'), findsNothing);
+      pending.complete(
+        parseAuthorizedEmergencyIncident(
+          _withHospital(),
+          uid: _uid,
+          payload: _payload,
+        ),
+      );
+      await tester.pumpAndSettle();
+      h.reader.fail = true;
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(find.text('Assigned hospital: Care City'), findsNothing);
+      expect(find.text('Incident details'), findsNothing);
+      expect(
+        find.textContaining('Incident details are unavailable.'),
+        findsOneWidget,
+      );
+    },
+  );
+
   test(
     'recent parser rejects wrong owner, extra/private fields, duplicates and oversized lists',
     () {

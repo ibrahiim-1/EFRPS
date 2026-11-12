@@ -160,11 +160,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Caretaker alerts'));
       await tester.pumpAndSettle();
-      expect(
-        find.text('Signed-in UID: presentation-caretaker'),
-        findsOneWidget,
-      );
-      await tester.tap(find.text('Patient link requests'));
+      expect(find.text('Signed-in UID: presentation-caretaker'), findsNothing);
+      expect(find.text('Caretaker dashboard'), findsOneWidget);
+      await tester.ensureVisible(find.text('Manage Patient links'));
+      await tester.tap(find.text('Manage Patient links'));
       await tester.pumpAndSettle();
       expect(
         find.text('Caretaker UID: presentation-caretaker'),

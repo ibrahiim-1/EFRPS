@@ -738,3 +738,30 @@ rehearsals are deferred and hardware remains paused. Backend/Python behavior is
 unchanged. The [canonical dashboard record](AUTHENTICATED_PATIENT_MONITORING_DEMO.md#readable-patient-dashboard--2026-11-11)
 records behavior, focused evidence and the optional later paired-APK check.
 Next planned work is Caretaker dashboard readability; it has not started.
+
+### Readable Caretaker dashboard — 2026-11-12
+
+The presentation Caretaker entry now prioritizes emergency review/latest
+Hospital response, linked Patient names and recent emergencies in one scroll.
+A named Patient selection is revalidated against a fresh exact-pair overview
+before the existing linked-history reader runs. Manage Patient links retains
+the existing request/approval/directory controls. Recent rows use a readable
+receipt time and Review emergency action; their references are collapsed.
+Only the selected, freshly authorized incident supplies the Hospital response.
+Readable device-local response/dispatch times are prominent; exact saved UTC
+values and incident/account/link IDs are in expandable details. Quiet refresh
+does not flicker away the report, and access failure/sign-out clears it.
+
+Notification settings holds the unchanged explicit enrollment, saved-binding
+check and exact-generation cleanup controls. Local confirmation is labeled
+separately from server binding status; no automatic enrollment or lookup was
+added. The standalone emergency/enrollment targets retain their old layout.
+
+Eight distinct focused mocked Flutter checks passed across focused runs and
+scoped analysis is clean. The presentation APK built once; metadata was checked
+offline. SHA-256:
+`77d948322e0b4b7a1cab36ce02fb05975cb06539bef4f7c5a03066de62eb9cc0`.
+No new physical-device/emulator/provider evidence is claimed. Phone checks
+remain pending and hardware is paused. The [canonical dashboard record](AUTHENTICATED_EMERGENCY_ANDROID_DEMO.md#readable-caretaker-dashboard--2026-11-12)
+records exact behavior, evidence and an optional existing-incident phone check.
+Next planned work is Hospital/Admin readability; it has not started.
