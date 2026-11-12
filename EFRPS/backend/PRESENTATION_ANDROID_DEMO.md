@@ -899,3 +899,22 @@ The completed recorded/fake rehearsal remains closed. Next planned boundary
 is a short presentation checklist/backup recording script and software-demo
 freeze, with physical sensor integration still separately paused. No new
 rehearsal, real send or deployment is required by this tooling checkpoint.
+
+### Current-run helper user result — 2026-11-12
+
+The user supplied CMD 3 output after setting the documented local host,
+Python path and Patient UID and calling `scripts\set_current_patient_run.cmd`:
+`EFRPS_SHARED_RUN=72bbcf1010f749a8adf95d4c4258a1c9`. It matches the completed
+recorded/fake rehearsal's prepared run. This closes the pending user-run
+live-emulator lookup/display check. The agent did not execute that lookup.
+No separate caller `set` output, new heartbeat/source summary, manual failure
+case or fresh session was supplied; caller export/failure clearing retain
+their existing fake Windows CMD test evidence. This result does not create a
+new emergency or establish another delivery/readiness/receipt result.
+
+Documentation-only checkpoint: prior five focused tooling checks and existing
+APK evidence are reused; no test or build repeated. No agent credential,
+Auth/provider, emulator/service or phone operation occurred. Saved data and
+unrelated work remain preserved; hardware stays paused. Next planned work
+remains the short presentation checklist/backup recording script followed by
+software-demo freeze; a new rehearsal is not required for this helper result.
