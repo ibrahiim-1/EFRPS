@@ -789,3 +789,25 @@ is paused and this APK's phone checks remain pending. The [canonical flow record
 records behavior, focused evidence and limits. The three dashboard readability
 passes are implemented. Next planned work is one consolidated final-APK
 recorded/fake software rehearsal; it has not been performed here.
+
+### Expired unaccepted rehearsal recovery — 2026-11-12
+
+User-supplied inspection of run `2a33ec3af0374ebba715710ca31692d2` showed
+triggered/locked-phone/captured, expired and no_hospital_accepted, with no
+assignment or saved acknowledgement/preparation/dispatch. The reported
+dispatched dashboard entry had no matching ID evidence. This attempt is not
+a complete rehearsal pass. The previous renewal guard and UI blocked a fresh
+session after this terminal offer state; the [bounded recovery fix](AUTHENTICATED_PATIENT_MONITORING_DEMO.md#expired-demo-with-no-hospital-acceptance--2026-11-12)
+now exposes explicit next-session preparation only after expiry and exhausted
+offers with no active Hospital response. Existing owner/link/run checks and
+atomic race guards remain authoritative. Old history and delivery attempts
+are preserved; no old emergency is marked resolved or dispatched.
+
+Three focused offline Python and two mocked Flutter checks passed; scoped
+analysis is clean. The final APK was rebuilt after an acceptance-label
+correction and its package metadata checked offline. SHA-256:
+`a7c28b4754390c9ee6a8d8ab6c750f160fb60aa1c016a24059c3156cd3370df8`.
+No new installation, live provider/emulator operation or physical recovery
+result is claimed. Hardware remains paused. Next is the user-run paired APK
+installation, identified 18275 restart, and explicit fresh recorded/fake
+session preparation. Emulator 8280 and other services/data stay intact.

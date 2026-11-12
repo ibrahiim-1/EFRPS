@@ -1,6 +1,7 @@
 """Focused offline app preparation, worker ownership and fake dispatch checks."""
 
 import unittest
+from copy import deepcopy
 from datetime import timedelta
 from unittest.mock import patch
 
@@ -10,6 +11,7 @@ from ai.verification.shared_emergency_demo import _FakeFcm
 from ai.runtime.records.caretaker_emergency_alert_push import upsert_android_device_registration
 from ai.runtime.records.emulator_storage import EmulatorFirestoreStorage
 from ai.runtime.records.patient_session_preparation import preparation_path
+from ai.runtime.records.hospital_demo_directory import HospitalDemoDirectory
 
 P, C = fixture.PATIENT, fixture.CARETAKER
 
@@ -104,6 +106,74 @@ class SessionPreparationTests(unittest.TestCase):
         self.storage.fail_before_commit = revoke
         self.assertEqual(self.call()[0], 403)
         self.assertIsNone(self.storage.get(preparation_path(P)))
+
+    def exhausted_run(self):
+        directory = HospitalDemoDirectory(self.storage)
+        for id, latitude in (('hreg-renew-near', 33.71), ('hreg-renew-far', 33.74)):
+            directory.submit(id, {'name': id, 'email': 'hospital@example.invalid', 'contact': '00000000000',
+                                 'address': 'Synthetic address', 'latitude': latitude, 'longitude': 73.05})
+            directory.update(id, 'review', 'approved')
+        run = self.call()[1]['result']['runId']
+        self.worker.tick()
+        self.assertEqual(self.call('monitoring_ready', runId=run, location=fixture.FIX)[0], 200)
+        incident = fixture.stored_run_workflow(self.storage, run, clock=self.clock.now).trigger_monitoring_fall()
+        self.assertEqual(self.call('monitoring_location', runId=run, location=fixture.FIX)[0], 200)
+        self.assertEqual(self.call('prepare_next_session', runId=run)[0], 409)
+        for seconds in (61, 121):
+            self.clock.advance(timedelta(seconds=seconds))
+            self.worker.tick()
+        view = self.call('session')[1]['result']['incident']
+        self.assertTrue(view['monitoringSessionExpired'])
+        self.assertEqual(view['dispatchStatus'], 'no_hospital_accepted')
+        self.assertIsNone(view['assignedHospital'])
+        return run, incident
+
+    def test_expired_unanswered_renewal_is_explicit_and_preserves_case_history_and_attempts(self):
+        run, incident = self.exhausted_run()
+        before = self.storage.snapshot()
+        self.assertEqual(self.call()[1]['result']['runId'], run)  # No automatic renewal.
+        status, fresh = self.call('prepare_next_session', runId=run)
+        self.assertEqual(status, 200)
+        new_run = fresh['result']['runId']
+        self.assertNotEqual(new_run, run)
+        self.assertEqual(fresh['result']['preparationStatus'], 'queued')
+        for path, data in before.items():
+            if path != preparation_path(P):
+                self.assertEqual(self.storage.snapshot()[path], data)
+        self.assertEqual(self.call('prepare_next_session', runId=run)[0], 409)
+        self.assertEqual(self.call()[1]['result']['runId'], new_run)
+        self.worker.tick()
+        self.assertEqual(self.storage.get(f'hospitalDemoRuns/{run}').data, before[f'hospitalDemoRuns/{run}'])
+        self.assertEqual(self.call('read_history', fallDocumentId=incident)[1]['result']['fallDocumentId'], incident)
+        self.assertEqual(len(self.storage.list_documents(f'patients/{P}/fallEvents')), 2)
+
+    def test_unanswered_renewal_refuses_active_offers_responses_unexpired_wrong_owner_link_and_races(self):
+        run, _ = self.exhausted_run()
+        path = f'hospitalDemoRuns/{run}'
+        original = self.storage.get(path).data
+        for change in (
+            lambda data: data.update(assignedHospital='hreg-renew-near'),
+            lambda data: data.update(acknowledgedAt='2026-11-10T12:00:30.000000Z'),
+            lambda data: data.update(preparingAt='2026-11-10T12:00:30.000000Z'),
+            lambda data: data['dispatch'].update(deadline='2026-11-10T12:20:00.000000Z'),
+            lambda data: data['dispatch']['candidates'].append('hreg-untried'),
+            lambda data: data['monitoring'].update(readyAt=self.clock.now().isoformat()),
+            lambda data: data.update(patientAccountUid='other-patient'),
+            lambda data: data.update(sourceLinkId='other-link'),
+        ):
+            altered = deepcopy(original)
+            change(altered)
+            self.f.put(path, altered)
+            before = self.storage.snapshot()
+            self.assertIn(self.call('prepare_next_session', runId=run)[0], (403, 409))
+            self.assertEqual(self.storage.snapshot(), before)
+        self.f.put(path, original)
+        def assign_during_commit(_ops):
+            self.storage.fail_before_commit = None
+            self.f.put(path, {**original, 'assignedHospital': 'hreg-renew-near'})
+        self.storage.fail_before_commit = assign_during_commit
+        self.assertEqual(self.call('prepare_next_session', runId=run)[0], 409)
+        self.assertEqual(self.job()['runId'], run)
 
     def test_one_fake_dispatch_after_operator_trigger_same_incident_and_no_repeated_sends(self):
         upsert_android_device_registration(self.storage, project_id='efrps-development-35b58', owner_uid=C,

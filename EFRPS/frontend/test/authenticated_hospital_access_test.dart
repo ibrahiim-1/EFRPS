@@ -402,6 +402,7 @@ class _DashboardClient extends _PreparationClient {
   String monitoring = 'ready';
   bool locationAvailable = true;
   bool expired = false;
+  bool exhausted = false;
   String response = 'dispatched';
   Completer<HospitalAccessReply>? viewPending;
   @override
@@ -426,6 +427,13 @@ class _DashboardClient extends _PreparationClient {
       'hospitalOptions': [
         {'id': _hospital, 'name': 'City Hospital', 'eligible': true},
       ],
+      if (exhausted) ...{
+        'dispatchStatus': 'no_hospital_accepted',
+        'assignedHospital': null,
+        'acknowledgedAt': null,
+        'preparingAt': null,
+        'dispatchedAt': null,
+      },
     };
     return HospitalAccessReply(
       context: original.context,
@@ -963,6 +971,73 @@ class _HistoryClient extends _PatientClient {
 }
 
 void main() {
+  testWidgets(
+    'expired unanswered demo offers explicit next session without closing the old emergency',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final h = _Harness(AccountRole.patient),
+          client = _DashboardClient()
+            ..monitoring = 'triggered'
+            ..exhausted = true;
+      addTearDown(h.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AuthenticatedPatientMonitoringPage(
+            scope: PatientMonitoringSession.borrow(h.scope),
+            client: client,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Prepare next demo session'),
+        findsNothing,
+      ); // Not expired.
+      client.exhausted = false;
+      client.expired = true;
+      client.response = 'preparing';
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Prepare next demo session'),
+        findsNothing,
+      ); // Assigned/acknowledged remains protected.
+      client.exhausted = true;
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Session ended without Hospital acceptance'),
+        findsOneWidget,
+      );
+      expect(find.text('Active emergency'), findsOneWidget);
+      expect(
+        find.text(
+          'No hospital has accepted this incident. Hospital response is unconfirmed.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        client.calls.where((body) => body['action'] == 'prepare_next_session'),
+        isEmpty,
+      );
+      await tester.scrollUntilVisible(
+        find.text('Prepare next demo session'),
+        150,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Prepare next demo session'));
+      await tester.pumpAndSettle();
+      expect(
+        client.calls
+            .where((body) => body['action'] == 'prepare_next_session')
+            .single,
+        {'action': 'prepare_next_session', 'runId': _run},
+      );
+      expect(find.text('Start monitoring'), findsNothing);
+    },
+  );
+
   testWidgets(
     'readable hospital inbox hides references and saves selected response with the same Maps pin',
     (tester) async {

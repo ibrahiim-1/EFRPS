@@ -1008,3 +1008,80 @@ The recorded-mode physical rehearsal also remains pending, as recorded above.
 Next planned software boundary: a readable Caretaker dashboard centered on linked
 Patients, recent emergencies and latest Hospital response, preserving the same
 backend authorization and evidence labels. That work has not started here.
+
+## Expired demo with no Hospital acceptance — 2026-11-12
+
+### User-supplied rehearsal observations
+
+The earlier saved app run `47a4726add124f12907a7d2e433d6bac` was ready/fake
+with no explicit eventSource and a stale worker timestamp, while the user's
+worker startup selected recorded_sisfall. Legacy jobs default to manual_synthetic;
+the recorded worker intentionally does not relabel/resume them. After the
+manual-worker recovery/expiry instructions, a supplied phone screenshot showed
+a new prepared run `2a33ec3af0374ebba715710ca31692d2`, incident
+`9342c9a115fbdb3a2440dfef231d2028a95790d7cbf3eef4fa9b576ec83dea59`.
+The screenshot did not include the source/delivery labels at the top.
+
+The user later supplied inspection output for that new run: triggered,
+locked_phone, location captured, no assigned Hospital, no acknowledgement,
+preparation or dispatch timestamp, no_hospital_accepted, unavailable monitoring
+location health and monitoringSessionExpired=True. This is user-supplied live
+emulator evidence, not an agent query or a complete rehearsal pass. Their
+reported Ambulance Dispatched dashboard entry was not accompanied by its ID;
+it cannot be attributed to this run, whose inspected dispatch timestamp is null.
+No successful Hospital response or fake channel acceptance is established for
+this attempt, and no real provider receipt is claimed.
+
+### Confirmed renewal blocker and bounded fix
+
+The existing explicit next-session guard accepted a three-minute-expired
+untriggered monitoring session or a saved dispatch report. It refused a
+triggered incident even after all Hospital offers were exhausted. The Patient
+screen also omitted its next-session button. This blocked a fresh rehearsal
+without changing/deleting the earlier incident.
+
+The same explicit **Prepare next demo session** action now also accepts an
+expired triggered demo with captured incident location, no assigned Hospital,
+no active acknowledgement/preparation/dispatch timestamp, no routing deadline
+and every stored candidate excluded as no-response, skipped or unable-to-respond.
+A stored candidate list is required. An active offer/response, unexpired
+session, untried candidate, changed owner/link or mismatched previous run is
+still refused. Existing same-document version preconditions prevent an
+assignment race from reserving a replacement. Ordinary preparation/status
+checks still reuse the old run; this is never automatic renewal or a retry of
+its delivery attempts.
+
+The Patient header says **Session ended without Hospital acceptance**, keeps
+the previous emergency visible, and offers the explicit next-session button.
+The backend independently checks the complete eligibility conditions. The new
+queued job names a fresh run; old case, runtime/history, response state and
+attempt records are preserved. No acknowledgement, resolution, dispatch or
+successful delivery is fabricated on the old incident. Failed/uncertain jobs,
+source-mode ownership and current link/worker checks are unchanged.
+
+Three focused offline Python checks passed: two new end-to-end renewal/guard
+checks and the existing untriggered-expiry renewal check. They use fake identity,
+in-memory storage, the synthetic processor fixture and blocked networking. The
+new case advances two approved Hospitals past their offer windows, checks
+explicit-only renewal, old-state/attempt preservation and stale-run refusal;
+guard cases include active offers/responses, premature expiry, untried
+candidates, wrong owner/link and assignment during commit. Two mocked Flutter
+checks passed: one new exhausted-case button/exact-run request check and the
+existing expiry button check. Scoped Dart analysis is clean. Recorded model
+inference and provider suites were not repeated because those paths are unchanged.
+
+An initial debug build succeeded; the final paired APK was rebuilt after
+correcting the label from no-response to no-acceptance, since explicit declines
+can also exhaust offers. The affected widget check passed again after that
+wording correction. Offline metadata confirms com.example.efrps_mobile,
+minimum SDK 24, target SDK 36. Named presentation APK SHA-256:
+`a7c28b4754390c9ee6a8d8ab6c750f160fb60aa1c016a24059c3156cd3370df8`.
+No agent installation, credential read, live Auth/provider request, emulator
+mutation/reset or service restart occurred. Saved data/unrelated work remain
+preserved; generated APKs and exports are excluded from Git. Hardware is paused.
+
+Next manual step: install this paired APK, restart only the identified 18275
+backend to load the new renewal guard, and keep the recorded/fake worker running.
+Reopen the inspected ended run and explicitly prepare the next demo session;
+verify the new recorded label and run before starting monitoring. Recovery and
+the restarted full rehearsal are pending, not passed by these fake tests.

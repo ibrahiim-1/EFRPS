@@ -41,6 +41,19 @@ def worker_is_ready(storage, uid, run, link, now):
         return False
 
 
+def _unanswered_routing_finished(state):
+    """A captured-location demo exhausted its offers; no Hospital response is active."""
+    dispatch = state.get('dispatch', {})
+    if (state.get('assignedHospital') is not None
+            or any(state.get(key) is not None for key in ('acknowledgedAt', 'preparingAt', 'dispatchedAt'))
+            or state.get('patientLocation', {}).get('status') != 'captured'
+            or not isinstance(dispatch.get('candidates'), list)
+            or dispatch.get('deadline') is not None):
+        return False
+    excluded = [*dispatch.get('noResponse', []), *dispatch.get('skipped', []), *dispatch.get('unableToRespond', [])]
+    return all(candidate in excluded for candidate in dispatch['candidates'])
+
+
 class PatientSessionPreparation:
     def __init__(self, storage, *, clock):
         self.storage, self.clock = storage, clock
@@ -64,8 +77,9 @@ class PatientSessionPreparation:
                 if old is None or old.data.get('patientAccountUid') != uid or old.data.get('sourceLinkId') != link:
                     raise HospitalDemoRefused('access_denied', 403)
                 monitoring = old.data.get('monitoring', {})
-                ended = (monitoring.get('status') == 'ready' and parse_operational_utc(
+                expired = (monitoring.get('status') in ('ready', 'triggered') and parse_operational_utc(
                     monitoring.get('readyAt'), field='readyAt') <= self.clock() - timedelta(minutes=3))
+                ended = expired and (monitoring['status'] == 'ready' or _unanswered_routing_finished(old.data))
                 if not ended and old.data.get('dispatchedAt') is None:
                     raise HospitalDemoRefused('current_session_not_finished', 409)
                 renewal = [WriteOp(old_path, {'monitoring': monitoring, 'dispatchedAt': old.data.get('dispatchedAt')},

@@ -409,11 +409,21 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
         (incident.monitoringStatus == 'triggered' ||
             incident.monitoringStatus == null);
     final ended = incident?.monitoringSessionExpired == true && !emergency;
+    final unanswered =
+        emergency &&
+        incident.monitoringSessionExpired &&
+        incident.noHospitalAccepted &&
+        incident.assignedHospital == null &&
+        incident.acknowledgedAt == null &&
+        incident.preparingAt == null &&
+        incident.dispatchedAt == null;
     final stopped =
         _monitoringMessage == 'Monitoring stopped on this phone.' && !emergency;
     final locationReady = incident?.monitoringLocationStatus == 'available';
     final title = incident == null
         ? (_busy ? 'Checking monitoring' : 'Monitoring unavailable')
+        : unanswered
+        ? 'Session ended without Hospital acceptance'
         : emergency
         ? 'Emergency response active'
         : ended
@@ -445,6 +455,8 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
             Text(
               incident == null
                   ? (_message ?? 'Checking current monitoring status.')
+                  : unanswered
+                  ? 'No Hospital accepted this demo incident. You can prepare a new session; this incident stays in history.'
                   : emergency
                   ? 'Your emergency is being tracked below.'
                   : ended
@@ -545,7 +557,7 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
                   : () => _setMonitoring(incident.runId, start: false),
               child: const Text('Stop monitoring'),
             ),
-          if ((ended || incident.dispatchedAt != null) &&
+          if ((ended || unanswered || incident.dispatchedAt != null) &&
               widget.onPrepareNextSession != null)
             FilledButton(
               onPressed: _busy || _startingMonitoring
