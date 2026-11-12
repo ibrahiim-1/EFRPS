@@ -421,3 +421,103 @@ Next planned boundary: give the signed-in Patient an authorized recent-emergency
 history and saved hospital-response view, including older account-owned cases
 after preparing a new monitoring run or reopening the app. This is planned,
 not part of the independent-login implementation or its verification.
+
+## Readable Hospital/Admin flow — 2026-11-12
+
+The authenticated presentation entry now identifies **Hospital dashboard** or
+**Admin dashboard**, with the account name and real-login/local-demo/hardware
+pause label. Existing independent login, sign-out, account/menu/lifecycle fences
+and server role/binding checks are retained. No actor picker or manual incident
+assignment is added. Both the all-runs inbox and older selected-run authenticated
+mode use the readable case view; the original operator demo keeps its layout.
+
+### Assigned emergencies and response
+
+The Hospital inbox prioritizes Awaiting response, Acknowledged, Preparing
+Response or Ambulance Dispatched, with readable device-local saved times.
+Open emergency still selects the exact listed run and obtains fresh access.
+The displayed count is the returned bounded list, not a count of every stored
+incident. Admin sees an Emergency overview plus a prominent Registration
+approvals entry, available even without a selected case. The list protocol
+does not supply Patient/Hospital names for each row; it does not invent those
+names. References, run and assigned Hospital ID are under **Case details**.
+Existing undispatched-first ordering, 20-case bound and 15-second list refresh
+remain unchanged. A failed list read clears its rows as before.
+
+The case view now places emergency status and **Response actions** before
+technical references. Only the assigned Hospital sees the existing permitted
+Acknowledge incident, Save Preparing Response, Record Ambulance Dispatched and
+Unable to Respond controls. They call the same authenticated operations with
+the selected run. A mutation waits for the backend reply before displaying a
+saved result; it does not optimistically acknowledge, auto-retry or allocate
+another case. Admin has no Hospital response controls. The existing decline
+receipt/access-closing behavior is reused without changing routing policy.
+
+Current incident location and **Open patient location in Maps** remain directly
+accessible, using the same latitude/longitude channel arguments. Missing
+location is reported explicitly. Exact saved acknowledgement/preparation/
+dispatch times, raw coordinates, response history, run and incident IDs are
+under Case details. Readable times do not replace saved values. Dispatch is
+still a Hospital report and does not prove vehicle arrival. The existing
+three-second quiet case refresh retains information while pending and removes
+it on failure; server assignment/access remains authoritative.
+
+### Registration approvals
+
+The authenticated directory shows pending-review and approved-active counts
+for the returned list. **Needs approval** comes before **Reviewed registrations**.
+Hospital name, address, review/availability state and permitted Approve/Reject
+or Activate/Deactivate controls are prominent. ID and coordinates are under
+**Registration details**; the existing coordinate-based registration form is
+retained. Controls are disabled while a directory operation is pending.
+Approval/rejection/availability still use the same Admin-only backend actions;
+no role, grant, binding or production registration is created by this layout.
+
+Source review found that failed directory requests retained the previous cards
+and controls. The shared directory now clears those displayed registrations on
+failure and offers the existing explicit reload, instead of presenting stale
+approval state for another action. This failure clearing also applies to its
+legacy layout. No automatic retry was added.
+
+### Focused evidence and artifact
+
+Eight distinct mocked Flutter checks passed across focused runs: two new
+readability/response/approval cases, existing authenticated selected-case
+Admin review, inbox exact-run/denial clearing, late inbox reply after sign-out,
+one affected Patient dashboard check and two presentation navigation checks.
+The new Hospital check uses a 360 x 640 logical viewport and 1.3 text scale,
+scrolling real lazy-list content before taps. It checks collapsed references,
+one selected run through acknowledgement/preparing/dispatch, no optimistic
+saved status while a reply is pending, unchanged Maps coordinates and exact
+dispatch time under Details. The Admin fake returns an approved row before a
+pending row; the UI prioritizes pending review, saves explicit approval and
+deactivation, and clears cards after a failed reload. These checks use fake
+accounts, clients, replies and native channels, not real Hospital decisions,
+GPS fixes, Firebase authority or provider delivery.
+
+Scoped analysis of four source files and one test file is clean. Backend,
+Python runtime/model, protocols, response windows and provider delivery policy
+did not change; unchanged suites were not repeated. The presentation debug
+APK built once and offline metadata confirmed `com.example.efrps_mobile`,
+minimum SDK 24 and target SDK 36. Named artifact:
+`frontend/build/app/outputs/flutter-apk/app-presentation-demo-debug.apk`.
+SHA-256 `8e11540c3c0b1820b9b69c9c497f29e0c3d9ec148f3e32a8f209bcec4ba24659`.
+
+No new APK installation, phone/emulator rehearsal, live Auth/OAuth request,
+credential read, real FCM/email, production write, service restart/reset or
+billing/IAM change occurred. Prior user-reported/manual evidence remains
+separate; this APK's physical check is pending. Saved data, services and
+unrelated files are preserved. Generated APKs/logs/exports are excluded from
+Git. Hardware remains paused.
+
+### Next boundary
+
+Patient, Caretaker and Hospital/Admin readability passes are now implemented.
+Next planned boundary is one consolidated final-APK software rehearsal with
+existing services: prepare an approved-link app session using the recorded
+fake worker, start monitoring, open the resulting Hospital case, save its
+response, and compare that same incident/history in Patient and Caretaker.
+Fake delivery does not establish inbox/notification receipt; any later live
+provider rehearsal needs its own explicit user-run steps. Recorded-mode phone
+and new dashboard checks remain pending, not completed by these widget tests.
+Physical IMU assembly/calibration/streaming remains a separate paused boundary.

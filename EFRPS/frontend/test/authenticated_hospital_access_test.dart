@@ -155,6 +155,116 @@ class _Client implements HospitalAccessClient {
   }
 }
 
+class _ReadableHospitalClient extends _Client {
+  _ReadableHospitalClient(super.role) {
+    discovery = true;
+  }
+  final stages = <String, int>{};
+  Completer<void>? responsePending;
+  bool directoryFail = false;
+  final registrations = <Map<String, dynamic>>[
+    {
+      'id': 'hreg-active',
+      'name': 'Already Approved',
+      'address': 'Active street',
+      'latitude': 33.71,
+      'longitude': 73.04,
+      'status': 'approved',
+      'active': true,
+    },
+    {
+      'id': 'hreg-pending',
+      'name': 'Needs Approval',
+      'address': 'Pending street',
+      'latitude': 33.7,
+      'longitude': 73.05,
+      'status': 'pending',
+      'active': false,
+    },
+  ];
+
+  @override
+  Future<HospitalAccessReply> request({
+    required String uid,
+    required Map<String, Object?> body,
+    HospitalAccessContext? expected,
+  }) async {
+    final reply = await super.request(uid: uid, body: body, expected: expected);
+    final action = body['action'];
+    final run = body['runId'] as String? ?? _run;
+    if (const {'registrations', 'review', 'availability'}.contains(action)) {
+      if (directoryFail) throw const HospitalAccessFailure(503);
+      if (action == 'review' || action == 'availability') {
+        final row = registrations.singleWhere(
+          (row) => row['id'] == body['hospital'],
+        );
+        if (action == 'review') {
+          row['status'] = body['value'];
+          row['active'] = body['value'] == 'approved';
+        } else {
+          row['active'] = body['value'] == 'active';
+        }
+      }
+      return HospitalAccessReply(
+        context: reply.context,
+        result: {
+          'registrations': registrations
+              .map((row) => Map<String, dynamic>.from(row))
+              .toList(),
+        },
+      );
+    }
+    if (const {
+      'acknowledge',
+      'prepare',
+      'ambulance_dispatched',
+    }.contains(action)) {
+      if (responsePending != null) await responsePending!.future;
+      stages[run] = action == 'acknowledge'
+          ? 1
+          : action == 'prepare'
+          ? 2
+          : 3;
+    }
+    Map<String, Object?> times(String key) => {
+      'acknowledgedAt': (stages[key] ?? 0) >= 1 ? '2026-11-12T10:00:00Z' : null,
+      'preparingAt': (stages[key] ?? 0) >= 2 ? '2026-11-12T10:01:00Z' : null,
+      'dispatchedAt': (stages[key] ?? 0) >= 3 ? '2026-11-12T10:02:00Z' : null,
+    };
+    if (action == 'session') return reply;
+    if (action == 'cases') {
+      return HospitalAccessReply(
+        context: reply.context,
+        result: {
+          'limit': 20,
+          'cases': [
+            for (final row in reply.result['cases'] as List)
+              {
+                ...row as Map<String, dynamic>,
+                ...times(row['runId'] as String),
+              },
+          ],
+        },
+      );
+    }
+    return HospitalAccessReply(
+      context: reply.context,
+      result: {
+        ...reply.result,
+        ...times(run),
+        'locationStatus': 'captured',
+        'patientLocation': {
+          'status': 'captured',
+          'latitude': 33.71,
+          'longitude': 73.05,
+          'accuracyM': 15,
+        },
+        'locationReceivedAt': '2026-11-12T10:00:00Z',
+      },
+    );
+  }
+}
+
 class _Harness {
   _Harness(AccountRole role, {bool signedIn = true}) {
     auth = FakeAuthService(
@@ -853,6 +963,234 @@ class _HistoryClient extends _PatientClient {
 }
 
 void main() {
+  testWidgets(
+    'readable hospital inbox hides references and saves selected response with the same Maps pin',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.binding.setSurfaceSize(const Size(360, 640));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final h = _Harness(AccountRole.hospital),
+          client = _ReadableHospitalClient(AccountRole.hospital);
+      addTearDown(h.dispose);
+      const channel = MethodChannel('efrps/demo_patient_location');
+      final maps = <MethodCall>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+        call,
+      ) async {
+        maps.add(call);
+        return null;
+      });
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          channel,
+          null,
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AuthenticatedHospitalAdminPage(
+            scope: DemoAccountSession.borrow(h.scope),
+            client: client,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Hospital dashboard'), findsOneWidget);
+      expect(find.text('2 emergencies shown'), findsOneWidget);
+      expect(find.textContaining('Incident:'), findsNothing);
+      expect(find.text('Manage hospital registrations'), findsNothing);
+      await tester.ensureVisible(find.text('Open emergency').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open emergency').last);
+      await tester.pumpAndSettle();
+      expect(client.calls.last, {'action': 'view_case', 'runId': 'c' * 32});
+      await tester.scrollUntilVisible(
+        find.text('Response actions'),
+        150,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Response actions'), findsOneWidget);
+      expect(find.textContaining('Incident:'), findsNothing);
+      client.responsePending = Completer<void>();
+      await tester.ensureVisible(find.text('Acknowledge incident'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Acknowledge incident'));
+      await tester.pump();
+      expect(
+        find.text('Acknowledged'),
+        findsNothing,
+      ); // No optimistic saved status.
+      expect(find.text('Acknowledge incident'), findsNothing);
+      client.responsePending!.complete();
+      client.responsePending = null;
+      await tester.pumpAndSettle();
+      expect(find.text('Acknowledged'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Save Preparing Response'),
+        150,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save Preparing Response'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Preparing Response'),
+        -150,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Preparing Response'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Record Ambulance Dispatched'),
+        150,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Record Ambulance Dispatched'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Ambulance Dispatched'),
+        -150,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Ambulance Dispatched'), findsOneWidget);
+      expect(find.text('Response actions'), findsNothing);
+      for (final action in ['acknowledge', 'prepare', 'ambulance_dispatched']) {
+        expect(client.calls.where((body) => body['action'] == action).single, {
+          'action': action,
+          'runId': 'c' * 32,
+        });
+      }
+      await tester.scrollUntilVisible(
+        find.text('Open patient location in Maps'),
+        150,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open patient location in Maps'));
+      await tester.pumpAndSettle();
+      expect(maps.single.method, 'openIncidentLocation');
+      expect(maps.single.arguments, {'latitude': 33.71, 'longitude': 73.05});
+      await tester.scrollUntilVisible(
+        find.text('Case details'),
+        150,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Case details'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Incident: ${'c' * 64}').last);
+      expect(
+        find.text(
+          'Hospital-reported Ambulance Dispatched at 2026-11-12T10:02:00Z',
+        ),
+        findsOneWidget,
+      );
+      expect(client.calls.every((body) => !body.containsKey('actor')), true);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'readable admin puts pending approvals first and clears stale cards after failed reload',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final h = _Harness(AccountRole.admin),
+          client = _ReadableHospitalClient(AccountRole.admin);
+      addTearDown(h.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AuthenticatedHospitalAdminPage(
+            scope: DemoAccountSession.borrow(h.scope),
+            client: client,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Admin dashboard'), findsOneWidget);
+      expect(find.text('Registration approvals'), findsOneWidget);
+      await tester.tap(find.text('Manage hospital registrations'));
+      await tester.pumpAndSettle();
+      expect(find.text('1 pending review'), findsOneWidget);
+      expect(find.textContaining('Hospital ID:'), findsNothing);
+      expect(find.text('Needs Approval'), findsOneWidget);
+      expect(
+        find.text('Already Approved'),
+        findsNothing,
+      ); // Approved row follows the pending group.
+      await tester.ensureVisible(find.text('Approve'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Approve'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('0 pending review'),
+        -150,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('0 pending review'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Needs Approval'),
+        150,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.pumpAndSettle();
+      final reviewed = find
+          .ancestor(
+            of: find.text('Needs Approval'),
+            matching: find.byType(Card),
+          )
+          .first;
+      expect(
+        find.descendant(
+          of: reviewed,
+          matching: find.text('Approved and active'),
+        ),
+        findsOneWidget,
+      );
+      final deactivate = find.descendant(
+        of: reviewed,
+        matching: find.text('Deactivate'),
+      );
+      await tester.ensureVisible(deactivate);
+      await tester.pumpAndSettle();
+      await tester.tap(deactivate);
+      await tester.pumpAndSettle();
+      expect(find.text('Approved and inactive'), findsOneWidget);
+      expect(client.calls.where((body) => body['action'] == 'review').single, {
+        'action': 'review',
+        'hospital': 'hreg-pending',
+        'value': 'approved',
+      });
+      expect(
+        client.calls
+            .where((body) => body['action'] == 'availability')
+            .single['value'],
+        'inactive',
+      );
+      client.directoryFail = true;
+      await tester.scrollUntilVisible(
+        find.text('Reload registrations'),
+        -150,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Reload registrations'));
+      await tester.pumpAndSettle();
+      expect(find.text('Needs Approval'), findsNothing);
+      expect(find.text('Already Approved'), findsNothing);
+      expect(
+        find.text('Directory request failed. Reload and try again.'),
+        findsOneWidget,
+      );
+      expect(client.calls.every((body) => !body.containsKey('actor')), true);
+    },
+  );
+
   testWidgets(
     'caretaker dashboard roster shows names and exact selectors without mutations and removes revoked rows',
     (tester) async {
@@ -2763,9 +3101,19 @@ void main() {
       expect(find.text('Open emergency'), findsNWidgets(2));
       final second = find.text('Open emergency').last;
       await tester.ensureVisible(second);
+      await tester.pumpAndSettle();
       await tester.tap(second);
       await tester.pumpAndSettle();
       expect(h.client.calls.last, {'action': 'view_case', 'runId': 'c' * 32});
+      expect(find.textContaining('Incident:'), findsNothing);
+      await tester.scrollUntilVisible(
+        find.text('Case details'),
+        150,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Case details'));
+      await tester.pumpAndSettle();
       expect(find.text('Incident: ${'c' * 64}'), findsWidgets);
       h.client.deny = true;
       await tester.pump(const Duration(seconds: 3));

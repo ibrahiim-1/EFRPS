@@ -197,16 +197,26 @@ class _AuthenticatedHospitalAdminPageState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Padding(
+            Padding(
               padding: EdgeInsets.all(12),
-              child: Text(
-                'Authenticated Hospital / Admin — local incident storage',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _ready?.profile.role == AccountRole.admin
+                        ? 'Admin dashboard'
+                        : 'Hospital dashboard',
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
+                  if (_ready != null) Text(_ready!.profile.displayName),
+                  const Text('Real login · local demo data · hardware paused'),
+                ],
               ),
             ),
             if (widget.scope.authSession.currentIdentity != null)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: OutlinedButton(
+                child: TextButton(
                   onPressed: () async {
                     try {
                       await widget.scope.authSession.signOut();
@@ -254,6 +264,7 @@ class _AuthenticatedHospitalAdminPageState
                     builder: (_) => _caseDiscovery
                         ? HospitalCaseInbox(account: session, send: _send)
                         : HospitalEmulatorDemoPage(
+                            hospitalDashboard: true,
                             fixedActor: session.role == AccountRole.admin
                                 ? 'admin'
                                 : session.hospitalId,

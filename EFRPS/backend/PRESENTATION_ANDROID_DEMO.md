@@ -765,3 +765,27 @@ No new physical-device/emulator/provider evidence is claimed. Phone checks
 remain pending and hardware is paused. The [canonical dashboard record](AUTHENTICATED_EMERGENCY_ANDROID_DEMO.md#readable-caretaker-dashboard--2026-11-12)
 records exact behavior, evidence and an optional existing-incident phone check.
 Next planned work is Hospital/Admin readability; it has not started.
+
+### Readable Hospital/Admin flow — 2026-11-12
+
+The authenticated Hospital inbox now prioritizes response status and readable
+saved times; case/run/Hospital references are in **Case details**. Opening still
+rechecks the exact selected run. The case view puts permitted response actions
+and current incident Maps access before raw references/history. Hospital-reported
+dispatch remains distinct from vehicle arrival. Existing backend assignment,
+role/binding, mutation, quiet-refresh and independent-login rules are retained.
+Admin gets a prominent Registration approvals entry, without manual assignment
+or Hospital response controls. Pending registrations appear before reviewed
+registrations, with clear approval/availability controls and collapsed ID/
+coordinates. A confirmed stale-display issue is fixed: failed directory reads
+now clear previous cards before the existing explicit reload.
+
+Eight distinct focused mocked Flutter checks passed across focused runs;
+scoped analysis is clean. One presentation APK build and offline metadata
+inspection completed. SHA-256:
+`8e11540c3c0b1820b9b69c9c497f29e0c3d9ec148f3e32a8f209bcec4ba24659`.
+No new physical-device, emulator, GPS or provider evidence is claimed. Hardware
+is paused and this APK's phone checks remain pending. The [canonical flow record](AUTHENTICATED_HOSPITAL_ADMIN_DEMO.md#readable-hospitaladmin-flow--2026-11-12)
+records behavior, focused evidence and limits. The three dashboard readability
+passes are implemented. Next planned work is one consolidated final-APK
+recorded/fake software rehearsal; it has not been performed here.

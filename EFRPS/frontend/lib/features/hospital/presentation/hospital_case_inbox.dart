@@ -145,6 +145,7 @@ class _HospitalCaseInboxState extends State<HospitalCaseInbox> {
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => HospitalEmulatorDemoPage(
+          hospitalDashboard: true,
           fixedActor: _admin ? 'admin' : widget.account.hospitalId,
           accountLabel: _admin
               ? 'Signed-in role: Admin'
@@ -160,12 +161,20 @@ class _HospitalCaseInboxState extends State<HospitalCaseInbox> {
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => HospitalEmulatorDirectoryPage(
+          readable: true,
           send: (body) =>
               _request(Map<String, Object?>.from(body)..remove('actor')),
         ),
       ),
     );
     if (mounted) await _load();
+  }
+
+  String _time(String value) {
+    final time = DateTime.tryParse(value)?.toLocal();
+    if (time == null) return 'Time unavailable';
+    final labels = MaterialLocalizations.of(context);
+    return '${labels.formatCompactDate(time)} ${labels.formatTimeOfDay(TimeOfDay.fromDateTime(time), alwaysUse24HourFormat: true)}';
   }
 
   @override
@@ -182,9 +191,32 @@ class _HospitalCaseInboxState extends State<HospitalCaseInbox> {
               : 'Signed-in hospital: ${widget.account.hospitalName}',
         ),
         if (_admin)
-          OutlinedButton(
-            onPressed: _directory,
-            child: const Text('Manage hospital registrations'),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Registration approvals',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const Text(
+                    'Review pending registrations and control approved Hospital availability.',
+                  ),
+                  FilledButton.icon(
+                    onPressed: _directory,
+                    icon: const Icon(Icons.fact_check_outlined),
+                    label: const Text('Manage hospital registrations'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        if (_error == null && (!_busy || _cases.isNotEmpty))
+          Text(
+            '${_cases.length} emergencies shown',
+            style: Theme.of(context).textTheme.titleMedium,
           ),
         OutlinedButton(
           onPressed: _busy ? null : _load,
@@ -197,14 +229,15 @@ class _HospitalCaseInboxState extends State<HospitalCaseInbox> {
         for (final row in _cases)
           Card(
             child: Padding(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.all(16),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  SelectableText('Incident: ${row['incidentId']}'),
                   if (_admin)
                     Text(
-                      'Assigned hospital: ${row['assignedHospital'] ?? 'Unassigned'}',
+                      row['assignedHospital'] == null
+                          ? 'Hospital not assigned'
+                          : 'Hospital assigned',
                     ),
                   Text(
                     row['dispatchedAt'] != null
@@ -214,10 +247,46 @@ class _HospitalCaseInboxState extends State<HospitalCaseInbox> {
                         : row['acknowledgedAt'] != null
                         ? 'Acknowledged'
                         : 'Awaiting response',
+                    style: Theme.of(context).textTheme.titleLarge,
                   ),
+                  if (row['dispatchedAt'] != null)
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Dispatch reported: ${_time(row['dispatchedAt'] as String)}',
+                        ),
+                        const Text(
+                          'Hospital-reported; vehicle arrival is unconfirmed.',
+                        ),
+                      ],
+                    )
+                  else if (row['preparingAt'] != null)
+                    Text(
+                      'Response saved: ${_time(row['preparingAt'] as String)}',
+                    )
+                  else if (row['acknowledgedAt'] != null)
+                    Text(
+                      'Acknowledged: ${_time(row['acknowledgedAt'] as String)}',
+                    ),
                   FilledButton(
                     onPressed: () => _open(row),
                     child: const Text('Open emergency'),
+                  ),
+                  ExpansionTile(
+                    key: ValueKey(
+                      'hospital-inbox-${widget.account.uid}-${row['runId']}',
+                    ),
+                    title: const Text('Case details'),
+                    expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SelectableText('Incident: ${row['incidentId']}'),
+                      SelectableText('Session run: ${row['runId']}'),
+                      if (row['assignedHospital'] != null)
+                        SelectableText(
+                          'Hospital ID: ${row['assignedHospital']}',
+                        ),
+                    ],
                   ),
                 ],
               ),
