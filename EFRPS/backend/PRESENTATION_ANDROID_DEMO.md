@@ -811,3 +811,31 @@ No new installation, live provider/emulator operation or physical recovery
 result is claimed. Hardware remains paused. Next is the user-run paired APK
 installation, identified 18275 restart, and explicit fresh recorded/fake
 session preparation. Emulator 8280 and other services/data stay intact.
+
+### Recorded/fake presentation rehearsal completed — 2026-11-12
+
+The user's prepared-screen screenshot identifies run
+`72bbcf1010f749a8adf95d4c4258a1c9`, incident
+`b1d389e6c1c819898ee3d46b43c9e5e105e8747de48e816afebb6f8b11903d49`.
+They supplied matching local-emulator outputs: triggered, locked_phone,
+captured, Hospital A (`hreg-submit-1793979424862684`), acknowledgement and
+preparing timestamps, and ambulance_dispatched at
+`2026-11-12T18:02:05.365318Z`. Fake push and fake email both report accepted
+for that same incident. The user confirmed the matching incident, Hospital A
+and dispatch timestamp on both Caretaker and Patient screens and confirmed
+the recorded replay label. This closes the scoped final recorded/fake phone
+rehearsal; the [canonical result](AUTHENTICATED_PATIENT_MONITORING_DEMO.md#recordedfake-phone-rehearsal-result--2026-11-12)
+separates screenshots, user-supplied emulator output and user-reported UI checks.
+
+No new real notification/email receipt, physical sensor detection, ambulance
+arrival, independent model audit or new restart/Maps accuracy check is claimed.
+The earlier b2db2882bf484c2385dd9b681cfb2bde attempt retains its Hospital
+response result and refused fake attempts; supplied timestamps place both
+delivery attempts beyond five minutes. It is not relabeled as fully passed.
+The prior no-acceptance run also remains separate. Existing tests/analysis/
+recovery APK evidence are reused for this documentation-only checkpoint.
+Services, saved data and unrelated work are preserved; hardware remains paused.
+
+Next planned work: current-mode five-window CMD instructions and a read-only
+current-run lookup, with setup completed before fresh preparation. It has not
+started here; the completed rehearsal does not require another APK build.

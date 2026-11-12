@@ -1085,3 +1085,84 @@ backend to load the new renewal guard, and keep the recorded/fake worker running
 Reopen the inspected ended run and explicitly prepare the next demo session;
 verify the new recorded label and run before starting monitoring. Recovery and
 the restarted full rehearsal are pending, not passed by these fake tests.
+
+## Recorded/fake phone rehearsal result — 2026-11-12
+
+The user reported installing the paired recovery APK and pasted the restarted
+18275 backend readiness line. A subsequent screenshot showed the new prepared
+run `b2db2882bf484c2385dd9b681cfb2bde`, incident
+`5fa3929711aed8387fb78df65d81dd5cb43b94b0bcb69ae01e8b623974a6652e`.
+That new identity supports the explicit fresh-session recovery journey after
+the preceding expired/no-acceptance run; no old incident was repurposed as the
+new result. Screenshot support is for the displayed prepared identity, not
+the actual button sequence or every backend precondition.
+
+### Earlier delivery-expired attempt remains separate
+
+For b2db2882bf484c2385dd9b681cfb2bde the user supplied captured/locked_phone
+and Hospital A assignment, with acknowledgement at 14:39:37.106660Z,
+preparing at 14:39:55.947336Z and reported dispatch at 14:40:01.077857Z UTC.
+Both fake channel attempts were refused. Their later timestamp inspection
+showed alert creation at 14:32:59.564598Z and emergency completion at
+14:32:59.089000Z; push was attempted at 14:38:34.454746Z and email at
+14:38:34.750135Z, all on 2026-11-12. Both attempts were outside their existing
+five-minute delivery age bounds. This establishes the expired timing, not an
+audit ruling out every other preflight failure. The old refused attempts were
+not reported retried or deleted. Hospital response evidence for this attempt
+does not make its fake-delivery portion a pass.
+
+### Completed fresh rehearsal
+
+The next supplied screenshot shows a distinct prepared run:
+
+- Run: `72bbcf1010f749a8adf95d4c4258a1c9`.
+- Incident: `b1d389e6c1c819898ee3d46b43c9e5e105e8747de48e816afebb6f8b11903d49`.
+- Patient: `z85trbZrttQTJX1PVNjvM556r2m1`.
+- Caretaker: `bWjyfEbwrdUZcqE7Rm1831NcXA12`.
+- Link: `rel_applink_929e9eb4975543c895c1657a89e7f900`.
+
+User-supplied local-emulator inspection for this run reports:
+
+- monitoringStatus=triggered; monitoringLocationSource=locked_phone;
+  locationStatus=captured.
+- assignedHospital=`hreg-submit-1793979424862684` (Hospital A).
+- acknowledgedAt=`2026-11-12T18:02:02.187994Z`.
+- preparingAt=`2026-11-12T18:02:03.977198Z`.
+- dispatchedAt=`2026-11-12T18:02:05.365318Z`;
+  dispatchStatus=ambulance_dispatched.
+- monitoringLocationStatus=unavailable; monitoringSessionExpired=False at
+  inspection. Current monitoring health is separate from the saved captured
+  incident fix and reported Hospital response; no cause of health loss is
+  established by this output.
+
+The matching --inspect-auto output reports that same incident with push
+status=accepted delivery=fake and email status=accepted delivery=fake.
+These are the worker's local fake-attempt results, not FCM/SMTP acceptance or
+Android/inbox receipt. The user then explicitly confirmed that Caretaker and
+Patient screens both matched the incident, Hospital A and dispatch timestamp,
+and that the recorded replay label was present. Those final screen/label
+comparisons are user-reported, without a new matching response-screen screenshot.
+The earlier screenshot supports only the prepared run/incident/account/link.
+The agent did not operate the phone or query the live emulator independently.
+
+This closes the requested recorded/fake presentation rehearsal: one prepared
+app session, locked-phone incident location, assigned Hospital response, fake
+push/email outcomes and matching Patient/Caretaker saved views. It does not
+establish a physical IMU fall, fresh independent model/provenance audit,
+production relationship authority, new real notification/email receipt,
+ambulance movement/arrival, fresh Maps-pin accuracy, or close/reopen/reboot
+persistence for this particular run. Roles/links/bindings/incidents remain
+local emulator fixtures. Earlier physical/live and automated checks retain
+their original evidence boundaries; the earlier unsuccessful runs remain so.
+
+This checkpoint changes documentation only. Existing focused tests, clean
+analysis and recovery APK build evidence are reused without rerunning suites
+or rebuilding. No credential read, provider request, emulator write/reset,
+service restart, deployment, billing/IAM or phone action was performed by the
+agent. Unrelated local changes and saved data are preserved; hardware is paused.
+
+Next planned boundary is to update the daily CMD guide for the current five
+windows/app-prepared recorded worker and provide a read-only current-run lookup,
+so the next rehearsal uses the actual run without a typed placeholder. Setup
+must finish before fresh preparation and the five-minute delivery window.
+That tooling/runbook improvement has not started in this checkpoint.
