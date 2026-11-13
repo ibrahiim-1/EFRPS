@@ -1,5 +1,51 @@
 # Live IMU bring-up
 
+## Physical identity checkpoint — 2026-11-13
+
+Hardware work is resumed by the user; cloud migration is deferred. The user
+reports soldered headers, breadboard/jumper assembly, selected COM13 and USB
+CDC On Boot enabled on the ESP32C3 Dev Module. Their repeated Serial Monitor
+output is `Sensor responds at 0x68` and `WHO_AM_I = 0x70`. This is user-reported
+physical I2C/identity evidence, not an agent-observed measurement or silicon
+authenticity verification. It matches the MPU-6500 documented identity; the
+earlier module silkscreen `MPU-92.65` does not establish an MPU-9250 or an
+available magnetometer. No sensor replacement is justified by identity alone.
+
+Reference: InvenSense RM-MPU-6500A-00 revision 2.1, sections 4.6, 4.7,
+4.22, 4.24 and 4.38, manufacturer-authored
+[register map (distributor-hosted copy)](https://www.ic-components.jp/files/5b/MPU-6500.pdf).
+
+`hardware/EFRPS_MPU6500_Bench/EFRPS_MPU6500_Bench.ino` is the next bench
+diagnostic. It requires identity 0x70 at address 0x68, SDA GPIO4/SCL GPIO5,
+3.3 V wiring, and prints at 115200 baud. It verifies configuration readbacks
+before interpreting a 14-byte six-axis burst, skips the temperature word,
+and reports acquisition failures instead of substituting samples. Ranges are
+explicitly +/-4 g and +/-500 degrees/second. Output is chip-frame acceleration
+including gravity in g, gyro in degrees/second and acceleration magnitude,
+approximately twice/second, without calibration. It does not emit the capture
+contract below: no 200 Hz timing, body-frame transform, rad/s stream, model,
+network, alert, or emergency integration is claimed.
+
+Manual next boundary: open this separate sketch in Arduino IDE, upload,
+then collect 5-10 stationary lines on a nonconductive surface, followed by
+gentle tilts. Expected magnitude is approximately 1 g at rest (not a precise
+calibration acceptance gate), with low, potentially biased gyro values.
+Which acceleration component carries gravity depends on the actual pose.
+Do not drop the assembly or attempt a person-fall test. Physical six-axis
+readings, calibration, body-axis mapping and timed 200 Hz captures remain
+pending. Existing emulator data/services and app/provider flows are untouched.
+
+Focused automated evidence: Arduino CLI compile succeeded with the already
+installed Espressif core 3.3.12, FQBN `esp32:esp32:esp32c3:CDCOnBoot=cdc`.
+Build reports 323486 bytes program / 15172 bytes global memory. The sandbox
+toolchain launch initially failed with a Windows DLL relocation error; the
+same local compile outside the sandbox passed. No board access/upload, package
+installation, physical six-axis check, Python/Flutter suite or APK build was
+performed. Only the source and this note belong to the checkpoint; generated
+firmware/build outputs remain outside the repository.
+
+## Next stage — timed body-frame capture
+
 Use this bench check before connecting the sensor to inference. The board
 or its adapter must emit the six channels in the locked body frame: +X
 toward the patient's right, +Y down, and +Z forward at the waist or lower
