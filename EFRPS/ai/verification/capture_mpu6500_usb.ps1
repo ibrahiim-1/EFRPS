@@ -1,8 +1,16 @@
+[CmdletBinding(DefaultParameterSetName = 'Calibration')]
 param(
     [Parameter(Mandatory = $true)]
     [ValidatePattern('^COM[1-9][0-9]*$')][string]$Port,
     [Parameter(Mandatory = $true)][string]$Python,
-    [string]$OutputDirectory = (Join-Path $env:LOCALAPPDATA 'EFRPS\imu-captures')
+    [string]$OutputDirectory = (Join-Path $env:LOCALAPPDATA 'EFRPS\imu-captures'),
+    [Parameter(Mandatory = $true, ParameterSetName = 'Pose')]
+    [Parameter(Mandatory = $true, ParameterSetName = 'Turn')]
+    [string]$CalibrationFile,
+    [Parameter(Mandatory = $true, ParameterSetName = 'Pose')]
+    [ValidateSet('x-up', 'x-down', 'y-up', 'y-down', 'z-up', 'z-down')][string]$Pose,
+    [Parameter(Mandatory = $true, ParameterSetName = 'Turn')]
+    [ValidateSet('x-positive', 'x-negative', 'y-positive', 'y-negative', 'z-positive', 'z-negative')][string]$Turn
 )
 
 $ErrorActionPreference = 'Stop'
@@ -21,7 +29,7 @@ function Read-MpuLine($Connection, $Deadline) {
     throw 'Capture timeout. Keep the partial file; check cable/firmware/port.'
 }
 
-function Receive-MpuCapture($Connection, $Writer) {
+function Receive-MpuCapture($Connection, $Writer, [string]$TurnSelection = '') {
     $meta = '#EFRPS_MPU6500_USB_V1 who=0x70 frame=chip acc=g gyro=rad_s rate=200 range_g=4 range_dps=500'
     $header = 'seq,t_us,chip_acc_x_g,chip_acc_y_g,chip_acc_z_g,chip_gyro_x_rad_s,chip_gyro_y_rad_s,chip_gyro_z_rad_s'
     $deadline = [System.Diagnostics.Stopwatch]::StartNew()
@@ -34,7 +42,10 @@ function Receive-MpuCapture($Connection, $Writer) {
     if ((Read-MpuLine $Connection $deadline) -cne $header) { throw 'Wrong capture header.' }
     $Writer.WriteLine($meta)
     $Writer.WriteLine($header)
+    if ($TurnSelection) { Write-Host 'HOLD STILL: wait for TURN NOW (first 2 seconds).' }
     for ($rows = 0; $rows -lt 2400; $rows++) {
+        if ($TurnSelection -and $rows -eq 400) { Write-Host "TURN NOW: $TurnSelection, one slow 90-degree turn; do not turn back." }
+        if ($TurnSelection -and $rows -eq 1800) { Write-Host 'STOP: keep the final pose still until capture finishes.' }
         $line = Read-MpuLine $Connection $deadline
         if ($line -cnotmatch '^\d+,\d+(,-?\d+\.\d{6}){6}$') { throw 'Invalid or incomplete sample line.' }
         if ([long]($line.Split(',')[0]) -ne $rows) { throw 'Dropped, duplicated or reset sample sequence.' }
@@ -47,9 +58,23 @@ function Receive-MpuCapture($Connection, $Writer) {
 # Explicit user-run acquisition only. Tests load the functions without executing this block.
 $pythonPath = (Get-Item -LiteralPath $Python).FullName
 if ([System.IO.Path]::GetExtension($pythonPath) -ine '.exe') { throw 'Supply the Python executable path.' }
+$mode = $PSCmdlet.ParameterSetName
+$Pose = "$Pose".ToLowerInvariant()
+$Turn = "$Turn".ToLowerInvariant()
+if ($mode -ne 'Calibration') {
+    # Fail before serial construction/open if the stationary source is invalid.
+    $CalibrationFile = (Get-Item -LiteralPath $CalibrationFile).FullName
+    Push-Location (Join-Path $PSScriptRoot '..\..')
+    try {
+        $preflight = & $pythonPath -m ai.verification.check_mpu6500_pose_turn --calibration $CalibrationFile --validate-calibration
+        if ($LASTEXITCODE -ne 0) { throw 'Stationary calibration preflight failed; no capture started.' }
+    } finally { Pop-Location }
+    $fixedSource = $preflight | ConvertFrom-Json
+}
 $directory = [System.IO.Path]::GetFullPath($OutputDirectory)
 [System.IO.Directory]::CreateDirectory($directory) | Out-Null
 $name = 'mpu6500-' + [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0, 8)
+if ($mode -ne 'Calibration') { $name += '-' + ($Pose + $Turn) }
 $rawPath = Join-Path $directory ($name + '.csv')
 $partialPath = Join-Path $directory ($name + '.partial.csv')
 $serial = [System.IO.Ports.SerialPort]::new($Port, 460800)
@@ -61,13 +86,21 @@ $writer = $null
 try {
     $file = [System.IO.File]::Open($partialPath, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write)
     try { $writer = [System.IO.StreamWriter]::new($file) } catch { $file.Dispose(); throw }
-    Write-Host 'Close Arduino Serial Monitor. Keep the board completely STILL for this whole capture.'
+    if ($mode -eq 'Turn') {
+        Write-Host "Close Serial Monitor. Same physical sensor, fixed saved bias; selected turn: $Turn"
+    } else {
+        Write-Host 'Close Arduino Serial Monitor. Keep the board completely STILL for this whole capture.'
+    }
     $serial.Open()
     Start-Sleep -Milliseconds 2500
     $serial.DiscardInBuffer()
-    Write-Host 'Capturing about 12 seconds: warm-up, gyro bias, then independent stillness check.'
+    if ($mode -eq 'Calibration') {
+        Write-Host 'Capturing about 12 seconds: warm-up, gyro bias, then independent stillness check.'
+    } else {
+        Write-Host "Capturing about 12 seconds: $mode chip-frame check; saved bias only, no movement refit."
+    }
     $serial.WriteLine('CAPTURE')
-    $rows = Receive-MpuCapture $serial $writer
+    $rows = Receive-MpuCapture $serial $writer $Turn
 } catch {
     Write-Host "partial_capture=$partialPath"
     throw
@@ -79,7 +112,13 @@ try {
 Write-Host "capture_rows=$rows raw_capture=$rawPath"
 Push-Location (Join-Path $PSScriptRoot '..\..')
 try {
-    & $pythonPath -m ai.verification.calibrate_mpu6500_capture $rawPath
+    if ($mode -eq 'Calibration') {
+        & $pythonPath -m ai.verification.calibrate_mpu6500_capture $rawPath
+    } else {
+        $selection = @('--pose', $Pose)
+        if ($mode -eq 'Turn') { $selection = @('--turn', $Turn) }
+        & $pythonPath -m ai.verification.check_mpu6500_pose_turn --capture $rawPath --calibration $CalibrationFile --expected-report-sha $fixedSource.report_sha256 --expected-raw-sha $fixedSource.raw_sha256 @selection
+    }
     $analysisExit = $LASTEXITCODE
 } finally { Pop-Location }
 exit $analysisExit

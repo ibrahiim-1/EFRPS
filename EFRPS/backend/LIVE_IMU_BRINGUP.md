@@ -220,6 +220,115 @@ explicit stationary calibration without re-fitting gyro bias during turns.
 That mode and a verified final mounting-to-body transform are still pending;
 keep wiring/current firmware unchanged until the next capture steps are supplied.
 
+## Fixed-bias chip pose/turn mode — 2026-11-13
+
+The existing `capture_mpu6500_usb.ps1` now has mutually exclusive Calibration,
+Pose and Turn parameter sets. The unchanged original command still performs
+stationary bias estimation. Pose/Turn require an explicit `-CalibrationFile`
+and exactly one `-Pose` or `-Turn`; no new firmware/upload is needed. They use
+the same 2400-row, chip-frame, 200 Hz acquisition protocol as the successful
+physical stationary capture. Firmware and its previous compile are reused.
+
+`ai.runtime.mpu6500_pose_turn.load_fixed_bias` verifies the selected passed
+stationary report against its sibling ORIGINAL stationary raw recording. It
+does not follow an arbitrary report raw_file path or fit any movement data.
+The report must match the recomputed stationary checks, units, frame and bias.
+The applied bias is the exact tuple in that verified saved report. SHA256s of
+both stationary files are recorded and pinned before serial open; changed
+sources during capture refuse analysis. A missing/refused/tampered source
+fails preflight before a serial port is constructed/opened. Same physical
+sensor and appropriate temperature are operator assumptions, not established
+by the common WHO_AM_I value. Stale bias causes rest gates to refuse rather
+than adapting it silently. No source report/recording is modified.
+
+Pose names are chip x/y/z-up/down: the positive chip arrow points toward the
+ceiling/floor respectively. The first 400 rows allow settling, then the
+remaining rows must match the expected signed gravity vector (per-channel
+RMS error <=0.2 g), plausible stillness and fixed-bias gyro RMS <=0.5 deg/s.
+Acceleration includes gravity and is never zeroed/remapped. Turn names are
+chip x/y/z-positive/negative. Positive means the right-hand rule around the
+positive chip arrow, not an arbitrary screen clockwise direction.
+
+Turn cues are tied to received sample sequence: HOLD STILL for the first
+400 rows (~2 s), TURN NOW for rows 400..1799 (~7 s), STOP/hold final pose for
+the final 600 rows (~3 s). Make one slow approximately 90-degree turn without
+returning during the recording. Initial/final rest checks use the saved bias
+and never estimate/subtract a new baseline. Trapezoidal integration uses all
+device acquisition intervals and the fixed-bias gyro values; requested signed
+angle must be 1.1..2.1 radians, off-axis angles <=0.45 radians. Near full-scale
+acceleration/gyro, invalid timing/sequences, wrong sign/axis, wrong angle or
+unstable rests refuse. These are coarse bench gates, not precise scale,
+thermal, clinical or model-accuracy validation. A single capture cannot
+establish all three axes/signs or the final housing-to-body transform.
+
+Every run preserves its raw data and writes a separate `.pose-turn.json`;
+passed runs also write `.pose-turn-corrected.csv`, explicitly chip-frame with
+unchanged acquisition timestamps, sequences and acceleration. No existing
+outputs are overwritten; partial captures and relabeling the stationary source
+as a fresh pose/turn are refused. The checker does not invoke the canonical
+auto-baselining turn branch; it has a fixed-bias integrator instead.
+
+### First manual pose — easy Roman Urdu
+
+Wiring/current firmware wahi rakho; upload nahi chahiye. Arduino Serial Monitor
+aur Plotter close rakho. Sensor pehle wali flat position mein non-metal surface
+par rakho, jis mein Z takreeban +1 g aaya tha. Same physical sensor ki saved
+calibration explicitly select karo; CMD mein alag lines par:
+
+```cmd
+cd /d "D:\BAHRIA\SEMESTER #07\Project - 1\EFRPS"
+set "EFRPS_IMU_CALIBRATION=C:\Users\muham\AppData\Local\EFRPS\imu-captures\mpu6500-20261113-103736-975c0e78.calibration.json"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "ai\verification\capture_mpu6500_usb.ps1" -Port COM13 -Python "C:\Users\muham\AppData\Local\Programs\Python\Python311\python.exe" -CalibrationFile "%EFRPS_IMU_CALIBRATION%" -Pose z-up
+```
+
+Takreeban 15 seconds bilkul still rakho. `pose_turn_check`, `selection`,
+`reason`, `timing_ok` aur `mean_acc_g` text bhejo; screenshot nahi chahiye.
+Ek pose ka pass baqi directions ko pass nahi karta. Same command mein `-Pose`
+ko x-up, x-down, y-up, y-down, z-down se replace karke respective positive chip
+arrow ceiling/floor ki taraf rakhna hoga. Wires ko mat kheencho; assembly ko
+nonconductive support do, exposed pins ko metal par mat rakho. Mechanical
+orientation clear na ho to pose guess karne ke bajaye placement clarify karo.
+
+### First turn after the z-up pose passes
+
+Sensor ka +Z arrow upar rahe. Upar se dekhte hue positive Z turn anti-clockwise
+hai. CMD mein `-Pose z-up` ki jagah `-Turn z-positive` use karo:
+
+```cmd
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "ai\verification\capture_mpu6500_usb.ps1" -Port COM13 -Python "C:\Users\muham\AppData\Local\Programs\Python\Python311\python.exe" -CalibrationFile "%EFRPS_IMU_CALIBRATION%" -Turn z-positive
+```
+
+HOLD STILL par na hilaao. TURN NOW par sirf ek slow 90-degree turn karo, phir
+usi final position mein ruk jao; wapas mat ghumao. STOP ke baad result aane tak
+still rakho. `integrated_gyro_rad` mein Z approximately +1.57 expected hai.
+X/Y turn directions unke positive chip arrows aur right-hand rule se define
+hoti hain; all directions are supported, not yet physically evidenced.
+
+Focused verification: four new offline Python tests passed across six static
+poses and six signed turns, fixed-bias preservation without movement refit,
+wrong axis/sign/angle, moving rests/range clipping/timing refusal, source
+tampering/snapshot changes, output preservation and failed/partial/unit cases.
+The Windows PowerShell syntax/fake-serial check passed six protocol/cue cases;
+parameter metadata exposes the three expected mutually exclusive modes.
+Only the affected Python check was repeated after adding range refusal, and
+PowerShell checks after its argument normalization; earlier unchanged suites
+and firmware/APK builds were not repeated.
+
+The new read-only preflight also accepted the user's saved stationary source:
+report SHA256 `f553bf8b944ab8149e9a04aea695341eb90491a5ad458458b42c57fa1fe78947`,
+raw SHA256 `c160baff97de1640655ab3494629e2f7f74f3cb1b7970a754aaef83e2ec74d16`,
+bias rad/s `[0.009327555, 0.026200667, 0.0170979]`. This is an offline source
+check only: the agent did not open a serial port, upload/reset hardware,
+capture a pose/turn or send alerts. Generated measurement files remain out
+of Git. No emulator/service/state, unrelated changes or credentials were
+changed/accessed; cloud work remains deferred.
+
+Implementation checkpoint closes this new capture/check mode. Next manual
+boundary is the first z-up capture, followed by z-positive turn and remaining
+pose/turn directions. Physical axis/sign validation, final mounting-to-body
+mapping and live model integration remain pending. Current calibration is
+bench-only; it does not make the app's sensor input model-ready automatically.
+
 ## Later stage — timed body-frame capture
 
 Use this bench check before connecting the sensor to inference. The board
