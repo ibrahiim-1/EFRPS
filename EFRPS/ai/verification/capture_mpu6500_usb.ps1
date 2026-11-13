@@ -59,8 +59,8 @@ function Receive-MpuCapture($Connection, $Writer, [string]$TurnSelection = '') {
 $pythonPath = (Get-Item -LiteralPath $Python).FullName
 if ([System.IO.Path]::GetExtension($pythonPath) -ine '.exe') { throw 'Supply the Python executable path.' }
 $mode = $PSCmdlet.ParameterSetName
-$Pose = "$Pose".ToLowerInvariant()
-$Turn = "$Turn".ToLowerInvariant()
+if ($mode -eq 'Pose') { $Pose = $Pose.ToLowerInvariant() }
+if ($mode -eq 'Turn') { $Turn = $Turn.ToLowerInvariant() }
 if ($mode -ne 'Calibration') {
     # Fail before serial construction/open if the stationary source is invalid.
     $CalibrationFile = (Get-Item -LiteralPath $CalibrationFile).FullName

@@ -329,6 +329,34 @@ pose/turn directions. Physical axis/sign validation, final mounting-to-body
 mapping and live model integration remain pending. Current calibration is
 bench-only; it does not make the app's sensor input model-ready automatically.
 
+## Pose/Turn parameter-normalization correction — 2026-11-13
+
+The user's first `-Pose z-up` command failed with ValidateSetFailure for the
+unused Turn variable. The script normalized BOTH validated variables before
+preflight; assigning an empty value to the unused ValidateSet variable causes
+PowerShell to reject the assignment. The reciprocal error would affect Turn,
+and the default Calibration mode also tried to assign unused selectors.
+This is a confirmed script defect, not a sensor/wiring/calibration failure;
+the failing statements precede calibration reads, output creation and serial
+construction/open. No physical pose result is established by this failed run.
+
+Fix: normalize only the selector belonging to the active parameter set.
+Added regression probes execute the production AST's actual parameter block
+and normalization statements in isolation for Pose, Turn, Calibration and
+mixed-case Pose/Turn inputs, excluding all file/Python/serial/capture code.
+The new probe reproduced the exact unused-Turn failure before the fix; all
+five cases pass after it. The same focused PowerShell check also passes the
+existing six fake-serial protocol/cue cases. Earlier tests covered metadata
+and reader functions but missed these validated variable assignments in main.
+Python analysis, fixed bias and acquisition firmware are unchanged, so no
+Python suite, firmware compile, APK build or hardware operation was repeated.
+
+User next boundary: close Serial Monitor/Plotter, keep the original flat
+z-up pose still, and rerun the same documented command with the same explicit
+stationary calibration. No upload, rewiring, reset or new calibration is needed.
+Physical pose/turn results remain pending. Original measurement files, local
+services, emulator state and unrelated changes remain preserved.
+
 ## Later stage — timed body-frame capture
 
 Use this bench check before connecting the sensor to inference. The board

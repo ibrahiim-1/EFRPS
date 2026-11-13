@@ -4,6 +4,30 @@ $tokens = $null
 $errors = $null
 $ast = [System.Management.Automation.Language.Parser]::ParseFile($scriptPath, [ref]$tokens, [ref]$errors)
 if ($errors.Count) { throw 'Capture script syntax errors.' }
+# Exercise the actual parameter declarations and mode-normalization statements.
+# Deliberately exclude all filesystem, Python, serial construction/open and capture code.
+$attributes = ($ast.ParamBlock.Attributes | ForEach-Object { $_.Extent.Text }) -join "`n"
+$modeStatements = ($ast.EndBlock.Statements | Where-Object {
+    $_.Extent.Text -match '^\$mode\s*=|ToLowerInvariant'
+} | ForEach-Object { $_.Extent.Text }) -join "`n"
+$probe = [scriptblock]::Create($attributes + "`n" + $ast.ParamBlock.Extent.Text + "`n" + $modeStatements + @'
+
+[pscustomobject]@{ Mode = $mode; Pose = $Pose; Turn = $Turn }
+'@)
+foreach ($case in @(
+    @{ Mode='Pose'; Pose='z-up'; Turn='' },
+    @{ Mode='Turn'; Pose=''; Turn='z-positive' },
+    @{ Mode='Calibration'; Pose=''; Turn='' },
+    @{ Mode='Pose'; Pose='Z-UP'; Turn='' },
+    @{ Mode='Turn'; Pose=''; Turn='Z-POSITIVE' }
+)) {
+    $arguments = @{ Port='COM13'; Python='not-opened.exe' }
+    if ($case.Mode -eq 'Pose') { $arguments.Pose=$case.Pose; $arguments.CalibrationFile='not-read.json' }
+    if ($case.Mode -eq 'Turn') { $arguments.Turn=$case.Turn; $arguments.CalibrationFile='not-read.json' }
+    $result = & $probe @arguments
+    if ($result.Mode -cne $case.Mode -or "$($result.Pose)" -cne $case.Pose.ToLowerInvariant() -or
+        "$($result.Turn)" -cne $case.Turn.ToLowerInvariant()) { throw 'Mode binding/normalization mismatch.' }
+}
 # Evaluate only the two reviewed reader functions, never the serial/open/main block.
 $definitions = $ast.FindAll({param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst]}, $true)
 foreach ($definition in $definitions) { Invoke-Expression $definition.Extent.Text }
@@ -42,4 +66,4 @@ foreach ($scenario in @('success', 'turn_cues', 'reset_sequence', 'board_error',
     } elseif (-not $failed) { throw "Invalid capture accepted: $scenario" }
     $writer.Dispose()
 }
-Write-Output 'PASS six fake-serial protocol/cue cases and PowerShell syntax; no device opened'
+Write-Output 'PASS five real mode-binding/normalization cases and six fake-serial protocol/cue cases; no device opened'
