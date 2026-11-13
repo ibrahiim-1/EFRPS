@@ -184,6 +184,42 @@ file-based six-pose/turn checks and explicit final mounting-to-body mapping
 precede model integration. Raw/model ranges may need a separately justified
 change before dynamic fall use. Cloud migration remains deferred.
 
+## Physical USB gyro-bias result — 2026-11-13
+
+User-run capture `mpu6500-20261113-103736-975c0e78.csv` reports 2400 rows,
+`gyro_calibration=passed frame=chip not_model_ready`, measured rate 200.05 Hz
+and `timing_ok=True`. Reported gyro bias (chip X/Y/Z) is
+0.5344 / 1.5012 / 0.9796 degrees/second. This is physical acquisition performed
+by the user; the agent did not upload firmware or open the serial port.
+
+The agent subsequently read the saved raw CSV/report/corrected file locally
+and recomputed calibration in memory without changing them. The existing
+offline analyzer returned passed; all recomputed report fields matched the
+saved JSON, and all 1000 corrected holdout rows matched the saved corrected
+CSV (including original sequences, acquisition timestamps and acceleration).
+Raw SHA256: `c160baff97de1640655ab3494629e2f7f74f3cb1b7970a754aaef83e2ec74d16`.
+The saved report shows 11.992 device seconds, intervals 4.0-5.0 ms, zero
+sequence errors and zero abnormal intervals. Corrected holdout gyro RMS is
+approximately 0.0407 / 0.0525 / 0.0494 degrees/second. This is an offline
+cross-check of new user-acquired files, not an independent live measurement.
+Actual stillness remains operator-established; the generic timing report's
+`physical_check=not_run` means no canonical body-pose/turn check was requested,
+not that the separate chip-frame stationary bias/holdout check was skipped.
+
+This closes the requested first stationary USB capture and measured gyro-bias
+bench check. It does not calibrate acceleration scale, verify every axis/sign,
+lock the body mapping, establish thermal drift/gyro scale accuracy or connect
+physical input to inference. The correction is in the saved holdout file;
+sensor registers/future captures are not permanently bias-corrected.
+
+Documentation-only checkpoint: reuse prior focused tests/firmware compilation;
+no suites or builds repeated. Generated captures/reports remain outside Git;
+unrelated work, emulator data and services are preserved, cloud remains deferred.
+Next planned implementation is file-based pose/turn acquisition using this
+explicit stationary calibration without re-fitting gyro bias during turns.
+That mode and a verified final mounting-to-body transform are still pending;
+keep wiring/current firmware unchanged until the next capture steps are supplied.
+
 ## Later stage — timed body-frame capture
 
 Use this bench check before connecting the sensor to inference. The board
