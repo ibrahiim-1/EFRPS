@@ -69,6 +69,35 @@ accelerometer bias. Calibration, all-axis/sign checks, measured 200 Hz timing,
 body-frame mapping and live model integration remain pending. Cloud work is
 deferred and unrelated local changes/saved data remain preserved.
 
+## One-direction tilt and return — 2026-11-13
+
+The user supplied one Serial Monitor screenshot and reports that it covers
+one direction of tilt; obtaining further screenshots is difficult because
+output autoscrolls. The visible tilted segment is approximately X=-0.69..-0.72 g,
+Y=0.04 g, Z=0.62..0.66 g, total_g=0.949..0.954. Later lines return near the
+earlier baseline (X=0.09, Y=0.06, Z=0.98 g, total_g about 0.99). Gyro Y changes
+during the transition, including values around -17 degrees/second. These are
+visual observations from displayed diagnostic output, not a timed raw capture.
+They are consistent with the reported tilt/return and gravity redistributing
+between chip X/Z. They do not establish the exact angle, a pure-axis turn,
+gyro integration accuracy, all-axis signs or clinical/model accuracy.
+
+The lower tilted magnitude (~0.95 g versus ~0.99 g near flat) remains a
+calibration/pose measurement question; motion, offsets and scale have not
+been separated. Do not declare precision calibration passed or derive an
+offset correction from this screenshot. Only one direction is evidenced;
+the second tilt and full orientation checks remain unperformed.
+
+This documentation-only checkpoint reuses the prior bench-sketch compile,
+with no new tests/build, device, service or provider operation. Next planned
+work is measured gyro bias and file-based USB sample capture, with an explicit
+chip-to-body axis mapping before the existing body-frame checker/model path.
+This replaces screenshot collection for quantitative checks. The existing
+CSV capture helper requires a matching CSV firmware header; it cannot capture
+the current human-readable bench output as the model contract. Keep current
+firmware until that next implementation is supplied. Hardware connection is
+resumed; cloud migration stays deferred and existing state is preserved.
+
 ## Later stage — timed body-frame capture
 
 Use this bench check before connecting the sensor to inference. The board
