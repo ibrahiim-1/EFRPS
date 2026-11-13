@@ -98,6 +98,92 @@ the current human-readable bench output as the model contract. Keep current
 firmware until that next implementation is supplied. Hardware connection is
 resumed; cloud migration stays deferred and existing state is preserved.
 
+## USB gyro-bias calibration and automatic capture — 2026-11-13
+
+Implemented a separate bounded acquisition sketch:
+`hardware/EFRPS_MPU6500_USB/EFRPS_MPU6500_USB.ino`. The existing human-readable
+bench sketch and old canonical/body-frame capture tool are preserved.
+SDA=GPIO4/SCL=GPIO5, I2C=400 kHz, serial=460800 baud, required WHO_AM_I=0x70,
+acceleration range +/-4 g and gyro range +/-500 degrees/second. Each explicit
+`CAPTURE` command rechecks identity/configuration readback and requests 2400
+new data-ready acquisitions at a configured 200 Hz. Data-ready is polled; no
+extra INT wire is required. A missing read/data-ready event or failed serial
+write aborts without invented replacement samples or automatic resume.
+
+The monotonic 64-bit `esp_timer_get_time` value is taken immediately before
+each burst read; it is an acquisition timestamp, not a sensor-internal sample
+timestamp, USB-arrival clock or seq-times-period value. Missed/coalesced sensor
+events can occur during scheduling/transport stalls; measured timestamp gaps
+must pass the host's timing check and are never repaired in this tool.
+CSV metadata/header explicitly say chip frame, g (including gravity) and rad/s.
+No chip/body transform or canonical model input is implied.
+
+The Windows `ai/verification/capture_mpu6500_usb.ps1` uses built-in .NET serial
+support (no pyserial installation). It commands a fresh bounded capture, checks
+the exact metadata/header, row sequence/count and completion marker, closes
+the port, then runs `ai.verification.calibrate_mpu6500_capture` offline. A
+failed capture remains a uniquely named partial file; it is not analyzed as a
+complete run. Completed raw files, JSON analysis and corrected holdout CSVs
+are saved by default under `%LOCALAPPDATA%\EFRPS\imu-captures`, outside Git.
+Existing output files are never replaced. Board errors, timeouts, sequence
+resets and wrong headers fail rather than silently selecting an earlier run.
+
+Analysis preserves the raw capture. It checks all 2400 rows for contiguous
+sequence and positive acquisition intervals, 200 Hz within 5%, and every
+interval within 2.5-7.5 ms. After 400 warm-up rows, 1000 rows estimate each
+gyro bias; a separate 1000-row holdout checks the correction. Acceleration
+is never offset to zero, axes and timestamps are unchanged, and bias is not
+written to the sensor or automatically reused after reset. Stationarity gates
+include per-axis acceleration std <=0.02 g/span <=0.10 g, magnitude 0.85-1.15 g,
+gyro std <=0.5 deg/s and mean <=5 deg/s; segment mean acceleration must agree
+within 0.05 g. Corrected holdout gyro RMS must be <=0.5 deg/s per axis.
+These are explicit bench heuristics, not full calibration or validated medical
+tolerances. Operator-confirmed stillness is essential: steady rotation can
+mimic bias. No acceleration scale calibration, gyro sensitivity/temperature
+calibration or model/body orientation validation is established by a pass.
+
+### User steps — easy Roman Urdu
+
+1. Wiring wahi rehne do. Arduino IDE mein File > Open se
+   `hardware\EFRPS_MPU6500_USB\EFRPS_MPU6500_USB.ino` kholo. Board ESP32C3 Dev
+   Module, COM13 aur USB CDC On Boot Enabled rakho; Upload dabao.
+2. Upload complete hone par Serial Monitor/Serial Plotter **close** karo;
+   Arduino IDE khula reh sakta hai. Naya firmware command ka wait karta hai,
+   is liye Serial Monitor blank hona apne aap mein failure nahi hai.
+3. Breadboard non-metal surface par bilkul still rakho. CMD mein:
+
+```cmd
+cd /d "D:\BAHRIA\SEMESTER #07\Project - 1\EFRPS"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "ai\verification\capture_mpu6500_usb.ps1" -Port COM13 -Python "C:\Users\muham\AppData\Local\Programs\Python\Python311\python.exe"
+```
+
+4. Command ke baad takreeban 15 seconds sensor/wires ko mat chhuo. Capture
+   apne aap finish hogi. `capture_rows`, `gyro_calibration`, `sample_rate_hz`,
+   `gyro_bias_deg_s` aur `reason` wali output text bhejo; screenshot nahi chahiye.
+5. Port busy/access denied ho to Serial Monitor/Plotter aur doosra capture
+   close karo. Board disconnect ho to cable/COM check karo. Movement/timing
+   refusal par us raw/report ko preserve karo; reason diagnose karke nayi
+   capture lo. Purani failed file ko pass relabel mat karo.
+
+No emulator/backend/phone setup is needed for this standalone bench milestone.
+Focused verification: four offline Python tests passed for bias/independent
+holdout, gravity/clock/sequence preservation, motion/pose/bias instability,
+invalid metadata/units/timing, raw preservation and refusal/no overwrite.
+A Windows PowerShell syntax/protocol check passed five fake-serial cases:
+valid capture, sequence reset, board error, missing completion and wrong header.
+No serial device was opened by those tests. Arduino CLI compile passed on the
+installed ESP32 core 3.3.12 / `esp32:esp32:esp32c3:CDCOnBoot=cdc`: 323570 bytes
+program, 15196 bytes globals. No sensor upload/calibration/measurement, model
+suite, Flutter suite, APK build or provider operation was performed by the
+agent. No package installation was needed. Generated builds and synthetic
+test captures were kept outside Git; unrelated work/state is preserved.
+
+Next manual boundary is upload plus stationary capture; physical calibration
+and 200 Hz timing remain pending until its output is reviewed. After that,
+file-based six-pose/turn checks and explicit final mounting-to-body mapping
+precede model integration. Raw/model ranges may need a separately justified
+change before dynamic fall use. Cloud migration remains deferred.
+
 ## Later stage — timed body-frame capture
 
 Use this bench check before connecting the sensor to inference. The board
