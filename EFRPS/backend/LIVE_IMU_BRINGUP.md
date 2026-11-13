@@ -357,6 +357,53 @@ stationary calibration. No upload, rewiring, reset or new calibration is needed.
 Physical pose/turn results remain pending. Original measurement files, local
 services, emulator state and unrelated changes remain preserved.
 
+## Partial Z-up stream and transport correction — 2026-11-13
+
+The user's retry passed mode setup but timed out. Read-only inspection of
+`mpu6500-20261113-105414-10a58332-z-up.partial.csv` found the expected protocol
+metadata/header and 1710 contiguous samples (0..1709), spanning 8.543 device
+seconds. SHA256 `c79a7ce9c62fdcb22c5991b19d8600648a0b78b62d6834da518ee11213bdd3db`.
+This is a received prefix only: no full 2400-row capture or completion marker
+was established, so no pose/sign pass is claimed. It shows that the IMU stream
+started, not that a particular cable, power, driver or firmware cause is proven.
+The original partial file and stationary calibration were left unchanged.
+
+Two transport weaknesses were addressed without changing sample units, frame,
+bias or analysis gates. The host now uses a buffered .NET StreamReader over
+the serial BaseStream; the former SerialPort.ReadLine path is avoided. Errors
+identify complete rows received, distinguish a 3-second idle from a bounded
+45-second overall deadline, and handle stream EOF explicitly. The port/reader
+are disposed on every exit. Completion still requires all exact rows/sequence
+plus the final marker; no partial analysis, resumption, replacement or automatic
+retry is introduced. Slow/irregular acquisition still fails timing validation.
+
+Firmware previously returned silently on one false `Serial` boolean. Inspection
+of the installed HWCDC source notes transient USB status readings; this is a
+concrete silent-abort risk, not an established root cause of this run. The
+per-sample instantaneous-flag exit is removed. Checked writes/status/sample
+reads remain, with a new explicit 20-second acquisition deadline. A physical
+disconnect still cannot pass the host's full-sequence/completion requirements.
+Firmware does not replay/restart a capture automatically. Config/ranges/schema
+are unchanged, so the explicitly selected stationary bias remains the same.
+
+Focused checks pass: five mode-binding cases, six fake protocol/cue cases,
+two actual .NET buffered-memory-stream cases (complete and 1710-row truncation),
+and two timeout cases (overall and a .NET TimeoutException idle source).
+No serial port is opened in these checks. The initial ScriptMethod-based idle
+test used a different exception wrapper and was replaced with a .NET throwing
+reader to exercise the actual catch semantics. The revised sketch compiled
+on the existing ESP32 core/FQBN: 323654 program bytes, 15196 global bytes.
+Python calibration/pose math is unchanged and its suites were not repeated.
+No agent upload, device reset, new physical capture or provider/service/emulator
+operation occurred; unrelated work/state and generated files are preserved.
+
+Manual next boundary: upload the updated existing USB sketch once, close
+Serial Monitor/Plotter and retry the same Z-up command with the original saved
+calibration. This new upload is justified by the firmware transport change;
+do not recalibrate/refit bias, change wiring, or claim the partial run passed.
+If it fails again, the new progress/error text and raw prefix guide the next
+diagnosis. A completed physical Z-up/turn result remains pending.
+
 ## Later stage — timed body-frame capture
 
 Use this bench check before connecting the sensor to inference. The board

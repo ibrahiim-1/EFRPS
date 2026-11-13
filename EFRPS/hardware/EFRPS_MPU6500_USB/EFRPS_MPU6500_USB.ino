@@ -64,8 +64,14 @@ void capture() {
     return;
   }
   int64_t lastSample = esp_timer_get_time();
+  const int64_t captureDeadline = lastSample + 20000000;
   for (unsigned seq = 0; seq < ROWS;) {
-    if (!Serial) return; // A disconnected capture is never resumed/replayed.
+    // A momentary HWCDC connection-status flag must not silently discard a
+    // live capture. Check writes below; host requires all rows AND #DONE.
+    if (esp_timer_get_time() > captureDeadline) {
+      Serial.println("#ERROR acquisition_deadline");
+      return;
+    }
     if (!readRegisters(0x3A, &status, 1)) {
       Serial.println("#ERROR status_read");
       return;

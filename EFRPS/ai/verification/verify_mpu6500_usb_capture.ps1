@@ -66,4 +66,38 @@ foreach ($scenario in @('success', 'turn_cues', 'reset_sequence', 'board_error',
     } elseif (-not $failed) { throw "Invalid capture accepted: $scenario" }
     $writer.Dispose()
 }
-Write-Output 'PASS five real mode-binding/normalization cases and six fake-serial protocol/cue cases; no device opened'
+# Actual buffered .NET reader, but a memory stream instead of any serial port.
+foreach ($count in @(2400, 1710)) {
+    $text = [System.Text.StringBuilder]::new()
+    [void]$text.AppendLine($meta)
+    [void]$text.AppendLine($header)
+    for ($i = 0; $i -lt $count; $i++) {
+        [void]$text.AppendLine("$i,$($i * 5000),0.000000,0.000000,1.000000,0.010000,0.020000,0.030000")
+    }
+    if ($count -eq 2400) { [void]$text.AppendLine('#DONE samples=2400') }
+    $memory = [System.IO.MemoryStream]::new([System.Text.Encoding]::ASCII.GetBytes($text.ToString()))
+    $reader = [System.IO.StreamReader]::new($memory, [System.Text.Encoding]::ASCII, $false, 4096, $true)
+    $writer = [System.IO.StringWriter]::new()
+    $caught = ''
+    try { $rows = Receive-MpuCapture $reader $writer } catch { $caught = $_.Exception.Message }
+    if ($count -eq 2400 -and ($caught -or $rows -ne 2400)) { throw 'Buffered complete capture failed.' }
+    if ($count -eq 1710 -and $caught -notlike '*received 1710/2400 complete samples*Serial stream ended*') { throw 'Truncated capture/progress not diagnosed.' }
+    $writer.Dispose(); $reader.Dispose(); $memory.Dispose()
+}
+$expired = [pscustomobject]@{ Elapsed = [pscustomobject]@{ TotalSeconds = 46 } }
+$caught = ''
+try { Read-MpuLine $null $expired } catch { $caught = $_.Exception.Message }
+if ($caught -notlike '*overall deadline*') { throw 'Overall deadline not enforced.' }
+Add-Type -TypeDefinition @'
+public class EfrpsIdleReader {
+    public string ReadLine() {
+        System.Threading.Thread.Sleep(20);
+        throw new System.TimeoutException("fake idle serial");
+    }
+}
+'@
+$timeoutConnection = [EfrpsIdleReader]::new()
+$caught = ''
+try { Read-MpuLine $timeoutConnection ([System.Diagnostics.Stopwatch]::StartNew()) } catch { $caught = $_.Exception.Message }
+if ($caught -notlike '*Serial idle for 3 seconds*') { throw "Idle timeout not enforced: $caught" }
+Write-Output 'PASS five mode-binding, six fake protocol/cue, two buffered stream and two timeout cases; no device opened'

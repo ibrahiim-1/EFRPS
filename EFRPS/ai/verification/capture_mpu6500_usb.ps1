@@ -16,17 +16,21 @@ param(
 $ErrorActionPreference = 'Stop'
 
 function Read-MpuLine($Connection, $Deadline) {
-    while ($Deadline.Elapsed.TotalSeconds -lt 25) {
+    $idle = [System.Diagnostics.Stopwatch]::StartNew()
+    while ($Deadline.Elapsed.TotalSeconds -lt 45) {
         try {
-            $line = $Connection.ReadLine().TrimEnd([char]13)
+            $rawLine = $Connection.ReadLine()
+            if ($null -eq $rawLine) { throw 'Serial stream ended.' }
+            $line = $rawLine.TrimEnd([char]13)
             if ($line.Length -gt 256) { throw 'Serial line too long.' }
             if ($line.StartsWith('#ERROR')) { throw "Board refused capture: $line" }
             return $line
         } catch [System.TimeoutException] {
+            if ($idle.Elapsed.TotalSeconds -ge 3) { throw 'Serial idle for 3 seconds; stream stopped or connection interrupted.' }
             continue
         }
     }
-    throw 'Capture timeout. Keep the partial file; check cable/firmware/port.'
+    throw 'Capture overall deadline (45 seconds). Keep the partial file.'
 }
 
 function Receive-MpuCapture($Connection, $Writer, [string]$TurnSelection = '') {
@@ -34,6 +38,8 @@ function Receive-MpuCapture($Connection, $Writer, [string]$TurnSelection = '') {
     $header = 'seq,t_us,chip_acc_x_g,chip_acc_y_g,chip_acc_z_g,chip_gyro_x_rad_s,chip_gyro_y_rad_s,chip_gyro_z_rad_s'
     $deadline = [System.Diagnostics.Stopwatch]::StartNew()
     $seen = $false
+    $rows = 0
+    try {
     for ($i = 0; $i -lt 100; $i++) {
         $line = Read-MpuLine $Connection $deadline
         if ($line -ceq $meta) { $seen = $true; break }
@@ -52,6 +58,9 @@ function Receive-MpuCapture($Connection, $Writer, [string]$TurnSelection = '') {
         $Writer.WriteLine($line)
     }
     if ((Read-MpuLine $Connection $deadline) -cne '#DONE samples=2400') { throw 'Missing capture completion marker.' }
+    } catch {
+        throw "Capture interrupted: received $rows/2400 complete samples. $($_.Exception.Message)"
+    }
     return $rows
 }
 
@@ -83,6 +92,7 @@ $serial.WriteTimeout = 2000
 $serial.ReadBufferSize = 65536
 $serial.NewLine = "`n"
 $writer = $null
+$reader = $null
 try {
     $file = [System.IO.File]::Open($partialPath, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write)
     try { $writer = [System.IO.StreamWriter]::new($file) } catch { $file.Dispose(); throw }
@@ -94,18 +104,24 @@ try {
     $serial.Open()
     Start-Sleep -Milliseconds 2500
     $serial.DiscardInBuffer()
+    # StreamReader batches BaseStream reads instead of SerialPort.ReadLine's
+    # per-character path. Leave the port open until the enclosing finally.
+    $serial.BaseStream.ReadTimeout = 250
+    $reader = [System.IO.StreamReader]::new($serial.BaseStream, [System.Text.Encoding]::ASCII, $false, 4096, $true)
     if ($mode -eq 'Calibration') {
         Write-Host 'Capturing about 12 seconds: warm-up, gyro bias, then independent stillness check.'
     } else {
         Write-Host "Capturing about 12 seconds: $mode chip-frame check; saved bias only, no movement refit."
     }
     $serial.WriteLine('CAPTURE')
-    $rows = Receive-MpuCapture $serial $writer $Turn
+    $rows = Receive-MpuCapture $reader $writer $Turn
 } catch {
     Write-Host "partial_capture=$partialPath"
     throw
 } finally {
-    try { if ($null -ne $writer) { $writer.Dispose() } } finally { $serial.Dispose() }
+    try { if ($null -ne $writer) { $writer.Dispose() } } finally {
+        try { if ($null -ne $reader) { $reader.Dispose() } } finally { $serial.Dispose() }
+    }
 }
 # .NET Move refuses an existing destination; never replace a saved capture.
 [System.IO.File]::Move($partialPath, $rawPath)
