@@ -44,7 +44,32 @@ installation, physical six-axis check, Python/Flutter suite or APK build was
 performed. Only the source and this note belong to the checkpoint; generated
 firmware/build outputs remain outside the repository.
 
-## Next stage — timed body-frame capture
+## First six-axis bench output — 2026-11-13
+
+After the stationary-check instructions, the user supplied a Serial Monitor
+screenshot for ESP32C3 Dev Module on COM13. Visible lines show approximately
+acceleration X=0.086..0.091 g, Y=0.057..0.061 g, Z=0.980..0.984 g and
+total_g=0.986..0.990. Gyro values are approximately X=0.43..0.58,
+Y=1.39..1.57, Z=0.85..1.02 degrees/second. These are visually transcribed
+ranges, not statistics calculated from a raw capture. The screenshot supports
+stable six-channel output and plausible near-1 g magnitude with gravity
+predominantly on chip Z for this pose. It does not independently show the
+physical pose/stationarity, mounting direction or firmware identity banner.
+If stationary as instructed, nonzero gyro indicates a bias to measure during
+calibration, not demonstrated rotation or evidence of a defective sensor.
+
+This closes first readable physical six-axis output only. No new automated
+test/build is needed for this documentation-only result; the prior compile
+evidence is reused. No agent board/emulator/provider operations occurred.
+Next manual boundary: gentle tilts in two directions, hold each pose still
+and observe gravity redistribute across axes; return to the original pose.
+Gyro motion response may be missed by the approximately 2 Hz diagnostic.
+Do not hardcode offsets from these screenshot values or subtract gravity as
+accelerometer bias. Calibration, all-axis/sign checks, measured 200 Hz timing,
+body-frame mapping and live model integration remain pending. Cloud work is
+deferred and unrelated local changes/saved data remain preserved.
+
+## Later stage — timed body-frame capture
 
 Use this bench check before connecting the sensor to inference. The board
 or its adapter must emit the six channels in the locked body frame: +X
