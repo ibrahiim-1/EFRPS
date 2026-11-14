@@ -501,6 +501,41 @@ Documentation-only checkpoint; no unchanged tests/builds repeated and no
 device/serial/provider operation performed by the agent. Failed runs stay
 failed outside Git; unrelated work and saved state are preserved.
 
+## Z-axis quarter-turn magnitude with opposite sign — 2026-11-14
+
+Current-assembly photos and a practice end-position were supplied after the
+placement clarification. They support the visible setup/end-position only,
+not a measured continuous motion, all wiring, exact chip orientation or sign.
+The subsequent user-run `mpu6500-20261114-132905-588ae81a-z-positive.csv`
+completed 2400 rows, timing passed and retained fixed bias, but was refused
+for the selected positive turn: integral `[-0.2714, -0.0070, -1.5774]` radians.
+The saved report read locally matches, lists 200.067 Hz, zero sequence/interval
+errors and unchanged calibration source hashes. Listed raw SHA256 is
+`42e23b99074fac7f86050a635ae2bf88b5bf2073285d1044a0a9380a229fd94a`.
+
+Unlike the prior two runs, gravity stays predominantly on Z: initial mean
+`[0.2427, 0.0622, 0.9649]` g and final `[0.2722, 0.0593, 0.9580]` g. Read-only
+offline checks of the raw data with the saved fixed bias confirm both rest
+gates pass and off-axis integrals are within the 0.45 rad gate. The measured
+dominant Z angle has approximately 90-degree magnitude but negative sign.
+For this requested-positive run, the sign mismatch explains refusal; it is
+not converted into a passed negative test, an automatic axis/sign inversion
+or a new bias estimate. The agent did not observe the actual continuous turn.
+
+Next physical instruction uses the reverse of the user's last measured path,
+rather than another ambiguous left/right reference: place the assembly at
+that last trial's END orientation before starting, keep the same upward face,
+then on TURN NOW make one slow reverse quarter-turn to its previous START
+orientation. Stop there through completion. Do not add a return movement
+inside this new capture. Use the same z-positive command and stationary bias;
+no upload/rewiring/new calibration is indicated. A new positive pass remains
+pending; the current valid-quality but wrong-sign run remains refused.
+
+Documentation-only checkpoint with new report/raw inspection; no unchanged
+suites/builds or hardware/provider/service operations repeated. Captures stay
+outside Git, source data and unrelated work are preserved. Final body mapping
+and live inference remain separate pending work.
+
 ## Later stage — timed body-frame capture
 
 Use this bench check before connecting the sensor to inference. The board
