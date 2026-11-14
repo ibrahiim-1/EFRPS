@@ -1076,6 +1076,61 @@ ONE combined physical/fake-send rehearsal with an updated presentation APK.
 Current profile remains `proposed_unverified`; physical operation is not approved
 by the fake fixture's in-memory readiness stub.
 
+### Wi-Fi firmware and laptop preview reader — 2026-11-14
+
+User authorized a wireless sensor-to-laptop milestone; perfboard/wearable and
+Android on-device inference remain deferred. Added the separate
+`hardware/EFRPS_MPU6500_WiFi/EFRPS_MPU6500_WiFi.ino`,
+`ai/runtime/wifi_imu_reader.py`, and manual
+`ai/verification/stream_mpu6500_wifi.py` launcher. Existing USB firmware,
+reader, Patient worker, app and proposed mount profile are unchanged.
+
+The ESP32 is a one-client LAN TCP server on 18765; laptop initiates the
+connection, so no laptop listener, emulator port or firewall mutation is
+needed. USB Serial Monitor provisions SSID/PASS/CONNECT at runtime, without
+source credentials or enabled Wi-Fi persistence. Per-boot random pairing code
+is entered into the Python tool via a hidden prompt and excluded from capture,
+reports and logs. This is access-controlled trusted-LAN plaintext preview,
+not production TLS or autonomous cable-free boot provisioning. A reset loses
+Wi-Fi setup and rotates pairing code; power remains necessary.
+
+Firmware keeps GPIO4/5, WHO_AM_I 0x70, verified register settings, +/-4 g,
+6-axis rad/s/g and nominal 200 Hz data-ready acquisition from the USB sketch.
+It uses actual esp_timer acquisition timestamps, a bounded 8192-byte TX queue
+and nonblocking socket writes. Network stalls/queue overflow/3-second missing
+host heartbeat abort instead of blocking silently, inventing samples or
+claiming a successful STOP. No automatic Wi-Fi reconnect or stream resume.
+Each host START uses a fresh UUID; STOP requires exact session/count and
+connection EOF. Framing is explicitly WIFI_V1, distinct from USB raw metadata.
+
+Reader reuses fixed measured bias plus StreamPreview timing, sequence/range
+and proposed-axis checks, never fitting movement or feeding inference.
+Only protocol-complete quality-passing acquisitions lose the partial suffix.
+Refused/disconnected/operator-cancelled acquisitions preserve partial CSV and
+refusal report outside the repository. `model_ready=False` always; current
+physical Mount.require_model_ready still refuses. No cloud/provider/worker
+publication or synthetic call-for-help is involved in this preview.
+
+Focused evidence: ONE integrated automated loopback TCP/fake-board rehearsal
+passed in 0.684 seconds. Simulated 1001-sample 200 Hz timestamps were checked
+with fragmented/bursty network delivery, heartbeat, clean stop, wrong token,
+stale session, sequence reset, oversized line, wrong count, data after STOP,
+abrupt disconnect, silent timeout, CLI provenance/partial-file protection,
+timing-gap refusal and existing model gate. This is mocked device/acquisition
+evidence on real localhost TCP, not ESP32/radio/sensor/model/emulator/UI evidence.
+New firmware compile passed with existing ESP32 core 3.3.12 and C3 CDC enabled:
+1,002,333 bytes program, 47,016 bytes globals. Initial sandbox attempts blocked
+loopback/redirected tool state; focused verification passed outside sandbox.
+No board/credential read/upload, radio association, package install, phone UI,
+emulator mutation, real provider call or APK build occurred. Existing services,
+saved emulator data and unrelated local changes remain preserved.
+
+Next boundary: user uploads the separate sketch, provisions the same trusted
+2.4 GHz network and performs the short real capture/disconnect bench rehearsal
+in [WIFI_IMU_SETUP.md](WIFI_IMU_SETUP.md). Record actual rate, timing anomalies
+and disconnect results separately. Physical Wi-Fi quality and firmware behavior
+remain unverified until then; do not bypass the mount gate or start worn falls.
+
 ## Later stage — timed body-frame capture
 
 Use this bench check before connecting the sensor to inference. The board
