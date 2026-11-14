@@ -404,6 +404,42 @@ do not recalibrate/refit bias, change wiring, or claim the partial run passed.
 If it fails again, the new progress/error text and raw prefix guide the next
 diagnosis. A completed physical Z-up/turn result remains pending.
 
+## First completed physical Z-up pose — 2026-11-14
+
+The user supplied a successful retry summary for
+`mpu6500-20261114-130436-29a6aff5-z-up.csv`: 2400 rows,
+`pose_turn_check=passed frame=chip not_model_ready`, `selection=z-up`,
+`bias_refit_on_movement=False`, `reason=pose_with_fixed_bias`, timing passed
+and mean acceleration `[0.0996, 0.0583, 0.9831]` g.
+
+The agent read the saved `.pose-turn.json` locally. It matches that summary,
+records 200.053 Hz over 11.9918 device seconds, intervals 4.0-5.828 ms, zero
+sequence errors and zero abnormal intervals. The separate settled pose_result
+has physical_check=z-up / physical_ok=True and gyro_rest_ok=True. The top-level
+timing-only physical_check=not_run is distinct from that executed pose check.
+The exact earlier stationary bias is retained, with unchanged source hashes
+`f553bf8b944ab8149e9a04aea695341eb90491a5ad458458b42c57fa1fe78947` (report)
+and `c160baff97de1640655ab3494629e2f7f74f3cb1b7970a754aaef83e2ec74d16` (raw).
+The pose report lists new raw SHA256
+`2cd57634aa9a198e282f9f2bf682a400f51e46bf74e302bcab85413e33624bab`;
+this checkpoint reads the report, not an independent new raw-data reanalysis
+or live serial measurement. Acquisition/placement are user-performed evidence.
+
+This closes only the first fixed-bias chip Z-up pose; no turn/other pose/body
+mapping or model validation is inferred. This retry completed after the
+transport correction instructions, but the preceding timeout's exact cause
+remains unproven. The old failed prefix is not relabeled successful.
+
+Documentation-only checkpoint reuses existing tests/firmware compile without
+repeating them. The agent did not operate hardware or services, change saved
+measurements/calibration, send alerts or stage generated data. Unrelated local
+work and emulator state remain preserved; cloud migration stays deferred.
+Next manual step: same flat Z-up orientation, one slow positive Z quarter-turn
+with the existing -Turn z-positive command and original saved bias. Follow
+HOLD STILL / TURN NOW / STOP; do not return during capture. Positive Z with
++Z pointing up is anti-clockwise viewed from above. Remaining chip poses and
+X/Y turns, final body mapping and live model integration are still pending.
+
 ## Later stage — timed body-frame capture
 
 Use this bench check before connecting the sensor to inference. The board
