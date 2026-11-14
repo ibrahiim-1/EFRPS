@@ -2,7 +2,10 @@ import csv
 import io
 import json
 import math
+import os
 from pathlib import Path
+import subprocess
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 
@@ -29,6 +32,26 @@ def stream(count=500):
 
 
 class MountedStreamTest(unittest.TestCase):
+    @unittest.skipUnless(os.name == 'nt', 'Windows PowerShell startup regression')
+    def test_actual_powershell_startup_default_mount_and_setup_only_no_output_or_serial(self):
+        script = PROFILE.parents[2] / 'ai/verification/stream_mpu6500_usb.ps1'
+        with TemporaryDirectory(prefix='efrps stream startup ') as tmp:
+            source = Path(tmp) / 'stationary.csv'
+            with source.open('w', encoding='utf-8', newline='') as handle:
+                handle.write(META + '\n' + ','.join(HEADER) + '\n')
+                for i in range(2400): handle.write(row(i))
+            _, calibration, _ = calibrate_file(source)
+            output = Path(tmp) / 'must-not-be-created'
+            command = ['powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(script),
+                       '-Port', 'COM13', '-Python', sys.executable, '-CalibrationFile', str(calibration),
+                       '-CheckSetup', '-OutputDirectory', str(output)]
+            for mount_args in ([], ['-MountFile', str(PROFILE)]):
+                result = subprocess.run(command + mount_args, cwd=tmp, capture_output=True, text=True, timeout=20)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn('stream_setup=passed no_serial_access', result.stdout)
+                self.assertIn('"mount_status": "proposed_unverified"', result.stdout)
+                self.assertFalse(output.exists())
+
     def test_lower_back_transform_fixed_bias_gravity_and_model_gate(self):
         mount = load_mount(PROFILE)
         self.assertEqual(mount.preview((0, 1, 0, *BIAS), BIAS), (0, -1, 0, 0, 0, 0))

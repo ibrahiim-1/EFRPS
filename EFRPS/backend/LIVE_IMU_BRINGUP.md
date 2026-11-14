@@ -723,6 +723,29 @@ STOP, mounting inspection/verification and actual fall-model connection remain
 pending. Next boundary is that bench stream followed by explicit mounting
 verification, then the existing SisFall path with fake senders first.
 
+### Windows PowerShell stream startup correction — 2026-11-14
+
+User-reported first continuous invocation failed at the `MountFile` default:
+`Join-Path` received an empty `$PSScriptRoot` during parameter binding. This
+failure occurred before serial access; it supplies no physical stream result.
+Resolve the default mount path after parameter binding from `$PSCommandPath`
+(with invocation-path fallback), and use that directory for Python execution.
+Explicit `-MountFile` remains supported. No firmware changes or new upload are
+needed for this correction; the separate continuous sketch is still required.
+
+Added `-CheckSetup`: validates configuration without opening serial or creating
+capture output. Focused automated evidence: one new Windows regression passed,
+launching actual `powershell.exe -File` twice from an unrelated working folder
+with synthetic calibration, default/explicit mount paths and paths containing
+spaces; neither invocation created its output directory. Existing five fake
+duplex protocol cases and PowerShell syntax check also passed without opening
+a device. Prior offline/firmware-build evidence above is reused unchanged.
+
+The next manual step is the same 20-second command above, with Serial Monitor
+closed. Physical continuous capture, clean manual stop and mounting verification
+remain pending; model readiness remains false. No emulator, production or
+provider operations were performed for this fix.
+
 ## Later stage — timed body-frame capture
 
 Use this bench check before connecting the sensor to inference. The board
