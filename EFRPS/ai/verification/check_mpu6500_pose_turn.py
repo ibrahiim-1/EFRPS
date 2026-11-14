@@ -78,6 +78,9 @@ def main(argv=None):
         print('mean_acc_g=' + str(report['pose_result']['mean_acc_g']))
     if 'integrated_gyro_rad' in report:
         print('integrated_gyro_rad=' + str([round(v, 4) for v in report['integrated_gyro_rad']]))
+        print('initial_rest_ok=' + str(report['initial_rest_ok'])
+              + ' final_rest_ok=' + str(report['final_rest_ok'])
+              + ' turn_geometry_ok=' + str(report['turn_geometry_ok']))
     print('report=' + str(report_path))
     if corrected_path:
         print('corrected_capture=' + str(corrected_path))

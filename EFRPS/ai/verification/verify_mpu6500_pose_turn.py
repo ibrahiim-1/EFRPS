@@ -40,6 +40,27 @@ def write_raw(path, samples):
 
 
 class PoseTurnTest(unittest.TestCase):
+    def test_turn_diagnostics_separate_initial_final_and_geometry_failures(self):
+        for kind, reason, initial_ok, final_ok, geometry_ok in (
+            ('initial', 'initial_hold_not_still', False, True, True),
+            ('final', 'final_hold_not_still', True, False, True),
+            ('sign', 'turn_axis_sign_or_angle_mismatch', True, True, False),
+            ('good', 'quarter_turn_with_fixed_bias', True, True, True),
+        ):
+            with self.subTest(kind=kind):
+                samples = turn_samples('z-negative' if kind == 'sign' else 'z-positive')
+                for i in range(2400):
+                    if (kind == 'initial' and i < 400) or (kind == 'final' and i >= 1800):
+                        s = samples[i]
+                        samples[i] = Sample(s.seq, s.t_us, (*s.values[:3], s.values[3] + math.radians(2), *s.values[4:]))
+                report, corrected = check_pose_turn(samples, SOURCE, turn='z-positive')
+                self.assertEqual(report['reason'], reason)
+                self.assertEqual(report['initial_rest_ok'], initial_ok)
+                self.assertEqual(report['final_rest_ok'], final_ok)
+                self.assertEqual(report['turn_geometry_ok'], geometry_ok)
+                self.assertEqual(report['status'], 'passed' if kind == 'good' else 'refused')
+                self.assertEqual(bool(corrected), kind == 'good')
+
     def test_all_pose_signs_and_quarter_turn_signs_with_one_fixed_bias(self):
         for pose in POSES:
             with self.subTest(pose=pose):

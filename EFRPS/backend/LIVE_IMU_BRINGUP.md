@@ -536,6 +536,45 @@ suites/builds or hardware/provider/service operations repeated. Captures stay
 outside Git, source data and unrelated work are preserved. Final body mapping
 and live inference remain separate pending work.
 
+## Positive Z geometry observed; initial hold disturbed — 2026-11-14
+
+User-run `mpu6500-20261114-133334-47f327ff-z-positive.csv` completed 2400 rows
+at 200.067 Hz without sequence/interval errors, retained the original bias,
+and recorded integral `[0.3686, 0.0680, 1.5510]` radians. The saved report read
+locally agrees. Listed raw SHA256 is
+`04870bd6f15aa475c8094f8f787b5b4f99b074602db34d7c6de714282ddb688c`.
+Positive Z angle (~88.9 degrees) and off-axis geometry are within their gates.
+Offline inspection of the new raw file found initial_rest_ok=False,
+final_rest_ok=True and turn_geometry_ok=True using the unchanged saved bias.
+Initial Y gyro std is ~0.502 deg/s and RMS ~0.552 deg/s, above the 0.5 deg/s
+gate, with a peak around -3.73 deg/s at sequence 184. Final rest passes.
+
+The user explicitly confirmed accidentally moving the assembly during the
+still interval and considers the turn successful. Record the supported
+partial milestone: positive Z angle/direction and acquisition timing are
+verified by this measurement; the entire recorded turn check remains refused
+because initial stillness failed. Do not rewrite the raw/report or claim a
+clean full-turn pass. A clean combined positive-turn capture remains pending,
+but no immediate repeat is imposed while proceeding to remaining axis checks.
+Earlier opposite-sign/tilt failures remain separately refused.
+
+To avoid further ambiguous turn feedback, the checker now exposes separate
+initial_rest_ok, final_rest_ok and turn_geometry_ok booleans, with specific
+initial_hold_not_still / final_hold_not_still / turn_axis_sign_or_angle_mismatch
+reasons. Thresholds, pass conjunction, bias source, timing/units and firmware
+are unchanged; no refit on movement or automatic retry is introduced. One
+focused offline test with four scenarios passed for initial/final/sign failures
+and a valid turn. Read-only in-memory evaluation of this actual capture yields
+the initial-hold-only failure; the saved original report was not regenerated.
+No unchanged suite/build or hardware/provider/service operation was repeated.
+
+Checkpoint scope is diagnostics plus evidence documentation; generated
+measurements, credentials, services/emulator state and unrelated work remain
+preserved/outside the commit as applicable. Next boundary is remaining static
+chip pose checks and X/Y turns, then an explicit final mounting-to-body mapping
+before live inference. This partial Z geometry milestone does not make all
+axes, the body transform or hardware/model integration complete.
+
 ## Later stage — timed body-frame capture
 
 Use this bench check before connecting the sensor to inference. The board

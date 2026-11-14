@@ -97,8 +97,17 @@ def check_pose_turn(samples, bias, *, pose=None, turn=None):
         axis, sign = TURNS[turn]
         aligned = 1.1 <= sign * angles[axis] <= 2.1 and all(abs(v) <= 0.45 for i, v in enumerate(angles) if i != axis)
         result.update(initial_still=initial, final_still=final,
-                      integrated_gyro_rad=angles, expected_turn_degrees=sign * 90)
+                      integrated_gyro_rad=angles, expected_turn_degrees=sign * 90,
+                      initial_rest_ok=initial_ok, final_rest_ok=final_ok,
+                      turn_geometry_ok=aligned)
         passed = initial_ok and final_ok and aligned
-        result['reason'] = 'quarter_turn_with_fixed_bias' if passed else 'turn_axis_sign_angle_or_rest_mismatch'
+        if not initial_ok:
+            result['reason'] = 'initial_hold_not_still'
+        elif not final_ok:
+            result['reason'] = 'final_hold_not_still'
+        elif not aligned:
+            result['reason'] = 'turn_axis_sign_or_angle_mismatch'
+        else:
+            result['reason'] = 'quarter_turn_with_fixed_bias'
     result['status'] = 'passed' if passed else 'refused'
     return result, corrected if passed else []
