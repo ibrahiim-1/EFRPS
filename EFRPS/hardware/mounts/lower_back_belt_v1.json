@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "mount_id": "lower_back_belt_v1",
+  "placement": "lower_back_belt",
+  "status": "proposed_unverified",
+  "body_from_chip": ["+x", "-y", "-z"],
+  "intended_chip_positive_directions": {
+    "x": "patient_right",
+    "y": "toward_head",
+    "z": "backward_away_from_patient"
+  }
+}

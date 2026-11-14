@@ -613,6 +613,116 @@ emulator state and unrelated work remain preserved; cloud migration deferred.
 Immediate user decision is intended final wearing location/orientation before
 locking its transform; current breadboard wiring/firmware can remain as-is.
 
+## Lower-back mount proposal and continuous USB stream — 2026-11-14
+
+The user selects the waist belt at the lower back as final wearing location.
+Implemented `hardware/mounts/lower_back_belt_v1.json` as a PROPOSED,
+PHYSICALLY UNVERIFIED profile. Intended positive chip axes: X patient-right,
+Y toward the head, Z backward/away from the patient. The corresponding proper
+rotation is body X=chip X, body Y=-chip Y, body Z=-chip Z. The same rotation
+applies to acceleration and gyro AFTER subtracting the explicitly selected
+chip-frame bias. Gravity is preserved. Load validation rejects repeated axes,
+reflections, unsupported placement/status and malformed mappings. No profile
+is silently promoted to verified, and the model-ready gate refuses this preview.
+The intended orientation still requires inspection of the actual final housing/
+mount; placement choice and the user's chip-axis checks do not lock it alone.
+
+New separate sketch `hardware/EFRPS_MPU6500_Stream/EFRPS_MPU6500_Stream.ino`
+leaves existing bench sketches intact. It uses the verified board/wiring/WHO
+and bench range/settings (SDA4/SCL5, 400 kHz I2C, 460800 baud, +/-4 g,
++/-500 deg/s, configured 200 Hz). Unlike CAPTURE, it runs beyond 2400 rows.
+Explicit START carries a fresh session ID; duplicate START does not reset an
+active stream. Matching PING refreshes a 3-second host watchdog; matching STOP
+ends with a session-bound sample count. Disconnect/host disappearance cannot
+automatically restart/resume. Checked I2C/data-ready/writes abort on errors;
+64-bit sequences/device acquisition timestamps are not generated from arrival
+time or nominal rate. No physical connection-flag polling causes silent exit.
+
+`ai/verification/stream_mpu6500_usb.ps1` uses buffered built-in .NET serial.
+Preflight validates the explicit original stationary calibration and proposed
+mount before opening the port and pins their hashes through the run. It keeps
+raw chip data under `%LOCALAPPDATA%\EFRPS\imu-captures`, sends a heartbeat
+while receiving, and accepts completion only after its requested STOP and
+matching session/count acknowledgement. Reset/drop, stale session/header,
+idle/disconnect and missing stop leave a partial file; none is silently reused.
+The host waits four seconds before a fresh START to let a killed former
+host's watchdog expire; no board reset or automatic START retry is performed.
+All output names are unique and existing raw/analysis files are preserved.
+
+`ai.runtime.mounted_imu_stream` parses/processes in constant memory. Preview
+timestamps/sequences are preserved; no bias is fitted on movement, no samples
+are interpolated, and timing gaps are reported rather than fabricated. Offline
+analysis applies the saved bias and proposed rotation into a deliberately
+different `preview_body_*` CSV header that the canonical checker rejects as
+model input. Completed preview quality checks need at least two device seconds,
+200 Hz within 5%, every interval 2.5-7.5 ms, and no near-range samples. Neither
+`preview_completed` nor its timing gate verifies physical mounting/model accuracy.
+Failed analyses retain their partial preview; reports always say model_ready=False.
+No inference, provider alerts, account writes or emulator publication is wired in.
+
+### Mounting instructions — planned physical orientation
+
+Final device lower-back belt par rahegi. Neeli IMU PCB ki +Y arrow sir ki taraf,
++X patient ke right aur +Z peeth se bahar ki taraf hogi; ESP32 USB socket ko
+axis reference mat samjho. Yeh proposed orientation hai; final casing/placement
+ki photo aur mounted upright reading se verify karni hai. Is orientation mein
+upright stationary preview roughly `[0,-1,0]` g expected hai. Ek gravity pose
+alone X/Z forward/right direction establish nahi karti. UCI mapping remains
+separately gated; no canonical runtime/model contract was edited.
+
+Abhi exposed breadboard ko body par mat pehno. Pehle ordinary safe bench par
+20-second USB preview lo; final insulated mounting ka verification agla step hai.
+Dynamic fall use/range suitability and any range-specific recalibration remain
+separate before inference; current range choice is explicitly bench-only.
+
+### Easy first continuous test
+
+1. Arduino IDE mein File > Open se new
+   `hardware\EFRPS_MPU6500_Stream\EFRPS_MPU6500_Stream.ino` kholo. ESP32C3 Dev
+   Module, COM13, USB CDC On Boot Enabled select karke Upload karo.
+2. Serial Monitor/Plotter close rakho. Wiring wahi; bench par board still rakho.
+3. CMD mein alag lines par:
+
+```cmd
+cd /d "D:\BAHRIA\SEMESTER #07\Project - 1\EFRPS"
+set "EFRPS_IMU_CALIBRATION=C:\Users\muham\AppData\Local\EFRPS\imu-captures\mpu6500-20261113-103736-975c0e78.calibration.json"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "ai\verification\stream_mpu6500_usb.ps1" -Port COM13 -Python "C:\Users\muham\AppData\Local\Programs\Python\Python311\python.exe" -CalibrationFile "%EFRPS_IMU_CALIBRATION%" -Seconds 20
+```
+
+First preview bench par hi hai: flat Z-up mean proposed-body `[0,0,-1]` ke
+qareeb ho sakta hai; yeh lower-back upright mount verification nahi hai.
+`stream_started`, `stream_stopped`, `stream_status`, `samples`, `sample_rate_hz`,
+`timing_ok` aur mean preview text bhejo. Sample count roughly 4000 ho sakta hai,
+fixed 2400 nahi. Expected software status is preview_completed with
+mount=proposed_unverified model_ready=False. No emulator/backend/phone needed.
+For later manual stop, `-Seconds 0` keeps streaming until Enter/Escape in an
+interactive CMD. A forced Ctrl+C/kill may leave a partial file; do not rename
+that as completed. Manual keyboard stop is implemented, not physically tested.
+
+Focused automated evidence: five offline Python tests passed for proper
+rotation/gravity/fixed bias/model gate, invalid mount profiles, stale/reset/
+disconnect/no-stop cases, a 12000-sample synthetic continuous stream, unfilled
+timing gaps, configuration provenance and file/no-overwrite behavior. Windows
+PowerShell syntax plus five fake duplex cases passed (normal heartbeat/STOP,
+stale session, sequence reset, wrong stop count, EOF/disconnect); no port was
+opened. The separate sketch compiled on installed ESP32 core 3.3.12 with
+`esp32:esp32:esp32c3:CDCOnBoot=cdc`: 324820 program bytes, 15292 global bytes.
+No unchanged suites/APK builds repeated or dependencies installed.
+
+Read-only preflight on the existing user stationary calibration passed with
+its prior hashes; proposed mount SHA256 is
+`6bfbb514fd315f5c093e9e127aae59cddbdddce3edbfd2a0d176efd30a78b3c1`.
+This is offline setup validation, not a live continuous capture. Agent did not
+upload/reset/open hardware, send alerts or access credentials. Generated data/
+builds remain out of Git; saved emulator data/services and unrelated changes
+are preserved. Cloud migration stays deferred.
+
+This closes software implementation of proposed lower-back configuration and
+continuous session transport. Physical upload/20-second stream, clean manual
+STOP, mounting inspection/verification and actual fall-model connection remain
+pending. Next boundary is that bench stream followed by explicit mounting
+verification, then the existing SisFall path with fake senders first.
+
 ## Later stage — timed body-frame capture
 
 Use this bench check before connecting the sensor to inference. The board
