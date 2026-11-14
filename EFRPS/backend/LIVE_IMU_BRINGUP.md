@@ -860,6 +860,45 @@ approving a mount profile or connecting it to model inference. Prior six poses
 and gyro turns remain separately user-reported; they need not be repeated just
 for this checkpoint.
 
+### Upright proposed-mount bench measurement — 2026-11-14
+
+User photo `20261114_195437.jpg` shows the sensor's printed +Y arrow toward
+the top of the image and +X toward image-right. This supports the depicted
+proposal; a photo cannot establish the final wearer's horizontal directions.
+User then supplied `mpu6500-stream-20261114-145558-61ecdbc7.csv` from a new
+20-second upright bench run. Independent read-only re-parsing of the actual
+raw recording reproduced every saved report field and configuration hash:
+
+- 4004 samples, matching clean STOP, 20.010699 device seconds, 200.042987 Hz.
+- Intervals 4.000–5.699 ms; zero abnormal intervals and near-range samples.
+- Mean proposed-body acceleration `[0.03177,-1.03819,-0.09204]` g.
+- Raw SHA256 `bede06ec8cfb8e6088dc2ba9aea2a473a825cfc02eb2d9978a597fcd9302bc2c`.
+
+The existing `check_capture(..., pose='y-down')` was also applied IN MEMORY
+to samples transformed through the proposed mount with the original saved
+gyro bias: `timing_ok=True`, `physical_ok=True`, `gyro_rest_ok=True`. No file
+was relabeled canonical, no bias refitted and no sample/report overwritten.
+This upright bench alignment passes the existing pose tolerances; mean
+gravity is about 5.36 degrees from proposed -Y, with magnitude 1.04274 g.
+These are measured bench results, not acceleration scale calibration or a
+claim of precise final wearing alignment.
+
+Evidence remains distinct: photo-supported printed-arrow layout, user-run
+physical capture, and independent offline report/pose verification. Prior
+synthetic tests/build evidence is reused; no unchanged suite/build repeated.
+No device access, provider send or emulator/production write by the agent.
+Only this evidence documentation changed for the checkpoint.
+
+User confirms only the exposed breadboard assembly is currently available;
+there is no plastic enclosure/belt pouch yet. Final body mounting and wearer
+right/forward direction verification remain pending. Keep the proposed profile
+unverified and model readiness false. Next software task is a continuous USB
+adapter for the existing model path, tested first with synthetic/recorded
+inputs while preserving the mount gate; it has not been implemented by this
+measurement checkpoint. An insulated stable mounting arrangement is needed
+before a final worn test. Do not repeat the already user-reported chip-axis
+bench checks merely to create another checkpoint.
+
 ## Later stage — timed body-frame capture
 
 Use this bench check before connecting the sensor to inference. The board
