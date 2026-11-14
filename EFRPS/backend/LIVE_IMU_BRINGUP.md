@@ -746,6 +746,53 @@ closed. Physical continuous capture, clean manual stop and mounting verification
 remain pending; model readiness remains false. No emulator, production or
 provider operations were performed for this fix.
 
+### First physical continuous capture: timing refusal — 2026-11-14
+
+User supplied a completed 20-second COM13 capture with a matching clean STOP:
+`mpu6500-stream-20261114-143809-ce0144e4.csv`. Read-only agent inspection of
+the actual raw file and saved report confirms 4001 contiguous firmware-assigned
+sequence numbers over 20.010 device seconds, 199.90005 Hz average, zero
+near-range samples, but nine intervals outside the unchanged 2.5–7.5 ms gate.
+Minimum/maximum intervals are 1.049/9.998 ms. Thus transport completion passed
+for this user-run capture; timing quality did NOT pass. Contiguous firmware sequence
+numbers cannot prove no IMU updates were missed. The raw file SHA256 is
+`967a9b05d3de4c5ba5d60187a0a5a494e11103758b3d4b34574af590bf3c8c9a`.
+
+Long-gap events begin at relative device times 2.968, 4.969, 8.971, 10.972,
+14.974 and 16.975 seconds, several followed by short catch-up intervals.
+The installed ESP32 core 3.3.12 `cores/esp32/main.cpp` invokes
+`yieldIfNecessary()` between sketch `loop()` calls on single-core targets:
+every >2000 ms it inserts `vTaskDelay(5)`. This matches the periodic pattern
+and is the strong likely cause, not an instrumented proof of every delay.
+Primary source: [Arduino core 3.3.12](https://github.com/espressif/arduino-esp32/blob/3.3.12/cores/esp32/main.cpp).
+
+Changed only the continuous sketch's session loop: an active session remains
+inside one `loop()` invocation until STOP/error instead of returning to that
+periodic wrapper between acquisitions. Commands, session checks, host heartbeat
+and real acquisition timestamps remain active. Each pass retains `delay(1)` so
+RTOS/idle/USB tasks run, and feeds Arduino's optional loop watchdog when enabled.
+No core/package files, timing thresholds, sample data, calibration, pose mapping,
+or old bounded-capture sketch were changed. No synthetic samples or timestamps
+are inserted to hide gaps.
+
+Focused offline verification re-parsed the original actual file in memory using
+the fixed saved bias and existing parser: expected `quality_refused`, nine bad
+intervals, model readiness false; raw hash unchanged. This is offline analysis
+of a user-run measurement, separate from automated synthetic tests and physical
+validation of the new firmware. Prior host/protocol tests are reused unchanged.
+The updated sketch compiled successfully using installed ESP32 core 3.3.12,
+`esp32:esp32:esp32c3:CDCOnBoot=cdc`: 324854 program bytes and 15292 global
+bytes. Compilation is not physical timing validation; the agent did not open
+COM13 or upload firmware. Build artifacts remain outside Git.
+
+Mean proposed-body acceleration `[0.27446,-0.05456,-0.95702]` g is a bench
+orientation result, not upright lower-back mounting evidence. Mount remains
+`proposed_unverified`, and no model inference or alert sends occurred.
+Next: manually upload the updated continuous sketch, close Serial Monitor,
+repeat the same 20-second bench command and inspect the NEW timing result.
+The old refused capture/report must remain unchanged. Physical validation of
+the timing correction, manual stop and final mounting are still pending.
+
 ## Later stage — timed body-frame capture
 
 Use this bench check before connecting the sensor to inference. The board

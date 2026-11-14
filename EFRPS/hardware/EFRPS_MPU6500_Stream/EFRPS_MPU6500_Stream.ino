@@ -5,6 +5,9 @@
 constexpr uint8_t IMU = 0x68;
 const char *HEADER = "seq,t_us,chip_acc_x_g,chip_acc_y_g,chip_acc_z_g,chip_gyro_x_rad_s,chip_gyro_y_rad_s,chip_gyro_z_rad_s";
 bool busReady = false, streaming = false;
+// Arduino's loop watchdog is optional; preserve its feeding while a session
+// stays inside loop(). Idle/USB tasks still run during delay(1) below.
+extern bool loopTaskWDTEnabled;
 char session[33] = "";
 uint64_t sequence = 0;
 int64_t lastSample = 0, lastHeartbeat = 0;
@@ -120,17 +123,23 @@ void loop() {
   static char input[64];
   static uint8_t used = 0;
   static bool overflow = false;
-  // Process bounded commands between samples; duplicate START never resets an active stream.
-  while (Serial.available()) {
-    const char c = Serial.read();
-    if (c == '\r') continue;
-    if (c == '\n') {
-      input[used] = '\0';
-      if (overflow) abortStream("command_overflow"); else command(input);
-      used = 0; overflow = false;
-    } else if (used < sizeof(input) - 1) input[used++] = c;
-    else overflow = true;
-  }
-  sampleIfReady();
-  delay(1);
+  // ESP32-C3 core 3.3.12 inserts vTaskDelay(5) every ~2 s BETWEEN loop()
+  // calls. Keep an active session inside this loop, while still yielding
+  // every pass. Do not disable the scheduler/watchdogs or fabricate timestamps.
+  do {
+    // Process commands between samples; duplicate START cannot reset a session.
+    while (Serial.available()) {
+      const char c = Serial.read();
+      if (c == '\r') continue;
+      if (c == '\n') {
+        input[used] = '\0';
+        if (overflow) abortStream("command_overflow"); else command(input);
+        used = 0; overflow = false;
+      } else if (used < sizeof(input) - 1) input[used++] = c;
+      else overflow = true;
+    }
+    sampleIfReady();
+    if (loopTaskWDTEnabled) feedLoopWDT();
+    delay(1);
+  } while (streaming);
 }
