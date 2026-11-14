@@ -65,8 +65,17 @@ class PatientSessionPreparation:
             previous = self.storage.get(path)
             data = None if previous is None else valid_job(uid, previous)
             renewal = []
+            # Explicit Prepare tap can recover a failed USB acquisition. Status
+            # polling never renews it, and uncertain publication is refused below.
+            if (previous_run is None and create and data is not None and data['status'] == 'failed'
+                    and data.get('eventSource') == 'usb_sensor'
+                    and self.storage.get(f"hospitalDemoRuns/{data['runId']}") is None):
+                previous_run = data['runId']
             if previous_run is not None:
-                if data is not None and (data['runId'] != previous_run or data['status'] != 'ready' or data.get('linkId') != link):
+                usb_pending = (data is not None and data.get('eventSource') == 'usb_sensor'
+                               and self.storage.get(f'hospitalDemoRuns/{previous_run}') is None)
+                allowed = ('ready', 'failed') if usb_pending else ('ready',)
+                if data is not None and (data['runId'] != previous_run or data['status'] not in allowed or data.get('linkId') != link):
                     raise HospitalDemoRefused('session_changed_reload', 409)
                 old_binding = self.storage.get(f'patientMonitoringBindings/{uid}')
                 if old_binding is None or old_binding.data != {
@@ -74,16 +83,20 @@ class PatientSessionPreparation:
                     raise HospitalDemoRefused('session_changed_reload', 409)
                 old_path = f'hospitalDemoRuns/{previous_run}'
                 old = self.storage.get(old_path)
-                if old is None or old.data.get('patientAccountUid') != uid or old.data.get('sourceLinkId') != link:
-                    raise HospitalDemoRefused('access_denied', 403)
-                monitoring = old.data.get('monitoring', {})
-                expired = (monitoring.get('status') in ('ready', 'triggered') and parse_operational_utc(
-                    monitoring.get('readyAt'), field='readyAt') <= self.clock() - timedelta(minutes=3))
-                ended = expired and (monitoring['status'] == 'ready' or _unanswered_routing_finished(old.data))
-                if not ended and old.data.get('dispatchedAt') is None:
-                    raise HospitalDemoRefused('current_session_not_finished', 409)
-                renewal = [WriteOp(old_path, {'monitoring': monitoring, 'dispatchedAt': old.data.get('dispatchedAt')},
-                                   expected_version=old.version, merge_fields=('monitoring', 'dispatchedAt'))]
+                if usb_pending:
+                    from .usb_monitoring_session import usb_renewal
+                    renewal = usb_renewal(self.storage, data, old_binding, uid=uid, link=link, now=self.clock())
+                else:
+                    if old is None or old.data.get('patientAccountUid') != uid or old.data.get('sourceLinkId') != link:
+                        raise HospitalDemoRefused('access_denied', 403)
+                    monitoring = old.data.get('monitoring', {})
+                    expired = (monitoring.get('status') in ('ready', 'triggered') and parse_operational_utc(
+                        monitoring.get('readyAt'), field='readyAt') <= self.clock() - timedelta(minutes=3))
+                    ended = expired and (monitoring['status'] == 'ready' or _unanswered_routing_finished(old.data))
+                    if not ended and old.data.get('dispatchedAt') is None:
+                        raise HospitalDemoRefused('current_session_not_finished', 409)
+                    renewal = [WriteOp(old_path, {'monitoring': monitoring, 'dispatchedAt': old.data.get('dispatchedAt')},
+                                       expected_version=old.version, merge_fields=('monitoring', 'dispatchedAt'))]
             if previous_run is not None or data is None or data.get('linkId') != link or data.get('caretakerUid') != caretaker:
                 if not create:
                     raise HospitalDemoRefused('preparation_required', 409)

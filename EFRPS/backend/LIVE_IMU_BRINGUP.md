@@ -978,6 +978,104 @@ session worker for ONE combined physical rehearsal with fake sends first. That
 live worker connection and final worn validation are still pending; this
 software rehearsal must not be reported as live hardware-to-app validation.
 
+### USB reader connected to Patient session worker — 2026-11-14
+
+Implemented `ai/runtime/usb_serial_reader.py` and a separate explicit
+`ai/verification/usb_patient_session_worker.py`. Existing manual/recorded/live
+delivery launchers are preserved. USB mode is bound to ONE operator-selected
+Patient UID, an exact app-prepared run and its currently approved caretaker
+link. It supports FAKE delivery only; no credential/provider-live flags exist.
+Mount readiness is checked before lease/model/port/provider access and again
+before opening the reader. The current on-disk proposed profile still refuses
+that gate; no bypass, verified JSON status or UCI contract change was added.
+
+The real reader uses the existing continuous sketch unchanged: 460800 baud,
+fresh START ID, exact metadata/header, bounded fragmented-line buffering,
+one-second PINGs, three-second idle/STOP deadlines, real device intervals and
+matching STOP count/session. It has no automatic reconnect. Validated packets
+go through the existing fixed-bias/proper-rotation adapter and frozen model
+pipeline. Model/Flex loading happens before opening a heartbeat-bound device.
+The optional dependency is pinned separately in `ai/runtime/requirements-usb.txt`
+(`pyserial==3.5`); it was not installed or used for physical I/O in this task.
+Transport API reference: [official pySerial API](https://pyserial.readthedocs.io/en/latest/pyserial_api.html).
+
+USB preparation now reserves `patientUSBMonitoringRuns/{run}` and a deterministic
+incident ID WITHOUT a fall document, completed emergency, journal or alert.
+The existing authenticated Patient API exposes this as `AWAITING_SENSOR_EVENT`.
+Worker readiness requires model loading, a fresh handshake and a first valid
+packet. Model processing waits for the Patient's captured-location monitoring
+start; pre-start packets are validated but not inferred. A genuinely inferred
+first possible-fall event is retained in memory, the stream is stopped cleanly,
+and at least two seconds of valid input/STOP quality are required before
+publication. No synthetic/recorded fall is substituted if input/model fails.
+
+The existing processor then publishes that model event under the reserved ID,
+using explicitly scripted Call for Help for this local FAKE-delivery demo.
+`patientUSBInputEvidence/{run}` records transport kind, session/count/hash,
+fixed-configuration provenance, quality and runtime event identity. Hospital
+routing waits for a NEW incident-location submission; the pre-start fix is not
+reused as an incident location. Existing shared dispatch handles one fake push
+and email. This is one event per bounded app session, not unrestricted daily
+monitoring or a real patient's confirmation response.
+
+Disconnect/invalid input or graceful worker Ctrl+C revokes readiness and discards
+the model/filter state without creating an emergency. Status polling cannot
+retry acquisition. An explicit Prepare tap or prepare-next action may reserve
+a distinct run after a known failed USB acquisition; uncertain publication is
+not automatically retried. A second worker cannot steal a fresh lease. After
+release, a restarted worker can use saved dispatch state without reopening USB
+or resending accepted attempts. Changed approval/binding blocks publication/
+access, while owner history remains preserved. Pending API checks tolerate a
+normal concurrent readiness heartbeat without turning it into an Auth denial.
+
+Patient Dart screens accept the USB/fake source and pending-event response;
+the pending reason is accepted only for waiting/ready monitoring states.
+Affected Dart files formatted and analyzed clean via the installed SDK. No new
+APK was built/installed; phone UI and native locked-phone behavior are untested
+for this new source. The phone's existing Stop control is still phone-side;
+the USB worker has a separate graceful Ctrl+C shutdown and bounded session.
+Final worn/stop-control UX needs confirmation before claiming daily-use support.
+
+ONE integrated automated test command:
+
+```cmd
+cd /d "D:\BAHRIA\SEMESTER #07\Project - 1\EFRPS"
+"C:\Users\muham\AppData\Local\Programs\Python\Python311\python.exe" -m ai.verification.verify_usb_patient_worker
+```
+
+Final run: 1 test passed in 6.323 s. Fake fragmented serial transport exercised
+the real reader's START/PING/STOP code with the catalogued SisFall training
+recording; genuine frozen TFLite inference produced `PFE_0001`, with 408 total
+validated packets through clean STOP (not the complete 3000-row trial). Same
+incident ID matched fake push/email, nearest approved Hospital, denied other
+Hospital access, acknowledgement/preparing/dispatch, Patient history and
+Caretaker response/dispatch timestamp:
+`c2c48d414fc2f133428a9d9640d56a7f81c54aa35f2a4902c03d0a9eb5507eaf`.
+The same single scenario checks no pre-fall documents, duplicate prepare/worker,
+unverified mount/live-delivery refusal, disconnect, graceful shutdown, explicit
+renewal, stale-lease cleanup race, concurrent heartbeat, released-worker restart,
+no duplicate sends and revoked-link access with preserved Patient history.
+Initial test expectation was corrected to wait for a complete fragmented packet;
+subsequent runs of this same scenario followed actual cleanup/guard changes.
+No unchanged broad suites were repeated.
+
+Evidence is fake byte transport + real recorded-input TFLite + in-memory records,
+fake Auth verifier, injected GPS and fake senders. It is NOT physical sensor
+inference, current Firebase verification, emulator persistence, inbox/phone
+receipt or phone-UI evidence. No COM port was opened, board reset/uploaded,
+credential read, OAuth/FCM/SMTP call, emulator reset or production write occurred.
+Existing services, saved exports and unrelated local work were preserved.
+
+Future launcher shape (CURRENT mount gate refuses before service/device access):
+`python -m ai.verification.usb_patient_session_worker --fake-delivery --patient-uid PATIENT_UID --port COM13 --calibration EXTERNAL_CALIBRATION_REPORT`.
+Use only the loopback demo Firestore destination, and one selected source worker
+per Patient. Real reader use additionally needs the optional serial dependency.
+Next boundary is an insulated stable belt mount, actual wearer-right/head/back
+verification and dynamic range review, followed by a reviewed mount approval and
+ONE combined physical/fake-send rehearsal with an updated presentation APK.
+Current profile remains `proposed_unverified`; physical operation is not approved
+by the fake fixture's in-memory readiness stub.
+
 ## Later stage — timed body-frame capture
 
 Use this bench check before connecting the sensor to inference. The board

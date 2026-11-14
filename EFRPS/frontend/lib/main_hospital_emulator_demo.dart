@@ -1082,6 +1082,12 @@ class _Incident {
       runId: runId,
       id: id,
       reason: switch (body['emergencyReason']) {
+        'AWAITING_SENSOR_EVENT'
+            when const [
+              'waiting',
+              'ready',
+            ].contains(body['monitoringStatus']) =>
+          'Awaiting sensor event',
         'EMERGENCY_USER_REQUESTED' => 'Help requested',
         'EMERGENCY_NO_RESPONSE' => 'No response',
         _ => throw const FormatException('Invalid emergency reason'),

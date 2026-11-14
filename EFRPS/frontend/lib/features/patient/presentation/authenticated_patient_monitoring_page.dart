@@ -268,7 +268,10 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
           (data.length >= 7 &&
               !const ['fake', 'live'].contains(data['workerDelivery'])) ||
           (data.length == 8 &&
-              (data['eventSource'] != 'recorded_sisfall' ||
+              (!const [
+                    'recorded_sisfall',
+                    'usb_sensor',
+                  ].contains(data['eventSource']) ||
                   data['workerDelivery'] != 'fake')) ||
           data['patientId'] != uid ||
           !safeId(data['caretakerUid']) ||
@@ -391,7 +394,11 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
           _ready!.profile.displayName,
           style: Theme.of(context).textTheme.titleMedium,
         ),
-      const Text('Real login · local demo data · hardware paused'),
+      Text(
+        _eventSource == 'usb_sensor'
+            ? 'Real login · USB sensor · local demo data · fake delivery'
+            : 'Real login · local demo data · hardware paused',
+      ),
       if (_caretaker != null) Text('Linked caretaker: $_caretaker'),
       if (_deliveryMode != null) Text('Worker delivery: $_deliveryMode'),
       if (_eventSource == 'recorded_sisfall')

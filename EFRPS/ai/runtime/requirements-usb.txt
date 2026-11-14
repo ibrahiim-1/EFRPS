@@ -1,0 +1,2 @@
+# Optional real serial reader only; fake integrated tests require no install.
+pyserial==3.5
