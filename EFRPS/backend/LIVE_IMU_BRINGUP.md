@@ -899,6 +899,85 @@ measurement checkpoint. An insulated stable mounting arrangement is needed
 before a final worn test. Do not repeat the already user-reported chip-axis
 bench checks merely to create another checkpoint.
 
+### One integrated USB/model/backend rehearsal — 2026-11-14
+
+User requests one consolidated test rather than multiple small manual tests.
+Added canonical runtime `ai/runtime/usb_model_input.py`: a bounded-state input
+adapter for one fresh continuous USB session. It requires the mount's existing
+model-readiness gate BEFORE accepting input, validates metadata/session/header,
+subtracts the fixed chip gyro bias before the proper rotation, and returns
+model-compatible naive datetimes anchored to an explicit acquisition origin
+using actual device timestamp differences. Sequence/clock faults, intervals
+outside 2.5–7.5 ms and near-range samples refuse the session before returning
+that sample. Refused, disconnected and completed sessions cannot resume; the
+caller must discard model/filter state on failure. Exact STOP session/count
+and completion quality are required. The adapter opens no port, fits no bias,
+constructs no interpreter and publishes no events. The current on-disk proposed
+mount still refuses model readiness; there is no CLI bypass or "verified" JSON
+status added. This adapter is not yet a hardware-consuming patient worker.
+
+Added ONE runnable integrated rehearsal:
+
+```cmd
+cd /d "D:\BAHRIA\SEMESTER #07\Project - 1\EFRPS"
+"C:\Users\muham\AppData\Local\Programs\Python\Python311\python.exe" -m ai.verification.verify_usb_model_shared_rehearsal
+```
+
+Internally, the existing catalogued complete training recording
+`sisfall_F01_SE06_R01_complete` is inverse-rotated into SIMULATED USB chip
+packets with a synthetic known bias and six-decimal firmware formatting. The
+test-only in-memory mount object is used only for this canonical recording;
+it does not verify a physical mount and is not loadable from the profile JSON.
+The adapter recovers all 3000 recording timestamps exactly and six channels
+within 0.00000051 formatting tolerance. The decoded recording runs through the
+existing frozen preprocessing/real TFLite inference once. Its genuinely inferred
+engine and explicitly labeled USB simulation provenance are supplied to the
+existing complete app-session/backend scenario; probabilities/events are not
+fabricated. The existing scenario's recorded-event loader is substituted with
+that real decoded-recording inference, not a fake interpreter.
+
+Final consolidated automated run passed (one discovered top-level test,
+7.400 s): 29 SisFall model windows, one `PFE_0001` possible-fall event, one
+app-prepared run under an approved fixture link, idempotent prepare, worker
+readiness, simulated monitoring/location, automatic release, one fake push and
+one fake email. Same incident ID matched Hospital assignment, denied access
+for the other Hospital, acknowledgement/preparing/ambulance-dispatched actions,
+Patient history and Caretaker hospital-response projection; dispatch timestamp
+matched saved Hospital data. Final run incident:
+`1576b3352d77fb26268cb7172790157a2c30fad700ee268ae04866ea5aa7c3d9`.
+Simulated packet SHA256:
+`680ffa35f59bbee2c53d2ffdd74cb1052758e4d60aec9359d436e13e389937c7`.
+Fresh-session/header/origin checks, sticky refusal after reset/gap/clipping,
+disconnect, bad STOP session/count and insufficient duration are exercised
+inside this same rehearsal. No unchanged historical suite was run. One initial
+run also passed; the final run followed added fault cases/discovery isolation.
+
+The actual upright file `mpu6500-stream-20261114-145558-61ecdbc7.csv` and
+original stationary calibration were additionally supplied to the SAME command
+via optional paired `--capture` and `--calibration` arguments. Their existing
+4004-row timing/report/provenance checks reproduced read-only; raw hash remained
+`bede06ec8cfb8e6088dc2ba9aea2a473a825cfc02eb2d9978a597fcd9302bc2c`.
+This physical file was NOT used for model inference. Its proposed mount was
+refused by the model-input gate as expected.
+
+Evidence limits: real frozen model on a recorded training fall over simulated
+USB packets; in-memory storage, fake Auth verifier, injected location, scripted
+call-for-help response, fake provider transports. Network connections were
+blocked during model/backend rehearsal. No physical fall, live serial access,
+real notification/email receipt, phone UI, current Firebase Auth, live emulator
+or production write was tested here. Existing physical timing evidence remains
+separate; live UCI and paired activity stay withheld. No APK/firmware changes or
+builds were needed. Existing services, exports and unrelated local work remain
+untouched; generated input/data/temp state are excluded from Git.
+
+Next boundary: obtain a stable insulated mounting arrangement (user currently
+has only the exposed breadboard), confirm final wearer-right/head/backward
+directions and review dynamic sensor ranges before approving physical model
+input. Then connect the serial reader to this adapter and the app-prepared
+session worker for ONE combined physical rehearsal with fake sends first. That
+live worker connection and final worn validation are still pending; this
+software rehearsal must not be reported as live hardware-to-app validation.
+
 ## Later stage — timed body-frame capture
 
 Use this bench check before connecting the sensor to inference. The board
