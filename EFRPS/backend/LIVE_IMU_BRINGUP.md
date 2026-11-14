@@ -440,6 +440,41 @@ HOLD STILL / TURN NOW / STOP; do not return during capture. Positive Z with
 +Z pointing up is anti-clockwise viewed from above. Remaining chip poses and
 X/Y turns, final body mapping and live model integration are still pending.
 
+## First requested Z-positive turn refused — 2026-11-14
+
+The user supplied a complete 2400-row turn summary for
+`mpu6500-20261114-130859-840f9099-z-positive.csv`: timing passed, fixed bias
+unchanged, but turn_axis_sign_angle_or_rest_mismatch and integrated gyro
+approximately `[0.024, -1.4271, 0.032]` radians. The saved report read locally
+matches that output, records 200.05 Hz with no sequence/interval errors, and
+retains the original stationary calibration hashes. Its raw SHA256 is listed
+as `1f6cdfb3e72d62b09f68899ef72bfa23c0060c9d9d6a01ae4664d2c6312e3a59`.
+
+The agent read the raw file offline and computed segment acceleration means.
+Initial mean is approximately `[0.1023, 0.0549, 0.9830]` g; final mean is
+`[1.0421, 0.0537, 0.0326]` g. Intermediate segments transfer gravity from Z to
+X while Y stays near 0.05-0.06 g. Together with the negative Y integral, this
+is consistent with sideways tilt around chip Y, rather than the requested
+flat chip-Z rotation. This is an inference from user-acquired data; the agent
+did not observe the physical motion. No axis permutation is justified by this
+run, and it is not relabeled a passed Y-negative test. The initial Z gyro RMS
+is also just above the 0.5 deg/s rest gate (~0.513 deg/s), and final Y rest RMS
+is ~2.50 deg/s, so rest conditions did not pass either.
+
+No code/calibration change or threshold relaxation is indicated. Repeat the
+requested Z-positive test with the sensor board itself kept horizontal and
+its original positive-Z-up face preserved. A sheet of paper under the complete
+assembly can help rotate it on the table without lifting an edge or pulling
+wires. Hold still before TURN NOW; complete one anti-clockwise 90-degree turn
+within about 3-4 seconds, then stop immediately and remain still through STOP
+and completion. The same explicit stationary bias and firmware are retained.
+
+Documentation-only diagnosis checkpoint: no suites/builds repeated, no files
+rewritten outside this note, no device/serial/provider/service operation by
+the agent. Failed and earlier passed measurements remain separate outside
+Git; unrelated work/state is preserved. A physical Z-positive pass, other
+pose/turn directions, body mapping and live inference remain pending.
+
 ## Later stage — timed body-frame capture
 
 Use this bench check before connecting the sensor to inference. The board
