@@ -793,6 +793,40 @@ repeat the same 20-second bench command and inspect the NEW timing result.
 The old refused capture/report must remain unchanged. Physical validation of
 the timing correction, manual stop and final mounting are still pending.
 
+### Physical continuous timing retest passed — 2026-11-14
+
+User reports a new COM13 run after uploading the corrected continuous sketch:
+`mpu6500-stream-20261114-144624-f4b4f3a3.csv`, session
+`f4b4f3a3776943c78cc212a6b4f8d6f5`. Read-only agent re-parsing of the actual
+raw file with the original fixed calibration and proposed mount reproduced all
+saved report fields and provenance hashes exactly, with no writes:
+
+- Clean session/count STOP, 4004 contiguous firmware sequence numbers.
+- 20.010999 device seconds; 200.039988 Hz average.
+- Intervals 4.000–5.000 ms; zero abnormal intervals and zero near-range samples.
+- `preview_completed`, `timing_ok=True`, no movement bias refit.
+- Raw SHA256 `01b3827a9f55aae6d4635b553b4e88889b3a4ac1786cb2424b987d9e43ecd9f7`.
+
+This is user-run physical USB evidence plus independent offline recomputation,
+not an agent-operated hardware test or a synthetic-suite result. It supports
+the timing correction for this 20-second bench run; it does not establish
+long-duration reliability or prove every internal sensor update was read.
+The earlier nine-anomaly capture remains refused and untouched. No unchanged
+suites/builds were repeated for this documentation-only checkpoint; previous
+compile and fake-protocol evidence is retained separately above.
+
+Mean proposed-body acceleration `[0.09626,-0.05283,-0.98345]` g still describes
+the current bench pose, not the intended upright belt pose `[0,-1,0]` g.
+`mount=proposed_unverified` and `model_ready=False` correctly remain in force.
+No inference, emulator mutation, provider sends or device access by the agent.
+
+Next manual boundary: same script with `-Seconds 0`, keep the board still for
+about ten seconds after streaming starts, then press Enter once in that CMD.
+Verify a matching clean STOP and timing result. Afterward inspect/verify the
+proposed lower-back mounting orientation before connecting to the model; a
+single gravity pose alone cannot establish the horizontal axis directions.
+No new upload or recalibration is needed for the manual-stop check.
+
 ## Later stage — timed body-frame capture
 
 Use this bench check before connecting the sensor to inference. The board
