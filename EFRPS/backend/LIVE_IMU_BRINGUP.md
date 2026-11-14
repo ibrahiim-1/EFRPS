@@ -575,6 +575,44 @@ chip pose checks and X/Y turns, then an explicit final mounting-to-body mapping
 before live inference. This partial Z geometry milestone does not make all
 axes, the body transform or hardware/model integration complete.
 
+## User-reported remaining axis checks and next boundary — 2026-11-14
+
+The user reports gyroscope X/Y/Z tests have all passed. In response to the
+specific follow-up about accelerometer x-up, x-down, y-up, y-down, z-up and
+z-down static poses, the user confirms all six passed. Record these as
+USER-REPORTED physical check results; new matching capture names/results were
+not supplied in this exchange and are not independently verified here. Earlier
+saved refused turns remain refused, and the separately report-supported Z-up
+and positive Z geometry retain their narrower evidence. Do not request routine
+repetition of the user's completed axis checks solely to create a checkpoint.
+
+The next technical boundary is fixed final mounting orientation and a
+continuous live USB-to-fall-model bridge. Current USB firmware intentionally
+stops after 2400 samples (~12 seconds); its bench capture is not an already
+running monitoring/inference service. The canonical contract requires +X
+patient-right, +Y down, +Z forward, consistent placement at waist/lower back,
+200 Hz acquisition timestamps, acceleration including gravity in g and gyro
+rad/s. Chip axes must be mapped to that physical body frame using an explicit
+mounting configuration verified against the actual intended orientation;
+passing chip-axis tests does not determine the mounting transform by itself.
+
+Plan the next implementation in two bounded steps: define the mounting
+transform and live packet/START-STOP/gap handling, then connect that stream to
+the existing SisFall preprocessing/TFLite/decision path with fake senders and
+local-emulator publication first. Review range/clipping suitability before
+dynamic use: present +/-4 g, +/-500 deg/s settings are stationary bench
+settings, not established wearable fall ranges. Preserve explicit original
+calibration provenance; do not fit bias while moving. Unresolved UCI frame
+mapping/activity-risk enablement remains separately gated; chip/body mounting
+alone must not silently unlock the UCI branch.
+
+This is documentation/next-step clarification only. No tests/builds repeated,
+live bridge implemented, firmware uploaded, hardware/serial/provider operated,
+production data changed or generated measurement staged. Services, saved
+emulator state and unrelated work remain preserved; cloud migration deferred.
+Immediate user decision is intended final wearing location/orientation before
+locking its transform; current breadboard wiring/firmware can remain as-is.
+
 ## Later stage — timed body-frame capture
 
 Use this bench check before connecting the sensor to inference. The board
