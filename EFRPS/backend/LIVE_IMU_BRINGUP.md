@@ -827,6 +827,39 @@ proposed lower-back mounting orientation before connecting to the model; a
 single gravity pose alone cannot establish the horizontal axis directions.
 No new upload or recalibration is needed for the manual-stop check.
 
+### Physical manual-stop capture passed — 2026-11-14
+
+User ran the continuous script on COM13 with `-Seconds 0` and supplied a
+clean manual-mode STOP result. Actual file
+`mpu6500-stream-20261114-145052-3e6d924b.csv` and its complete saved report
+were independently re-parsed read-only using the existing fixed calibration
+and proposed mount. All computed fields and provenance hashes matched:
+704 samples, 3.514 device seconds, 200.056915 Hz, 4.000–5.000 ms intervals,
+zero abnormal intervals, zero near-range samples and `preview_completed`.
+Raw SHA256: `79ba9bfb48f603344554626a7e223ee158f2203a72421b828345d3b6edd82cf3`;
+the raw recording was not modified. The stop marker matches the session and
+sample count. The run was about 3.5 seconds, not the suggested ten seconds;
+it passes the existing two-second minimum and demonstrates short clean manual
+stopping, not long-duration reliability. No repetition is required solely to
+turn this into a ten-second claim.
+
+Evidence is user-run physical transport plus independent offline verification,
+separate from previous synthetic tests/build evidence. No code changed and no
+unchanged suite or build was repeated. No device was opened/reset/uploaded by
+the agent. Generated measurements remain outside Git; services and unrelated
+local changes are preserved.
+
+`model_ready=False` and `mount=proposed_unverified` remain correct: this is
+still the bench pose, not proof of final patient-right/down/forward alignment.
+Next boundary is physical inspection of the proposed lower-back orientation:
+chip +Y toward the head, +X toward the patient's right, +Z backward away from
+the patient. First position the whole assembly on the bench and supply a clear
+photo of the sensor arrows/directions; do not wear an exposed breadboard or
+change live wiring. Verify upright gravity and horizontal directions before
+approving a mount profile or connecting it to model inference. Prior six poses
+and gyro turns remain separately user-reported; they need not be repeated just
+for this checkpoint.
+
 ## Later stage — timed body-frame capture
 
 Use this bench check before connecting the sensor to inference. The board
