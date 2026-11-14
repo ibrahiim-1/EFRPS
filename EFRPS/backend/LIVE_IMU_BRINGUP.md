@@ -475,6 +475,32 @@ the agent. Failed and earlier passed measurements remain separate outside
 Git; unrelated work/state is preserved. A physical Z-positive pass, other
 pose/turn directions, body mapping and live inference remain pending.
 
+## Second requested Z-positive turn refused — 2026-11-14
+
+User-run `mpu6500-20261114-131306-56a3daec-z-positive.csv` completed 2400 rows
+with timing passed but angle `[1.4944, -0.0282, -0.1860]` radians and the
+same turn-axis/sign/angle/rest refusal. The locally read saved report matches,
+records 200.05 Hz, zero sequence/interval errors and the unchanged fixed bias.
+Its initial gravity mean is `[0.1020, 0.0552, 0.9829]` g; final mean is
+`[0.0458, 1.0440, 0.0279]` g. Gravity shifting from Z to Y and the approximately
++86-degree X integral are consistent with a roll/sideways tilt, not the
+requested flat Z turn. Final X gyro RMS is also ~0.99 deg/s, above the rest
+gate. These are report-supported inferences, not agent-observed physical motion.
+The report lists raw SHA256
+`4f585277db1e28ba96a52a6f777cc3e197a4fe45dcb92e6180824ec55cf7b402`.
+
+Do not relabel this as a passed X turn, relax gates, or infer swapped sensor
+axes. Pause repeat commands and request photos of the CURRENT soldered/wired
+assembly from above and the side, showing how the IMU PCB is actually mounted.
+Then explain the movement relative to that setup rather than requesting
+another blind repeat. Placement confirmation is the next manual boundary;
+physical Z turn/all-axis checks and body mapping remain pending. No source,
+firmware, bias, captured data, service or emulator change is indicated.
+
+Documentation-only checkpoint; no unchanged tests/builds repeated and no
+device/serial/provider operation performed by the agent. Failed runs stay
+failed outside Git; unrelated work and saved state are preserved.
+
 ## Later stage — timed body-frame capture
 
 Use this bench check before connecting the sensor to inference. The board
