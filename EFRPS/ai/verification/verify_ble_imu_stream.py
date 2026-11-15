@@ -21,6 +21,7 @@ BIAS = (math.radians(.5), math.radians(1.5), math.radians(1))
 
 class FakeClient:
     mode = 'clean'
+    packet_fixture = None
     def __init__(self, device, *, disconnected_callback, **kwargs):
         self.callback = disconnected_callback
         self.session, self.state, self.authorized = bytes(16), 0, False
@@ -68,6 +69,7 @@ class FakeClient:
             if self.mode == 'gap' and i >= 400: timestamp = (timestamp + 5000) & 0xffffffff
             seq = i + (1 if self.mode == 'sequence' and i >= 400 else 0)
             packet = PACKET.pack(seq, timestamp, -8192, 0, 8192, -33, 98, 65)
+            if self.packet_fixture is not None: packet = self.packet_fixture[i * 20:(i + 1) * 20]
             if self.mode == 'packet' and i == 400: packet = packet[:-1]
             self.notify(DATA, packet); self.count += 1
             if self.mode == 'notify_failure' and i == 214:
@@ -84,13 +86,18 @@ def factory(mode):
 
 class BLEIntegrated(unittest.IsolatedAsyncioTestCase):
     async def test_integrated_fake_ble(self):
-        await asyncio.wait_for(self.rehearse(), 20)
+        await asyncio.wait_for(self.rehearse(), 40)
 
     async def rehearse(self):
+        from ai.verification.ble_send_fixture import run_fixture
+        stats, recovered_packets = run_fixture()
+        print('ble_send_policy=' + str(stats))
         with self.assertRaisesRegex(ValueError, 'physical_mount_not_verified'):
             MOUNT.require_model_ready()
-        for mode in ('clean', 'gap', 'auth', 'stale', 'sequence', 'packet', 'disconnect', 'count', 'notify_failure'):
-            reader = BLEPreviewReader(device='fake', pair_code=CODE, mount=MOUNT, bias=BIAS, client_factory=factory(mode))
+        for mode in ('clean', 'gap', 'auth', 'stale', 'sequence', 'packet', 'disconnect', 'count', 'notify_failure', 'resource_recovery'):
+            client = factory(mode)
+            if mode == 'resource_recovery': client.packet_fixture = recovered_packets
+            reader = BLEPreviewReader(device='fake', pair_code=CODE, mount=MOUNT, bias=BIAS, client_factory=client)
             try:
                 if mode in ('auth', 'stale'):
                     with self.assertRaises(ValueError): await reader.open()

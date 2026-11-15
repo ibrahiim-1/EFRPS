@@ -20,7 +20,7 @@ Upload ke baad Serial Monitor: 460800 baud, New Line. Agar output na aaye,
 RST ek baar dabao. Expected:
 
 ```text
-BLE_READY revision=2 name=EFRPS-IMU preview_only model_ready=False
+BLE_READY revision=3 name=EFRPS-IMU preview_only model_ready=False
 PAIR_CODE <current per-boot private code>
 ```
 
@@ -92,7 +92,8 @@ Serial prints BLE_STOPPED samples=... queue_high_water=.... If refused,
 share CMD summary and BLE_STREAM_ABORT code/count/high-water, never PAIR_CODE.
 Codes: 1 identity/configuration, 2 status read, 3 sample read, 4 bounded sensor
 queue full, 5 notify failure/not subscribed, 6 host heartbeat, 7 no data ready,
-8 invalid/auth/session/control command. Timing/range failures also refuse.
+8 invalid/auth/session/control command; 9 bounded BLE resource-stall deadline.
+Timing/range failures also refuse.
 Revision 2 adds numeric notify_status and notify_code to the Serial abort line.
 These are the installed BLE library status and native stack error; code=5 alone
 only says notification failure, not its cause. No callback payload/secret is logged.
@@ -102,6 +103,21 @@ refusal now prints firmware_state, firmware_code and firmware_samples; received
 samples remains the independently verified CSV row count. Reports use allowlisted
 reasons/stages, never third-party exception text. Upload revision 2 to obtain
 native notify diagnostics; reader improvements also work with revision 1.
+
+Revision 3 handles the measured native code 6 (NimBLE BLE_HS_ENOMEM) as bounded
+backpressure. The same queue head is kept until the native notify API accepts it;
+retry is paced at 5 ms, limited to 500 ms without acceptance. Other native errors,
+late asynchronous errors, disconnect, unsubscribed client or 128-sample queue
+overflow refuse. Accepted packets are never resent. Acquisition stays at 200 Hz;
+there is no rate reduction, data repair or capture resume. Fresh native mbuf on
+each attempt; API consumes it on success/failure, never reused/double-freed.
+
+Firmware uses the installed ESP32-C3/core 3.3.12 NimBLE stack explicitly. It
+requests 7.5..15 ms connection interval / zero latency once per connection,
+but Windows can decline. BLE_LINK_PARAMS prints request submission only;
+BLE_LINK prints actual interval/latency/MTU at START. No negotiated-rate success
+claim from request=true. BLE_STOPPED now includes retries and max_retry_stall_ms.
+If retry fails, share BLE_LINK + BLE_STREAM_ABORT numeric lines and CMD summary.
 
 Files outside repo under `%LOCALAPPDATA%\EFRPS\imu-captures`:
 unique `.chip.csv`, `.body-preview.csv`, `.ble.json` only after complete,
@@ -193,3 +209,42 @@ upload, actual backend test or unchanged suites. External partial data preserved
 Next: operator uploads revision 2, keeps monitor open/current private code, runs
 the same capture and shares summary + abort notify_status/notify_code. Targeted
 transport correction follows measured native error; full physical pass pending.
+
+## Native ENOMEM recovery checkpoint — 2026-11-15
+
+User's next physical capture received 271 rows and reported firmware_state=5,
+firmware_code=5, firmware_samples=272. User Serial evidence: queue_high_water=1,
+notify_status=4, notify_code=6, then disconnect. Installed headers confirm
+status 4=ERROR_GATT and NimBLE code 6=BLE_HS_ENOMEM; C3 build uses NimBLE.
+This is native resource exhaustion at send, not proof of total heap exhaustion,
+bad sensor, bad password or measured RF root cause. No full physical pass.
+
+Confirmed handling defect fixed: revision 2 discarded the FIFO head before
+notify acceptance and aborted even on an immediate resource refusal. Revision 3
+peeks/retains the head, uses native synchronous return for ownership, and retries
+ONLY immediate ENOMEM within the fixed bound. Callback attempt-events inside the
+native call on the sender task are diagnostic; errors from another task or
+outside that call still abort. Missing host
+packets remain protected by exact sequence and STOP count. Best-effort connection
+parameter request targets scheduling pressure without assuming negotiation succeeded.
+
+ONE integrated test passed in 19.861 seconds: actual production C++ packet encoder
+and send policy compiled to WASM, synthetic bounded 128-packet FIFO, 1001 samples
+at 200 Hz and a 300 ms ENOMEM window at sample 271. 60 retries recovered identical
+ordered bytes, high water 61, all 1001 packets; real Python reader accepted those
+bytes with timing/sign/rollover checks. Continuous ENOMEM refused after 500 ms,
+high water 101, only 271 accepted packets; other native failure refused without
+retry. Existing fake GATT/partial/disconnect/auth/session/mount guards retained.
+No radio, actual NimBLE execution or negotiated-link measurement in that test.
+Test uses existing NDK clang/Node; no auto-install or capture dependency change.
+Final firmware compile passed installed core 3.3.12/C3 CDC: 659,529 program bytes,
+19,784 globals, including sender-task identity and STOP failure guards. No agent upload, radio/backend execution or package changes;
+no unchanged suites or APK rebuild.
+
+Next boundary: upload revision 3, keep USB/monitor open, use new private code for
+same 20-second capture. Physical 200 Hz delivery and disconnect phase pending;
+mount gate remains closed, no model/Patient worker/cloud/provider operations.
+All previous captures/services/unrelated local work preserved.
+
+References: [NimBLE return codes](https://mynewt.apache.org/latest/network/ble_hs/ble_hs_return_codes.html),
+[NimBLE notification API](https://mynewt.apache.org/latest/network/ble_hs/ble_gatts.html).

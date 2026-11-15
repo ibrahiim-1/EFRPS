@@ -1335,6 +1335,36 @@ provider operations or unchanged suites. Native send failure remedy and full
 physical capture remain pending; next user action is revision-2 upload/capture
 and sanitized notify_status/notify_code output. See BLE_IMU_SETUP.md.
 
+### BLE immediate ENOMEM: bounded same-packet recovery — 2026-11-15
+
+User's revision-2 physical attempt: 271 received / 272 produced, notify status=4,
+native code=6, queue high-water=1, then client disconnect. Installed core 3.3.12
+uses NimBLE; its headers map status 4 to ERROR_GATT and 6 to BLE_HS_ENOMEM. No
+total-heap/RF/sensor root-cause claim; physical full-duration pass still pending.
+
+Revision 3 retains FIFO head until native notification acceptance. Immediate
+ENOMEM waits 5 ms between attempts, max 500 ms; 128-sample capacity unchanged.
+Native buffers freshly allocated and consumed by API on every result, never
+reused/freed twice. No accepted-packet retry, data drop/interpolation, 200 Hz
+reduction, auto resume or mount bypass. Other return codes, late errors and
+disconnect remain fatal. Actual NimBLE subscription callback gates raw sends;
+STOP waits task/queue drain and no failure. One best-effort 7.5..15 ms/zero-latency
+link request per connection; actual interval/latency/MTU logged at START. Neither
+request submission nor stack acceptance establishes host receipt.
+
+ONE integrated fake test passed (19.861 s), including actual C++ policy/encoder
+executed via WASM plus Python GATT reader: 1001 synthetic 200 Hz packets, 300 ms
+resource stall recovered identically (60 retries, high water 61), persistent
+stall refused after 500 ms (high water 101), other error not retried. Existing
+disconnect/auth/session/partial/mount protections included. This tests logic,
+not physical NimBLE/RF timing. No agent radio/device/provider or emulator actions.
+Final installed core 3.3.12/C3 CDC firmware compile passed: 659,529 program bytes,
+19,784 globals, including sender-task identity and STOP failure guards.
+No upload or package changes; no unchanged suites/APK build.
+Next boundary: user revision-3 upload, 20-second capture and disconnect phase;
+report BLE_LINK/BLE_STOPPED or native abort summary, no private pairing code.
+See BLE_IMU_SETUP.md. Previous captures and services preserved.
+
 ## Later stage — timed body-frame capture
 
 Use this bench check before connecting the sensor to inference. The board

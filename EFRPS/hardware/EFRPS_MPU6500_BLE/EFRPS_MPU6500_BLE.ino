@@ -7,6 +7,13 @@
 #include <esp_random.h>
 #include <atomic>
 #include "BlePacket.h"
+#include "BleSendPolicy.h"
+#if !defined(CONFIG_NIMBLE_ENABLED)
+#error This preview uses the installed ESP32-C3 NimBLE stack.
+#endif
+#include <host/ble_gatt.h>
+#include <host/ble_hs_mbuf.h>
+#include <host/ble_gap.h>
 
 const char *SERVICE = "b25b1000-079e-48b2-927f-8a0e12735c01";
 const char *INFO = "b25b1001-079e-48b2-927f-8a0e12735c01";
@@ -19,6 +26,7 @@ struct Command { uint8_t bytes[17]; };
 QueueHandle_t samplesQueue, commandsQueue;
 BLECharacteristic *dataChar;
 BLEServer *server;
+TaskHandle_t senderTask;
 bool busReady, authorized = false, used = false;
 uint8_t pairCode[16], session[16] = {}, publicState[22] = {};
 uint8_t state = 0;
@@ -28,6 +36,8 @@ std::atomic<bool> configured(false);
 std::atomic<uint8_t> failure(0);
 std::atomic<uint32_t> count(0), heartbeat(0), highWater(0);
 std::atomic<uint32_t> notifyStatus(0), notifyCode(0);
+std::atomic<bool> sending(false), requestParameters(false), subscribed(false);
+BleSendPolicy sendPolicy;
 
 bool readRegisters(uint8_t reg, uint8_t *out, uint8_t n) {
   Wire.beginTransmission(IMU); Wire.write(reg);
@@ -93,8 +103,8 @@ void acquireTask(void *) {
   }
 }
 class ServerCallbacks : public BLEServerCallbacks {
-  void onConnect(BLEServer *) override { connected = true; }
-  void onDisconnect(BLEServer *) override { connected = false; stopRequest = true; lost = true; }
+  void onConnect(BLEServer *) override { connected = true; requestParameters = true; }
+  void onDisconnect(BLEServer *) override { connected = false; subscribed = false; stopRequest = true; lost = true; }
 };
 class ControlCallbacks : public BLECharacteristicCallbacks {
   void onWrite(BLECharacteristic *characteristic) override {
@@ -112,15 +122,25 @@ class StateCallbacks : public BLECharacteristicCallbacks {
   }
 };
 class DataCallbacks : public BLECharacteristicCallbacks {
+  void onSubscribe(BLECharacteristic *, ble_gap_conn_desc *, uint16_t value) override {
+    subscribed = (value & 1) != 0;
+  }
   void onStatus(BLECharacteristic *, Status status, uint32_t code) override {
     if (status != SUCCESS_NOTIFY) {
       // Preserve first failure, numeric only. Never print from BLE callback.
-      if (!failure) { notifyStatus = uint32_t(status); notifyCode = code; failure = 5; }
+      if (!failure) {
+        notifyStatus = uint32_t(status); notifyCode = code;
+        // NimBLE emits a notify-attempt event inside notify_custom as well as
+        // returning its status. That return decides queue ownership/retry.
+        // Any later asynchronous failure remains fatal; never blindly resend.
+        if (!sending || xTaskGetCurrentTaskHandle() != senderTask) failure = 5;
+      }
     }
   }
 };
 void setup() {
   Serial.begin(460800);
+  senderTask = xTaskGetCurrentTaskHandle();
   busReady = Wire.begin(4, 5, 400000); Wire.setTimeOut(20);
   samplesQueue = xQueueCreate(128, sizeof(BlePacket));
   commandsQueue = xQueueCreate(4, sizeof(Command));
@@ -142,7 +162,7 @@ void setup() {
   auto advertising = BLEDevice::getAdvertising(); advertising->addServiceUUID(SERVICE);
   advertising->setScanResponse(true); advertising->setMinPreferred(6); advertising->setMaxPreferred(12);
   BLEDevice::startAdvertising();
-  Serial.println("BLE_READY revision=2 name=EFRPS-IMU preview_only model_ready=False");
+  Serial.println("BLE_READY revision=3 name=EFRPS-IMU preview_only model_ready=False");
   Serial.print("PAIR_CODE "); for (uint8_t b : pairCode) Serial.printf("%02x", b); Serial.println();
 }
 void loop() {
@@ -150,16 +170,27 @@ void loop() {
   if (lost && !acquiring && !startRequest) {
     lost = false; authorized = used = false; failure = 0; count = highWater = 0;
     notifyStatus = notifyCode = 0;
+    sendPolicy.reset();
     xQueueReset(samplesQueue); xQueueReset(commandsQueue); memset(session, 0, 16); publish(0);
     BLEDevice::startAdvertising(); Serial.println("BLE_DISCONNECTED fresh_capture_required");
   }
   Command command;
+  if (connected && !lost && requestParameters.exchange(false)) {
+    // Request, never assume, 7.5..15 ms / zero peripheral latency. Central may refuse.
+    bool requested = server->requestConnParams(server->getConnId(), 6, 12, 0, 400);
+    Serial.printf("BLE_LINK_PARAMS requested=%u\n", requested);
+  }
   if (connected && !lost && xQueueReceive(commandsQueue, &command, 0) == pdTRUE) {
     uint8_t op = command.bytes[0];
     if (op == 1 && !used && memcmp(command.bytes + 1, pairCode, 16) == 0) authorized = true;
     else if (op == 2 && authorized && !used && state == 0 && !acquiring) {
       used = true; authorized = false; memcpy(session, command.bytes + 1, 16);
       count = highWater = 0; failure = 0; notifyStatus = notifyCode = 0; xQueueReset(samplesQueue);
+      sendPolicy.reset();
+      ble_gap_conn_desc link;
+      if (ble_gap_conn_find(server->getConnId(), &link) == 0)
+        Serial.printf("BLE_LINK interval_ms=%.2f latency=%u mtu=%u\n", link.conn_itvl * 1.25,
+          link.conn_latency, server->getPeerMTU(server->getConnId()));
       heartbeat = millis(); stopRequest = false; configured = false;
       acquiring = true; publish(1); startRequest = true;
     } else if ((op == 3 || op == 4) && used && memcmp(command.bytes + 1, session, 16) == 0 && (state == 1 || state == 2)) {
@@ -169,20 +200,35 @@ void loop() {
   }
   if (failure && state != 5) {
     stopRequest = true; publish(5);
-    Serial.printf("BLE_STREAM_ABORT code=%u samples=%lu queue_high_water=%lu notify_status=%lu notify_code=%lu\n",
+    Serial.printf("BLE_STREAM_ABORT code=%u samples=%lu queue_high_water=%lu notify_status=%lu notify_code=%lu retries=%u\n",
       failure.load(), (unsigned long)count.load(), (unsigned long)highWater.load(),
-      (unsigned long)notifyStatus.load(), (unsigned long)notifyCode.load());
+      (unsigned long)notifyStatus.load(), (unsigned long)notifyCode.load(), sendPolicy.retries());
   }
   if ((state == 1 || state == 2 || state == 3) && connected && !failure) {
     if (state == 1 && configured && !startRequest) publish(2);
     BlePacket packet;
     // Bounded work; acquisition runs independently even if the BLE stack is busy.
-    for (unsigned budget = 0; budget < 4 && xQueueReceive(samplesQueue, &packet, 0) == pdTRUE; ++budget) {
-      dataChar->setValue(packet.bytes, sizeof(packet.bytes)); dataChar->notify();
+    for (unsigned budget = 0; budget < 4 && xQueuePeek(samplesQueue, &packet, 0) == pdTRUE; ++budget) {
+      const uint64_t now = esp_timer_get_time();
+      if (sendPolicy.expired(now)) { failure = 9; break; }
+      if (!sendPolicy.due(now)) break;
+      if (!subscribed) { failure = 5; break; }
+      // Fresh mbuf on each attempt. NimBLE CONSUMES it on every result; never
+      // free/reuse it after notify_custom, and never use NULL as custom payload.
+      auto buffer = ble_hs_mbuf_from_flat(packet.bytes, sizeof(packet.bytes));
+      sending = true;
+      const int result = buffer ? ble_gatts_notify_custom(server->getConnId(), dataChar->getHandle(), buffer) : BLE_HS_ENOMEM;
+      sending = false;
+      const auto action = sendPolicy.result(result, esp_timer_get_time());
+      if (result) { notifyStatus = uint32_t(BLECharacteristicCallbacks::ERROR_GATT); notifyCode = result; }
+      if (action == BleSendPolicy::RETRY) break; // Keep queue head, acquisition continues.
+      if (action == BleSendPolicy::FATAL) { failure = result == BLE_HS_ENOMEM ? 9 : 5; break; }
+      xQueueReceive(samplesQueue, &packet, 0); // Only an accepted packet is removed.
       if (failure) break;
     }
-    if (state == 3 && !acquiring && !startRequest && uxQueueMessagesWaiting(samplesQueue) == 0) {
-      publish(4); Serial.printf("BLE_STOPPED samples=%lu queue_high_water=%lu\n", (unsigned long)count.load(), (unsigned long)highWater.load());
+    if (state == 3 && !failure && !acquiring && !startRequest && uxQueueMessagesWaiting(samplesQueue) == 0) {
+      publish(4); Serial.printf("BLE_STOPPED samples=%lu queue_high_water=%lu retries=%u max_retry_stall_ms=%.3f\n",
+        (unsigned long)count.load(), (unsigned long)highWater.load(), sendPolicy.retries(), sendPolicy.longestUs() / 1000.0);
     }
   }
   delay(1);
