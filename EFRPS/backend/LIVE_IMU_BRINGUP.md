@@ -1247,6 +1247,39 @@ without reset/port changes. Association recovery, physical 200 Hz streaming and
 disconnect handling remain pending. Existing captures, services, saved emulator
 state and unrelated changes were preserved; no agent board/UI/provider actions.
 
+### Wi-Fi TX batching / bounded stall recovery — 2026-11-15
+
+User-reported live Wi-Fi preview reached 504 samples, then refused with
+sample_read/ConnectionResetError/Windows 10054; Serial reports tcp_backpressure.
+Read-only inspection of the supplied external partial data found contiguous
+sequence, 2.514147 seconds / 200.067856 Hz and zero abnormal device intervals.
+No STOP, so this is partial timing evidence only, not a full physical pass.
+The old firmware aborts after 250 ms without socket progress. Underlying
+radio/OS cause remains unproven.
+
+Revision 4 shares an allocation-free 8 KiB C++ TX queue with its host regression.
+Batch up to 1024 bytes / 20 ms, retry temporary send waits after 5 ms, force-drain
+STOP, and refuse after 500 ms no progress or earlier capacity exhaustion.
+Acquisition stays nonblocking; no dropped/reordered samples, timestamp repair,
+auto reconnect or gate bypass. Serial-only bounded TX stats and fatal numeric
+socket errno aid the next manual diagnosis. Fixed measured bias, framing and
+proposed_unverified mount/model refusal remain unchanged.
+
+ONE integrated fake regression passed (0.927 s): actual queue C++ compiled to
+WASM with existing NDK clang/Node, 4001 synthetic 200 Hz rows delivered through
+the Python loopback reader. A 300 ms fake blockage recovered with partial sends
+and ring wrap, identical ordered bytes, 4209-byte high water; ongoing blockage
+aborted at 500 ms with 6969 bytes. Normal batching used 835 writes. Existing
+framing/auth/disconnect/partial-output protections and mount refusal included.
+Firmware compile passed, installed core 3.3.12/C3 CDC: 1,009,737 program bytes,
+47,080 globals. No real board/provider/emulator access, upload or APK build.
+
+Software checkpoint complete; physical fix remains pending. Next: user uploads
+revision 4, keeps Serial Monitor open, reapplies LOW and private RAM Wi-Fi setup,
+uses new IP/code for one 20-second capture, then the explicit disconnect phase.
+Preserve partial captures; share only summary/TX stats, never pairing/password.
+Setup: [WIFI_IMU_SETUP.md](WIFI_IMU_SETUP.md). Wearable mount remains unverified.
+
 ## Later stage — timed body-frame capture
 
 Use this bench check before connecting the sensor to inference. The board

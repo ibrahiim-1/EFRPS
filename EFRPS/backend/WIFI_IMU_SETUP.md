@@ -58,9 +58,9 @@ Connection fail ho to correct SSID/PASS dobara bhejo, phir CONNECT.
 ### Agar router aur hotspot dono par connection fail ho
 
 2026-11-15 mein reason/status aur selected-network scan revision 2 par add
-huay; current revision 3 mein bounded TX-power trial bhi hai. Updated sketch
+huay; revision 3 mein bounded TX-power trial aur current revision 4 mein TX batching hai. Updated sketch
 dobara upload karo, phir Serial Monitor mein `STATUS` bhejo.
-`WIFI_DIAG revision=3 ...` aana chahiye.
+`WIFI_DIAG revision=4 ...` aana chahiye.
 
 Ek waqt mein sirf ek known 2.4 GHz network test karo. Har line alag bhejo:
 
@@ -98,7 +98,7 @@ the driver can quantize this, so the actual returned limit is printed too.
 No arbitrary power, automatic retry, router security change or model access.
 Keep board on the bench near the AP, antenna end clear of metal/contact.
 
-After uploading current sketch, STATUS must say revision=3. Send each line:
+After uploading current sketch, STATUS must say revision=4. Send each line:
 
 ```text
 TXPOWER LOW
@@ -209,6 +209,29 @@ Keep the breadboard on the bench. Perfboard/enclosure/battery remain deferred.
 RAM-only USB provisioning means this is not yet a cable-free boot workflow;
 standalone power and reviewed persistent/provisioning design come later.
 
+### WIFI_STREAM_ABORT tcp_backpressure — revision 4 retry
+
+Revision 4 batches queued CSV into up to 1024-byte nonblocking writes, normally
+waiting at most 20 ms for a batch. The queue remains 8192 bytes. Temporary
+EAGAIN/EWOULDBLOCK/EINTR waits retry after 5 ms without blocking acquisition;
+500 ms without progress or an earlier queue overflow aborts the session.
+STOP drains without the batching delay. No sample dropping, fabricated
+timestamps, interpolation, automatic reconnect or model-gate change.
+
+For this firmware change, upload the updated Wi-Fi sketch again. Then keep
+Serial Monitor OPEN at 460800/New Line, send STATUS (revision=4), and repeat
+TXPOWER LOW, SSID, private PASS and CONNECT one line at a time. Upload/reset
+discards old RAM provisioning and pairing code: use the NEW WIFI_READY IP and
+privately copied code. Do not close the monitor or reset during the capture.
+Repeat section 4's 20-second command, preserving earlier partial files.
+
+On completion or abort the monitor prints WIFI_TX_STATS: queued bytes,
+high_water, temporary-send waits, max_no_progress_ms and samples. Fatal send
+errors also print numeric WIFI_TCP_ERRNO. Share these sanitized lines plus
+the CMD summary if it fails; do not share PAIR_CODE/password. A software
+regression passing does not prove physical Wi-Fi quality. Keep the mount gate
+closed until its separate physical validation is completed.
+
 ### WIFI_READY ke baad laptop capture samples=0 par fail ho
 
 2026-11-15 reader update ke baad error ab network/file ko combine nahi karta.
@@ -239,6 +262,33 @@ Share reason/error_stage/error_type/winerror/os_errno and any sample count, not
 PAIR_CODE. No IP scan/discovery, firewall disable, new listener or automatic
 retry was introduced. If the board was reset after WIFI_READY, provision it
 again and use its newly printed IP/code; a stale IP is only one possible cause.
+
+## TX backpressure checkpoint — 2026-11-15
+
+User-reported real capture: 504 samples, ConnectionResetError/Windows 10054 at
+sample_read, followed by Serial WIFI_STREAM_ABORT tcp_backpressure. Agent's
+read-only inspection of the supplied external partial CSV/report found
+contiguous sequence and 2.514147 seconds at 200.067856 Hz, zero abnormal
+acquisition intervals; no STOP/full capture pass. This identifies the old
+250 ms no-send-progress abort path; it does not prove the underlying RF/OS cause.
+
+Automated/mock evidence: ONE affected integrated test passed in 0.927 seconds.
+It compiles the SAME firmware queue C++ to WASM using existing Android NDK
+clang/Node, then passes its simulated 4001-row, 200 Hz CSV through the actual
+Python localhost reader. A 300 ms blocked writer recovered with partial sends,
+ring wrap, exact byte equality/no drops or reorder (4209-byte high water);
+continuous blockage refused at 500 ms (6969 bytes, below 8192). Normal batching
+used 835 writes rather than 4001 per-row writes. STOP force-drain, overflow,
+reset, framing, disconnect/partial-file handling and closed mount gate checked.
+All clock/data/backpressure inputs are synthetic; no measured radio throughput.
+Test requires installed WASM-capable clang++ and Node; no auto-install.
+
+Firmware compile passed on installed ESP32 core 3.3.12, C3 CDC enabled:
+1,009,737 bytes program / 47,080 bytes globals. No agent upload, board network
+access, credentials, provider sends, emulator operations or APK rebuild.
+Existing captures/services/unrelated changes preserved. Next boundary is the
+operator's revision-4 upload and real 20-second capture, then explicit disconnect
+phase; physical full-duration delivery is pending, model_ready remains false.
 
 ## Verification evidence — 2026-11-14
 

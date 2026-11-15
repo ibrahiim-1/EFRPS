@@ -29,8 +29,9 @@ def row(i, gap=False):
 
 class FakeBoard:
     """Real loopback TCP, simulated device timestamps and packet fragmentation."""
-    def __init__(self, mode='clean'):
+    def __init__(self, mode='clean', *, sample_payload=None, sample_count=1001):
         self.mode, self.commands, self.errors = mode, [], []
+        self.sample_payload, self.sample_count = sample_payload, sample_count
         self.listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.listener.bind(('127.0.0.1', 0))
         self.listener.listen(1)
@@ -69,7 +70,8 @@ class FakeBoard:
                     return
                 meta_session = 'f' * 32 if self.mode == 'stale' else session
                 payload = (WIFI_PREFIX + meta_session + '\n' + ','.join(HEADER) + '\n').encode()
-                if self.mode == 'long': payload += b'x' * 300 + b'\n'
+                if self.sample_payload is not None: payload += self.sample_payload
+                elif self.mode == 'long': payload += b'x' * 300 + b'\n'
                 else:
                     for i in range(1001):
                         payload += row(0 if self.mode == 'sequence' and i == 2 else i,
@@ -89,7 +91,7 @@ class FakeBoard:
                     if text == 'PING ' + session: continue
                     if text != 'STOP ' + session: raise AssertionError('Unexpected host command')
                     if self.mode == 'idle': continue
-                    count = 1000 if self.mode == 'count' else 1001
+                    count = self.sample_count - 1 if self.mode == 'count' else self.sample_count
                     marker = f'#STOPPED session={session} samples={count}\n'.encode()
                     if self.mode == 'trailing': marker += row(1001).encode()
                     self.connection.sendall(marker)
@@ -115,6 +117,24 @@ class WiFiIntegratedRehearsal(unittest.TestCase):
                 USBSerialReader(port='COM13', mount=mount, bias=BIAS, origin=None)
         for invalid in ('example.com', '8.8.8.8', '0.0.0.0', '192.168.1.255'):
             with self.assertRaises(ValueError): lan_address(invalid)
+
+        # Execute actual production C++ queue (not a Python copy) under 300 ms
+        # simulated backpressure, then consume those bytes with the real reader.
+        from ai.verification.wifi_queue_fixture import firmware_queue_fixture
+        queue_stats, wire = firmware_queue_fixture()
+        with FakeBoard(sample_payload=wire, sample_count=4001) as peer:
+            r = WiFiPreviewReader(host='127.0.0.1', port=peer.port, pair_code=PAIR, mount=mount, bias=BIAS)
+            try:
+                r.open()
+                while r.preview.count < 4001: r.poll()
+                r.request_stop()
+                while r.state != 'completed': r.poll()
+                self.assertEqual(r.quality['status'], 'preview_completed')
+                self.assertEqual(r.quality['sample_rate_hz'], 200)
+                self.assertEqual(r.quality['abnormal_intervals'], 0)
+                self.assertFalse(r.quality['model_ready'])
+            finally: r.close()
+        print('firmware_queue=' + str(queue_stats))
 
         # Exercise actual framing, START/PING/STOP, burst delivery and close.
         with FakeBoard() as peer:

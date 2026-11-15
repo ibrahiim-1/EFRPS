@@ -9,6 +9,7 @@
 #include <sys/socket.h>
 #include <errno.h>
 #include <atomic>
+#include "WiFiTxQueue.h"
 
 constexpr uint8_t IMU = 0x68;
 constexpr uint16_t PORT = 18765;
@@ -19,10 +20,9 @@ extern bool loopTaskWDTEnabled;
 bool busReady = false, streaming = false, stopping = false, serving = false, joining = false;
 char ssid[33] = "", password[65] = "", pairCode[33] = "", session[33] = "";
 uint64_t sequence = 0;
-int64_t lastSample = 0, lastHeartbeat = 0, acceptedAt = 0, lastDrain = 0, joinAt = 0;
+int64_t lastSample = 0, lastHeartbeat = 0, acceptedAt = 0, joinAt = 0;
 // Bounded backlog only. Never block sensor acquisition on a TCP send.
-uint8_t output[8192];
-size_t head = 0, pending = 0;
+WiFiTxQueue output;
 char networkInput[112];
 size_t networkUsed = 0;
 // Network events run on another task. Copy only numeric diagnostics atomically;
@@ -81,7 +81,7 @@ void printWiFiStatus() {
   uint32_t reason = lastDisconnectReason.load();
   const char *name = reason ? WiFi.STA.disconnectReasonName((wifi_err_reason_t)reason) : "NONE";
   if (!name || !name[0]) name = "UNMAPPED_USE_NUMERIC_CODE";
-  Serial.printf("WIFI_DIAG revision=3 status=%s started=%d associated=%d reason=%lu reason_name=%s\n",
+  Serial.printf("WIFI_DIAG revision=4 status=%s started=%d associated=%d reason=%lu reason_name=%s\n",
     statusName(WiFi.status()), WiFi.STA.started(), associated.load(), (unsigned long)reason, name);
   printTxPower();
 }
@@ -138,12 +138,19 @@ bool configureSensor() {
 void closeLink() {
   streaming = stopping = false;
   client.stop();
-  head = pending = networkUsed = 0;
+  output.reset(); networkUsed = 0;
   session[0] = 0;
+}
+
+void printTxStats() {
+  Serial.printf("WIFI_TX_STATS queued=%u high_water=%u waits=%u max_no_progress_ms=%.3f samples=%llu\n",
+    output.pending(), output.highWater(), output.waits(), output.longestStallUs() / 1000.0,
+    (unsigned long long)sequence);
 }
 
 void abortStream(const char *reason) {
   Serial.printf("WIFI_STREAM_ABORT %s\n", reason);  // No credentials/commands.
+  printTxStats();
   if (client.connected()) {
     char error[96];
     int n = snprintf(error, sizeof(error), "#ERROR %s\n", reason);
@@ -153,12 +160,8 @@ void abortStream(const char *reason) {
 }
 
 bool queueText(const char *text) {
-  size_t size = strlen(text);
-  if (size > sizeof(output) - pending) { abortStream("bounded_queue_full"); return false; }
-  if (pending == 0) lastDrain = esp_timer_get_time();
-  for (size_t i = 0; i < size; ++i) output[(head + pending + i) % sizeof(output)] = text[i];
-  pending += size;
-  return true;
+  if (output.append(text, strlen(text), esp_timer_get_time())) return true;
+  abortStream("bounded_queue_full"); return false;
 }
 
 bool hex32(const char *value) {
@@ -225,18 +228,25 @@ void sampleIfReady() {
 }
 
 void flushNetwork() {
-  if (!pending) return;
-  size_t size = min(pending, sizeof(output) - head);
-  size = min(size, size_t(1024));
-  int sent = send(client.fd(), output + head, size, MSG_DONTWAIT);
+  const int64_t now = esp_timer_get_time();
+  if (output.expired(now)) { abortStream("tcp_backpressure"); return; }
+  // Up to 20 ms of normal batching reduces tiny per-sample TCP packets.
+  // STOP drains immediately; retry waits never block sensor acquisition.
+  if (!output.due(now, stopping)) return;
+  int sent = send(client.fd(), output.data(), output.size(), MSG_DONTWAIT);
   if (sent > 0) {
-    head = (head + sent) % sizeof(output); pending -= sent;
-    lastDrain = esp_timer_get_time();
-  } else if (sent == 0 || (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)) {
-    abortStream("tcp_send_failed"); return;
+    if (!output.consume(sent, esp_timer_get_time())) { abortStream("invalid_tcp_send_count"); return; }
+  } else {
+    int code = sent < 0 ? errno : 0;
+    if (sent == 0 || (code != EAGAIN && code != EWOULDBLOCK && code != EINTR)) {
+      Serial.printf("WIFI_TCP_ERRNO value=%d\n", code);
+      abortStream("tcp_send_failed"); return;
+    }
+    output.wait(esp_timer_get_time());
   }
-  if (pending && esp_timer_get_time() - lastDrain > 250000) { abortStream("tcp_backpressure"); return; }
-  if (stopping && !pending) closeLink();  // FIN follows complete ordered STOP bytes.
+  if (stopping && !output.pending()) {
+    printTxStats(); closeLink();  // FIN follows complete ordered STOP bytes.
+  }
 }
 
 void serialCommand(const char *line) {
