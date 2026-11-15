@@ -122,7 +122,11 @@ not validated final range/battery tuning or autonomous wearable operation.
 IP note karo aur pairing code privately copy karo. Password aur PAIR_CODE
 chat/screenshot/git mein mat bhejo. Firmware commands/password echo nahi
 karti, lekin Serial Monitor ke input mein typed text tumhe nazar aa sakta hai.
-Serial Monitor band karo, USB power connected rehne do, Arduino minimize karo.
+Serial Monitor KHULA rakho, USB power connected rehne do; Arduino minimize
+kar sakte ho. Wi-Fi reader TCP use karta hai, COM port nahi, isliye monitor
+band karna zaroori nahi. Is diagnostic attempt mein serial-port open/close
+transitions, RST aur cable changes avoid karo; kuch setups par ye reset se
+coincide kar sakte hain. Reset ka exact cause abhi prove nahi hua.
 
 Pairing code access check hai, encryption nahi: ye local trusted-network
 bench protocol hai, internet/public-network production transport nahi.
@@ -344,3 +348,37 @@ suppression. Synthetic fixtures only; no real board/LAN-target/credentials/provi
 access. No firmware/APK rebuild or unchanged suites. Physical Wi-Fi capture and
 the exact user's startup failure remain pending; next step is one manual retry
 of the same capture command with the improved safe diagnostic output.
+
+## Board disconnected / boot state after TCP timeout — 2026-11-15
+
+User's improved reader output reports samples=0, wifi_tcp_connect_failed,
+error_stage=tcp_connect, error_type=TimeoutError. Pairing verification and sample
+reads were not reached. Agent read only laptop adapter/route metadata (no
+profile keys): Wi-Fi IPv4 192.168.101.39/24 and selected Wi-Fi route toward
+192.168.101.152. Same subnet does not prove end-to-end reachability or rule out
+client isolation, stale address, radio loss or a listener issue. No agent probe
+or connection to the ESP32 was performed.
+
+User's ping shows timeouts and an unreachable response from laptop .39, not
+a successful reply from the board. User then opened Serial Monitor and pasted
+ESP-ROM:esp32c3-api1-20210207 plus revision=3 DISCONNECTED/associated=0/reason=0,
+and actual_limit_dbm=20.00. This is user-reported boot/disconnected/default-power
+evidence, consistent with a restart that discards RAM-only provisioning/LOW.
+It does not establish exactly when/why reset occurred; opening the monitor may
+itself affect that observation. Do not claim earlier monitor closure caused
+the prior TCP timeout, that the radio is defective, or that LOW is a proven fix.
+
+Corrected the earlier unnecessary instruction to close Serial Monitor: for
+Wi-Fi TCP acquisition keep it open/minimized throughout re-provisioning, ping
+and capture. USB serial-capture tools still require their port to be free;
+those unrelated instructions are not changed. This is an operator-workflow
+documentation correction, not a firmware change or a verified connectivity fix.
+
+Next manual sequence on current firmware: keep monitor open at 460800/New Line,
+TXPOWER LOW (check requested/actual readback), SSID IBRAHIM, private PASS, CONNECT.
+Use the newly printed WIFI_READY IP; copy current PAIR_CODE privately. Do not
+close monitor/reset between association and a short CMD ping. Share that IP
+line and ping result only. If reachable, perform the existing 20-second TCP
+capture with current IP/code. Physical streaming/200 Hz/disconnect test remains
+pending. No unchanged tests/builds were rerun for this documentation-only
+checkpoint; original partial captures, services and unrelated work preserved.

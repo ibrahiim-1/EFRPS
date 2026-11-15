@@ -1218,6 +1218,35 @@ boundary: rerun the same capture command on the existing powered board and
 share reason/stage/type/codes without PAIR_CODE; physical capture remains pending.
 See [WIFI_IMU_SETUP.md](WIFI_IMU_SETUP.md) for the new error fields.
 
+### Disconnected boot state and Serial Monitor workflow correction — 2026-11-15
+
+User reports the updated reader now refuses at tcp_connect with TimeoutError
+and zero samples, before pairing/sample acquisition. Agent read-only adapter
+metadata establishes laptop Wi-Fi 192.168.101.39/24 and selected Wi-Fi route
+to .152; no password/profile-key or ESP32 network access. User-performed ping
+to .152 times out and reports host unreachable from laptop .39; this is not
+a successful ESP32 reply despite Windows counting one received error packet.
+
+After opening Serial Monitor, user supplied ESP-ROM boot banner and revision=3
+DISCONNECTED/started=1/associated=0/reason=0, actual TX limit=20.00 dBm. This
+establishes current disconnected/default-power state and is consistent with a
+restart, but the timing/cause of the restart is unverified. Do not infer the
+monitor's earlier closure caused the failure or that a faulty board/TX ceiling
+is proven. RAM-only connection setup and LOW trial must be reapplied after a boot.
+
+Corrected the manual Wi-Fi guide: keep Serial Monitor open/minimized during
+association and TCP capture, since the TCP reader never claims COM13. The prior
+instruction to close it was unnecessary for Wi-Fi and introduced an avoidable
+serial-port transition during diagnosis. USB reader instructions are unaffected.
+No firmware/reader/model-gate or service changes. No unchanged tests, firmware
+compile or APK build is required for this documentation-only checkpoint.
+
+Next manual boundary: reapply LOW/SSID/private PASS/CONNECT with monitor kept
+open, use the newly printed IP/current private pairing code, then one CMD ping
+without reset/port changes. Association recovery, physical 200 Hz streaming and
+disconnect handling remain pending. Existing captures, services, saved emulator
+state and unrelated changes were preserved; no agent board/UI/provider actions.
+
 ## Later stage — timed body-frame capture
 
 Use this bench check before connecting the sensor to inference. The board
