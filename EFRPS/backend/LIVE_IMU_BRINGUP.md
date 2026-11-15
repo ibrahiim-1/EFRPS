@@ -1387,6 +1387,29 @@ confirm refused partial files and no automatic resume. Physical disconnect test
 remains pending. Then separately connect BLE source to the Patient worker while
 preserving mount refusal. See BLE_IMU_SETUP.md; raw data and unrelated work preserved.
 
+### Physical BLE reset refusal passed — 2026-11-15
+
+User confirms pressing RST during capture (estimated 10–12 s after start).
+CMD returned refused with 3318 samples, TimeoutError at ble_status_check,
+model_ready=False and partial CSV. This expected fail-closed result does not
+prove Windows delivered a particular disconnect callback. Read-only supplied
+artifact review verifies 3318 contiguous rows, 16.581468 device seconds /
+200.04260177687524 Hz before interruption, zero abnormal intervals, no STOP
+footer and no promoted chip CSV. Device span and estimated press time are
+separate evidence; exact press time was not instrumented. Report retains
+no_automatic_reconnect=True; no interrupted-session resume by this single-use path.
+
+Physical/manual result plus read-only saved artifact verification; automated
+tests and previous 4009-sample normal capture remain separate. Documentation-only
+checkpoint, no repeated tests/builds, board/radio/emulator/provider action or raw
+data in Git. Existing services, captures and unrelated work preserved.
+
+Next planned boundary: gated BLE source for the Patient session worker, approved
+link/readiness checks, fake senders and one integrated verification. Current BLE
+transport remains preview only; final mount/worn validation, model readiness and
+physical fall inference remain unverified. After RST use the new private code for
+any explicitly started new capture. See BLE_IMU_SETUP.md.
+
 ## Later stage — timed body-frame capture
 
 Use this bench check before connecting the sensor to inference. The board

@@ -154,8 +154,8 @@ Only trusted-proximity bench use; production BLE security/provisioning deferred.
 
 Not wired into Patient session worker/inference. Model stays on laptop; current
 mount require_model_ready still refuses. The operator's first complete 20-second
-physical BLE bench capture passed (recorded below). Physical disconnect refusal,
-longer/moving captures and final mount validation remain pending. This does not
+physical BLE bench capture and operator-reset refusal passed (recorded below).
+Longer/moving captures and final mount validation remain pending. This does not
 establish a root cause for the earlier Wi-Fi failures or general radio reliability.
 
 Sources: [Espressif C3 BLE overview](https://docs.espressif.com/projects/esp-idf/en/latest/esp32c3/api-guides/ble/overview.html),
@@ -277,3 +277,32 @@ ble_stream_started. Expect refused/partial, model_ready=False, no automatic
 resume. This physical disconnect phase is still pending. After that, consider
 BLE reader -> Patient session worker with mount gate preserved; no model-ready
 or live emergency/provider publication is authorized by this preview result.
+
+## Physical reset/disconnect refusal passed — 2026-11-15
+
+User explicitly confirms pressing ESP32 RST during capture, estimating 10–12 s
+after stream start. User CMD result: refused, 3318 samples, TimeoutError at
+ble_status_check, model_ready=False, .chip.partial.csv and .ble.json. The actual
+Windows GATT operation timed out; no claim of a specific disconnect callback or
+exact button-press time. Reset refusal is expected, not another successful capture.
+
+Agent read ONLY supplied external report/partial CSV read-only. Independently
+verified 3318 contiguous rows (0..3317), 16.581468 device seconds, 200.04260177687524
+Hz, zero abnormal intervals before interruption, no STOP footer and no promoted
+chip CSV. The device span is an artifact measurement, distinct from the user's
+approximate elapsed-time estimate. Report also preserves body-preview partial,
+no_automatic_reconnect=True and proposed_unverified mount. Reader returned to CMD;
+this single-use path does not automatically resume an interrupted stream.
+
+Evidence: user-performed physical RST workflow plus read-only artifact review;
+no agent board/radio actions, emulator/provider writes, new test suite or firmware/
+APK build. Earlier 4009-sample full bench pass and automated fake evidence remain
+separate. This checkpoint documents both normal completion and fail-closed reset
+behavior; long-duration/worn reliability and physical mount remain unverified.
+
+Next planned task: optional BLE reader -> app-prepared Patient session worker,
+following the existing USB gate and fake senders. Require the same approved link /
+worker-readiness checks and preserve mount.require_model_ready refusal. Until
+that work is implemented and verified, BLE is capture/preview only and must not
+publish physical fall/model events. RST rotated the private code; a later new
+capture must explicitly use the new code, never the interrupted session.
