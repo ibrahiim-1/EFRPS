@@ -1365,6 +1365,28 @@ Next boundary: user revision-3 upload, 20-second capture and disconnect phase;
 report BLE_LINK/BLE_STOPPED or native abort summary, no private pairing code.
 See BLE_IMU_SETUP.md. Previous captures and services preserved.
 
+### BLE 20-second physical bench capture passed — 2026-11-15
+
+User's manual revision-3 workflow produced preview_completed, 4009 samples,
+200.04088660037502 Hz, zero abnormal intervals/near-range samples, model_ready=False.
+Agent read the supplied external report/CSV without modification: 20.035904
+device seconds, 3.831..5.990 ms intervals, proposed_unverified mount, fixed bias /
+no movement refit. Independent CSV cross-check confirms 4009 contiguous rows
+(0..4008), exact session/count STOP footer, matching rate and no abnormal gaps.
+Capture artifacts stay outside repository; services/emulator data untouched.
+
+This is user-performed physical BLE evidence with read-only artifact review,
+separate from earlier fake C++/GATT and emulator evidence. No agent scan/device/
+provider action, repeated suites, firmware compile or APK build. Link parameters
+and retry counter lines not supplied: no claim this physical run exercised a
+resource stall or negotiated a particular interval. One bench pass only; mount
+is still unverified and model/session-worker BLE integration remains closed.
+
+Next concrete step: repeat manual capture, press RST after ble_stream_started,
+confirm refused partial files and no automatic resume. Physical disconnect test
+remains pending. Then separately connect BLE source to the Patient worker while
+preserving mount refusal. See BLE_IMU_SETUP.md; raw data and unrelated work preserved.
+
 ## Later stage — timed body-frame capture
 
 Use this bench check before connecting the sensor to inference. The board

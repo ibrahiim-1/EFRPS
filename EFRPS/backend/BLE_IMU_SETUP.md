@@ -153,9 +153,10 @@ Per-boot access code gates START; it is NOT encrypted transport or BLE bonding.
 Only trusted-proximity bench use; production BLE security/provisioning deferred.
 
 Not wired into Patient session worker/inference. Model stays on laptop; current
-mount require_model_ready still refuses. 200 Hz physical BLE throughput,
-adapter compatibility and disconnect phase remain USER TEST PENDING. No promise
-that BLE will solve the unproven physical RF/power issue behind earlier Wi-Fi.
+mount require_model_ready still refuses. The operator's first complete 20-second
+physical BLE bench capture passed (recorded below). Physical disconnect refusal,
+longer/moving captures and final mount validation remain pending. This does not
+establish a root cause for the earlier Wi-Fi failures or general radio reliability.
 
 Sources: [Espressif C3 BLE overview](https://docs.espressif.com/projects/esp-idf/en/latest/esp32c3/api-guides/ble/overview.html),
 [Bleak client API](https://bleak.readthedocs.io/en/stable/api/client.html),
@@ -248,3 +249,31 @@ All previous captures/services/unrelated local work preserved.
 
 References: [NimBLE return codes](https://mynewt.apache.org/latest/network/ble_hs/ble_hs_return_codes.html),
 [NimBLE notification API](https://mynewt.apache.org/latest/network/ble_hs/ble_gatts.html).
+
+## First complete physical BLE bench capture — 2026-11-15
+
+User manually uploaded/ran the revision-3 workflow and reported preview_completed:
+4009 samples, 200.04088660037502 Hz, timing_ok=True, abnormal_intervals=0,
+near_range_samples=0, model_ready=False. No agent board/radio operations.
+
+Agent read ONLY the user-specified external .ble.json and .chip.csv read-only.
+Saved report records 20.035904 device seconds, min/max interval 3.831/5.990 ms,
+proposed_unverified mount, fixed bias/no movement refit, device acquisition
+timestamp source and no automatic reconnect. Independent CSV cross-check found
+4009 rows, exact sequence 0..4008, exact session/count STOP footer, 20.035904
+seconds and matching rate with zero abnormal acquisition intervals. Report and
+CSV remain outside Git. Body-frame preview is not physically verified model input.
+
+Evidence classification: physical manual/operator result plus read-only saved
+artifact verification, NOT an agent-executed BLE test or emulator test. Earlier
+synthetic C++/GATT evidence remains separate and unchanged; no test suites,
+firmware compile or APK rebuild repeated for this documentation checkpoint.
+BLE_LINK parameters/retry counters were not supplied, so do not claim a specific
+negotiated interval or that this capture exercised ENOMEM recovery. This verifies
+one successful bench capture, not long-duration/worn-device reliability.
+
+Next immediate boundary: repeat the capture and press board RST once AFTER
+ble_stream_started. Expect refused/partial, model_ready=False, no automatic
+resume. This physical disconnect phase is still pending. After that, consider
+BLE reader -> Patient session worker with mount gate preserved; no model-ready
+or live emergency/provider publication is authorized by this preview result.
