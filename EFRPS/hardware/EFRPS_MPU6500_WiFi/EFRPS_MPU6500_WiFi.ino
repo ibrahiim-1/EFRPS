@@ -7,6 +7,7 @@
 #include <esp_random.h>
 #include <sys/socket.h>
 #include <errno.h>
+#include <atomic>
 
 constexpr uint8_t IMU = 0x68;
 constexpr uint16_t PORT = 18765;
@@ -23,6 +24,56 @@ uint8_t output[8192];
 size_t head = 0, pending = 0;
 char networkInput[112];
 size_t networkUsed = 0;
+// Network events run on another task. Copy only numeric diagnostics atomically;
+// never print event payloads (SSID/BSSID/credentials) from that callback.
+std::atomic<uint32_t> wifiEvents{0}, lastDisconnectReason{0};
+std::atomic<bool> associated{false};
+
+void wifiEvent(WiFiEvent_t event, WiFiEventInfo_t info) {
+  if (event == ARDUINO_EVENT_WIFI_STA_CONNECTED) {
+    associated.store(true); wifiEvents.fetch_or(1);
+  } else if (event == ARDUINO_EVENT_WIFI_STA_DISCONNECTED) {
+    associated.store(false);
+    lastDisconnectReason.store(info.wifi_sta_disconnected.reason);
+    wifiEvents.fetch_or(2);
+  } else if (event == ARDUINO_EVENT_WIFI_STA_GOT_IP) wifiEvents.fetch_or(4);
+}
+
+const char *statusName(wl_status_t status) {
+  switch (status) {
+    case WL_IDLE_STATUS: return "IDLE";
+    case WL_NO_SSID_AVAIL: return "NO_SSID_AVAILABLE";
+    case WL_CONNECTED: return "CONNECTED";
+    case WL_CONNECT_FAILED: return "CONNECT_FAILED";
+    case WL_CONNECTION_LOST: return "CONNECTION_LOST";
+    case WL_DISCONNECTED: return "DISCONNECTED";
+    default: return "OTHER";
+  }
+}
+
+void printWiFiStatus() {
+  uint32_t reason = lastDisconnectReason.load();
+  const char *name = reason ? WiFi.STA.disconnectReasonName((wifi_err_reason_t)reason) : "NONE";
+  if (!name || !name[0]) name = "UNMAPPED_USE_NUMERIC_CODE";
+  Serial.printf("WIFI_DIAG revision=2 status=%s started=%d associated=%d reason=%lu reason_name=%s\n",
+    statusName(WiFi.status()), WiFi.STA.started(), associated.load(), (unsigned long)reason, name);
+}
+
+void scanSelectedNetwork() {
+  if (!ssid[0]) { Serial.println("SCAN_NEEDS_SSID_first"); return; }
+  if (serving || WiFi.status() == WL_CONNECTED) { Serial.println("SCAN_REFUSED_already_serving"); return; }
+  Serial.println("WIFI_SCAN_STARTED selected_network_only_no_names_or_passwords");
+  int found = WiFi.scanNetworks(false, true, false, 120);
+  int matches = 0;
+  for (int i = 0; i < found && i < 255; ++i) {
+    if (WiFi.SSID(i) != ssid) continue;
+    ++matches;
+    Serial.printf("WIFI_SCAN_MATCH rssi_dbm=%ld channel=%ld auth_code=%d\n",
+      (long)WiFi.RSSI(i), (long)WiFi.channel(i), (int)WiFi.encryptionType(i));
+  }
+  Serial.printf("WIFI_SCAN_DONE result=%d selected_matches=%d\n", found < 0 ? found : 0, matches);
+  WiFi.scanDelete();
+}
 
 bool readRegisters(uint8_t reg, uint8_t *out, uint8_t count) {
   Wire.beginTransmission(IMU);
@@ -162,18 +213,26 @@ void flushNetwork() {
 }
 
 void serialCommand(const char *line) {
+  if (strcmp(line, "STATUS") == 0) { printWiFiStatus(); return; }
   if (client.connected() || streaming || stopping || joining) { Serial.println("SETUP_BUSY"); return; }
   if (strncmp(line, "SSID ", 5) == 0 && strlen(line + 5) > 0 && strlen(line + 5) <= 32) {
     strcpy(ssid, line + 5); Serial.println("SSID_SET");
   } else if (strncmp(line, "PASS ", 5) == 0 && strlen(line + 5) >= 8 && strlen(line + 5) <= 63) {
     strcpy(password, line + 5); Serial.println("PASS_SET");
+  } else if (strcmp(line, "SCAN") == 0) {
+    scanSelectedNetwork();
   } else if (strcmp(line, "CONNECT") == 0 && ssid[0] && password[0]) {
     if (serving) { server.end(); serving = false; }
-    WiFi.disconnect();
-    WiFi.begin(ssid, password);
+    wifiEvents.store(0); lastDisconnectReason.store(0);
+    // STA.connect already waits for an existing association to disconnect.
+    // Avoid an unnecessary asynchronous disconnect just before a fresh connect.
+    // Unlike WiFi.begin's returned status, this bool distinguishes immediate
+    // driver/configuration failure from an asynchronous association attempt.
+    bool started = WiFi.STA.begin() && WiFi.STA.connect(ssid, password);
     memset(ssid, 0, sizeof(ssid)); memset(password, 0, sizeof(password));
-    joining = true; joinAt = esp_timer_get_time();
-    Serial.println("WIFI_CONNECTING");
+    joining = started; joinAt = esp_timer_get_time();
+    Serial.println(started ? "WIFI_CONNECTING" : "WIFI_START_FAILED reenter_SSID_and_PASS");
+    if (!started) printWiFiStatus();
   } else Serial.println("SETUP_COMMAND_REFUSED");
 }
 
@@ -191,12 +250,18 @@ void pollSetup() {
     } else if (used < sizeof(input) - 1) input[used++] = c;
     else overflow = true;
   }
+  uint32_t events = wifiEvents.exchange(0);
+  if (events & 1) Serial.println("WIFI_EVENT associated");
+  if (events & 2) printWiFiStatus();
   if (joining && WiFi.status() == WL_CONNECTED) {
     joining = false; server.begin(); serving = true;
     Serial.printf("WIFI_READY ip=%s port=%u\n", WiFi.localIP().toString().c_str(), PORT);
     Serial.printf("PAIR_CODE %s\n", pairCode);  // Per-boot secret; never share screenshots of this line.
   } else if (joining && esp_timer_get_time() - joinAt > 20000000) {
-    joining = false; WiFi.disconnect(); Serial.println("WIFI_CONNECT_FAILED reenter_SSID_and_PASS");
+    // Snapshot before our own disconnect can replace the original failure reason.
+    Serial.println("WIFI_CONNECT_FAILED reenter_SSID_and_PASS");
+    printWiFiStatus();
+    joining = false; WiFi.disconnect();
   }
   if (serving && WiFi.status() != WL_CONNECTED) {
     abortStream("wifi_lost"); server.end(); serving = false;
@@ -238,6 +303,7 @@ void pollNetwork() {
 void setup() {
   Serial.begin(460800);
   busReady = Wire.begin(4, 5, 400000); Wire.setTimeOut(20);
+  WiFi.onEvent(wifiEvent);
   WiFi.persistent(false); WiFi.mode(WIFI_STA); WiFi.setAutoReconnect(false);
   // Low-latency preview; evaluate battery consumption separately.
   WiFi.setSleep(false);

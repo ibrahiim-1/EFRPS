@@ -55,6 +55,35 @@ liye configuration RAM mein chahiye hoti hai. Restart/power loss ke baad
 USB se ye setup repeat hoga; har boot naya pairing code banata hai.
 Connection fail ho to correct SSID/PASS dobara bhejo, phir CONNECT.
 
+### Agar router aur hotspot dono par connection fail ho
+
+2026-11-15 diagnostic revision 2 mein reason/status aur selected-network scan
+add huay hain. Updated sketch dobara upload karo, phir Serial Monitor mein
+`STATUS` bhejo. `WIFI_DIAG revision=2 ...` aana chahiye.
+
+Ek waqt mein sirf ek known 2.4 GHz network test karo. Har line alag bhejo:
+
+```text
+SSID <exact network name>
+SCAN
+```
+
+`WIFI_SCAN_DONE` ka wait karo. Scan selected network ke liye sirf matching
+AP count, RSSI/channel aur authentication enum print karta hai; SSID/BSSID,
+nearby network list aur passwords print nahi karta. Phir `PASS <actual password>`
+aur `CONNECT` alag bhejo. Failure par `WIFI_DIAG` reason/name ka output lo;
+20 seconds ke baad `STATUS` bhi bhej sakte ho. Wi-Fi details setup ke baad
+clear hoti hain, isliye scan/retry ke liye SSID/PASS dobara enter karna hoga.
+
+Sirf `WIFI_SCAN_...`, `WIFI_DIAG...`, `WIFI_EVENT...` aur failure-status lines
+share karo. PAIR_CODE/password kabhi share mat karo. `selected_matches=0`
+means is scan mein target visible nahi tha, defective board ka proof nahi.
+`AUTH_FAIL`/handshake reason bhi apne aap wrong-password ka conclusive proof
+nahi. `associated=1` with no IP narrows diagnosis toward IP acquisition.
+Original driver reason timeout par hamare own disconnect se PEHLE snapshot
+hota hai; later explicit-disconnect events alag lines par aa sakte hain.
+Router encryption ko blindly change/disable mat karo; reason pe next step decide hoga.
+
 IP note karo aur pairing code privately copy karo. Password aur PAIR_CODE
 chat/screenshot/git mein mat bhejo. Firmware commands/password echo nahi
 karti, lekin Serial Monitor ke input mein typed text tumhe nazar aa sakta hai.
@@ -162,3 +191,31 @@ standalone power and reviewed persistent/provisioning design come later.
 
 API references: [Espressif Wi-Fi](https://docs.espressif.com/projects/arduino-esp32/en/latest/api/wifi.html),
 [Espressif Network](https://docs.espressif.com/projects/arduino-esp32/en/latest/api/network.html).
+
+## Diagnostic checkpoint — 2026-11-15
+
+User reports original generic WIFI_CONNECT_FAILED on both Huawei HG8145V5
+home network and a phone hotspot. Screenshots show home 2.4 GHz/SSID enabled,
+WPA/WPA2 PreSharedKey and TKIP&AES. No radio logs/capture establish a root cause;
+credentials, actual hotspot band, RF/power and driver reason remain unverified.
+
+The sketch now records only numeric event state/reason through atomic fields
+from the network callback; formatting/Serial output stay on the loop task.
+Added STATUS and explicit pre-connect SCAN for the operator-selected network.
+Use the native STA.begin/connect boolean for immediate startup errors and let
+STA.connect perform its own waited disconnect when already associated, instead
+of requesting an unconditional asynchronous disconnect before every connect.
+Password handling, authentication threshold, range/timing protocol, queue,
+host reader and closed mount/model gate remain unchanged. This is improved
+diagnosability, not evidence that physical connection is now fixed.
+
+Focused verification: final revised sketch compiled successfully against the
+installed ESP32 core 3.3.12/C3 CDC configuration (1,008,055 bytes program,
+47,040 bytes globals); no board upload, radio scan/connection, real
+credential access or provider operation by the agent. Existing unchanged
+reader integration evidence above is reused; do not infer that the synthetic
+peer exercised Arduino driver events. Next manual boundary is revision=2
+STATUS, selected SCAN and one connection attempt, with sanitized reason output.
+The final compile includes the last event-label edit; no unchanged test suites
+were rerun. Driver reason interpretation follows the manufacturer's
+[station scenarios](https://docs.espressif.com/projects/esp-idf/en/v5.4.2/esp32c3/api-guides/wifi.html).

@@ -1131,6 +1131,36 @@ in [WIFI_IMU_SETUP.md](WIFI_IMU_SETUP.md). Record actual rate, timing anomalies
 and disconnect results separately. Physical Wi-Fi quality and firmware behavior
 remain unverified until then; do not bypass the mount gate or start worn falls.
 
+### Wi-Fi connection failure diagnostics — 2026-11-15
+
+User reports WIFI_CONNECT_FAILED on both home router and phone hotspot.
+Their Huawei HG8145V5 screenshots establish 2.4 GHz and IBRAHIM SSID enabled,
+with WPA/WPA2 PreSharedKey/TKIP&AES configured; they do not establish actual
+credential correctness, hotspot band, radio visibility, power/RF quality or
+driver failure reason. Do not call the board defective or the security mode
+incompatible on this evidence. No router settings were changed by the agent.
+
+Confirmed software limitation: the original sketch hid all connection failure
+reasons behind a 20-second generic timeout. Diagnostic revision 2 adds STATUS,
+and a manual SCAN after SSID selection (no nearby SSID/BSSID/password output).
+Atomic fields carry numeric association/disconnect/IP event state from the
+separate event task to the loop; detailed reason/name is printed before the
+timeout path calls its own disconnect. Immediate STA startup failure is now
+reported separately using STA.begin/connect's boolean result. Removed the
+unnecessary asynchronous pre-connect disconnect; the installed STA.connect
+already waits for disconnect if currently associated. Root cause of the real
+network failures is still unknown; this is a diagnostic correction.
+
+Password persistence/output, peer protocol, reader, sample timing/ranges,
+mount profile and model gate remain unchanged. Final focused firmware compile
+passed using installed ESP32 core 3.3.12/C3 CDC (1,008,055 bytes program,
+47,040 bytes globals), including the last event-label edit; unchanged Python/Flutter
+suites are not rerun. No physical upload, serial/radio access, credential read,
+emulator mutation, provider send or APK build was performed. Updated manual
+instructions are in [WIFI_IMU_SETUP.md](WIFI_IMU_SETUP.md). Next boundary:
+user uploads revision 2 and shares selected-scan and reason-code output only,
+excluding the password and PAIR_CODE. Physical Wi-Fi success remains pending.
+
 ## Later stage — timed body-frame capture
 
 Use this bench check before connecting the sensor to inference. The board
