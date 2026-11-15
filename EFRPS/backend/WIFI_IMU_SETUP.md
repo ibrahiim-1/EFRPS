@@ -1,5 +1,9 @@
 # Wi-Fi sensor preview — easy Windows setup
 
+2026-11-15: User paused Wi-Fi troubleshooting after revision-4 tcp_connect
+TimeoutError with zero samples. Continue with [BLE_IMU_SETUP.md](BLE_IMU_SETUP.md).
+This guide/firmware remain preserved; no successful physical Wi-Fi capture claimed.
+
 Scope: sensor -> ESP32-C3 -> local Wi-Fi -> laptop CSV/quality report.
 Model, Patient session worker, emulators, phone APK, FCM/email aur hospital
 workflow is command se start nahi hotay. Mount gate closed hai.

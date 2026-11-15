@@ -1280,6 +1280,39 @@ uses new IP/code for one 20-second capture, then the explicit disconnect phase.
 Preserve partial captures; share only summary/TX stats, never pairing/password.
 Setup: [WIFI_IMU_SETUP.md](WIFI_IMU_SETUP.md). Wearable mount remains unverified.
 
+### BLE preview alternative — 2026-11-15
+
+User stopped Wi-Fi work after another revision-4 zero-sample tcp_connect
+TimeoutError. Added separate EFRPS_MPU6500_BLE sketch and optional Bleak reader/
+capture command; Wi-Fi/USB sources and all external capture data preserved.
+BLE firmware uses installed Arduino BLE stack, no Wi-Fi/router or added core
+library. USB still supplies power; this is not battery/wearable completion.
+
+Actual acquisition task owns Wire, verified WHO_AM_I/config, timestamp and
+bounded 128-packet queue. A second task sends exact 20-byte little-endian
+notifications at nominal 200 Hz: seq u32, actual microseconds u32, six raw i16
+channels; temperature excluded. No dependence on ATT MTU larger than 23.
+The laptop unwraps a real u32 clock wrap and scales chip values before applying
+existing measured gyro bias/proposed mount preview. No movement bias refit or
+model input. Fresh session, per-boot START access code (not encryption/bonding),
+metadata/readiness, heartbeat, count-verified STOP, bounded host queue and
+disconnect/sequence/refusal guards; no reconnect/resume. Existing mount gate closed.
+
+ONE integrated fake-GATT test passed in 12.025 seconds: synthetic 1001 samples/
+5 seconds, signs/scales, rollover, auth/stale/packet/sequence/disconnect/STOP
+count failures, timing-gap refusal, overflow, safe errors and actual CLI file
+promotion/partial retention. Windows asyncio sandbox startup hung; stopped only
+task-owned test processes and reran outside sandbox; no radio/backend/device
+access. Final firmware compile passed core 3.3.12/C3 CDC: 659,605 bytes program,
+19,728 globals. Optional Bleak 3.0.1 requirement added, not installed or exercised
+against Windows BLE by agent. No model/emulator/provider/phone/APK operations.
+
+Next manual boundary: [BLE_IMU_SETUP.md](BLE_IMU_SETUP.md) upload, Bluetooth on,
+optional package install, service-filtered scan, 20-second stillness capture,
+then physical disconnect refusal. Real 200 Hz BLE/adapter compatibility remains
+pending. Patient worker BLE integration and physical mount validation are later
+boundaries; this software checkpoint does not claim hardware/model completion.
+
 ## Later stage — timed body-frame capture
 
 Use this bench check before connecting the sensor to inference. The board

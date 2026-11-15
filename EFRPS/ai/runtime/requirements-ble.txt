@@ -1,0 +1,2 @@
+# Optional Windows BLE preview transport; main runtime does not import it.
+bleak==3.0.1

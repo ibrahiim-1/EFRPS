@@ -1,0 +1,182 @@
+// Trusted-proximity BLE PREVIEW only. No Wi-Fi, model, cloud or persistent credentials.
+#include <Wire.h>
+#include <BLEDevice.h>
+#include <BLEServer.h>
+#include <BLE2902.h>
+#include <esp_timer.h>
+#include <esp_random.h>
+#include <atomic>
+#include "BlePacket.h"
+
+const char *SERVICE = "b25b1000-079e-48b2-927f-8a0e12735c01";
+const char *INFO = "b25b1001-079e-48b2-927f-8a0e12735c01";
+const char *CONTROL = "b25b1002-079e-48b2-927f-8a0e12735c01";
+const char *DATA = "b25b1003-079e-48b2-927f-8a0e12735c01";
+const char *STATE = "b25b1004-079e-48b2-927f-8a0e12735c01";
+const char *META = "EFRPS_BLE_V1 who=0x70 chip raw_i16 acc_lsb_g=8192 gyro_lsb_dps=65.5 rate=200 range_g=4 range_dps=500 packet=20 le t_us=u32";
+constexpr uint8_t IMU = 0x68;
+struct Command { uint8_t bytes[17]; };
+QueueHandle_t samplesQueue, commandsQueue;
+BLECharacteristic *dataChar;
+BLEServer *server;
+bool busReady, authorized = false, used = false;
+uint8_t pairCode[16], session[16] = {}, publicState[22] = {};
+uint8_t state = 0;
+portMUX_TYPE stateMux = portMUX_INITIALIZER_UNLOCKED;
+std::atomic<bool> connected(false), lost(false), startRequest(false), stopRequest(true), acquiring(false);
+std::atomic<bool> configured(false);
+std::atomic<uint8_t> failure(0);
+std::atomic<uint32_t> count(0), heartbeat(0), highWater(0);
+
+bool readRegisters(uint8_t reg, uint8_t *out, uint8_t n) {
+  Wire.beginTransmission(IMU); Wire.write(reg);
+  if (Wire.endTransmission(false) != 0) return false;
+  if (Wire.requestFrom(IMU, n) != n) { while (Wire.available()) Wire.read(); return false; }
+  for (uint8_t i = 0; i < n; ++i) out[i] = Wire.read();
+  return true;
+}
+bool configureRegister(uint8_t reg, uint8_t value) {
+  Wire.beginTransmission(IMU); Wire.write(reg); Wire.write(value);
+  if (Wire.endTransmission() != 0) return false;
+  vTaskDelay(pdMS_TO_TICKS(10)); uint8_t actual;
+  return readRegisters(reg, &actual, 1) && actual == value;
+}
+bool configureSensor() {
+  uint8_t who;
+  if (!busReady || !readRegisters(0x75, &who, 1) || who != 0x70) return false;
+  return configureRegister(0x6B, 1) && configureRegister(0x6C, 0) &&
+    configureRegister(0x6A, 0) && configureRegister(0x23, 0) &&
+    configureRegister(0x37, 0) && configureRegister(0x38, 1) &&
+    configureRegister(0x1A, 3) && configureRegister(0x1B, 8) &&
+    configureRegister(0x1C, 8) && configureRegister(0x1D, 3) && configureRegister(0x19, 4);
+}
+void publish(uint8_t next) {
+  state = next;
+  uint8_t value[22] = {state, failure.load()};
+  blePut32(value + 2, count.load()); memcpy(value + 6, session, 16);
+  portENTER_CRITICAL(&stateMux); memcpy(publicState, value, 22); portEXIT_CRITICAL(&stateMux);
+}
+// Acquisition owns Wire and the produced count. No BLE/Serial calls here.
+void acquireTask(void *) {
+  int64_t lastSample = 0;
+  for (;;) {
+    if (startRequest.exchange(false)) {
+      acquiring = true;  // Also means configuration is in progress; no reset while true.
+      if (!configureSensor()) failure = 1;
+      vTaskDelay(pdMS_TO_TICKS(200));
+      uint8_t ignored;
+      if (!failure && !readRegisters(0x3A, &ignored, 1)) failure = 2;
+      lastSample = esp_timer_get_time();
+      configured = !failure;
+    }
+    if (acquiring) {
+      if (!connected || stopRequest || failure) acquiring = false;
+      else if (uint32_t(millis() - heartbeat.load()) > 3000) { failure = 6; acquiring = false; }
+      else if (configured) {
+        uint8_t ready, raw[14];
+        if (!readRegisters(0x3A, &ready, 1)) failure = 2;
+        else if (ready & 1) {
+          const int64_t timestamp = esp_timer_get_time();
+          if (!readRegisters(0x3B, raw, 14)) failure = 3;
+          else {
+            BlePacket packet;
+            bleEncode(packet, count.load(), uint32_t(timestamp), raw);
+            if (xQueueSend(samplesQueue, &packet, 0) != pdTRUE) failure = 4;
+            else { ++count; uint32_t n = uxQueueMessagesWaiting(samplesQueue); if (n > highWater) highWater = n; }
+            lastSample = timestamp;
+          }
+        } else if (esp_timer_get_time() - lastSample > 50000) failure = 7;
+      }
+    }
+    vTaskDelay(1);
+  }
+}
+class ServerCallbacks : public BLEServerCallbacks {
+  void onConnect(BLEServer *) override { connected = true; }
+  void onDisconnect(BLEServer *) override { connected = false; stopRequest = true; lost = true; }
+};
+class ControlCallbacks : public BLECharacteristicCallbacks {
+  void onWrite(BLECharacteristic *characteristic) override {
+    String value = characteristic->getValue(); Command command;
+    if (value.length() != 17) failure = 8;
+    else { memcpy(command.bytes, value.c_str(), 17); if (xQueueSend(commandsQueue, &command, 0) != pdTRUE) failure = 8; }
+    characteristic->setValue(""); // Do not retain the access token in characteristic storage.
+  }
+};
+class StateCallbacks : public BLECharacteristicCallbacks {
+  void onRead(BLECharacteristic *characteristic) override {
+    uint8_t value[22];
+    portENTER_CRITICAL(&stateMux); memcpy(value, publicState, 22); portEXIT_CRITICAL(&stateMux);
+    characteristic->setValue(value, 22);
+  }
+};
+class DataCallbacks : public BLECharacteristicCallbacks {
+  void onStatus(BLECharacteristic *, Status status, uint32_t) override {
+    if (status != SUCCESS_NOTIFY) failure = 5; // Never silently lose a notification.
+  }
+};
+void setup() {
+  Serial.begin(460800);
+  busReady = Wire.begin(4, 5, 400000); Wire.setTimeOut(20);
+  samplesQueue = xQueueCreate(128, sizeof(BlePacket));
+  commandsQueue = xQueueCreate(4, sizeof(Command));
+  if (!samplesQueue || !commandsQueue) { Serial.println("BLE_INIT_FAILED queue"); return; }
+  esp_fill_random(pairCode, 16);
+  BLEDevice::init("EFRPS-IMU"); BLEDevice::setMTU(23); // Each sample fits even the minimum ATT MTU.
+  server = BLEDevice::createServer(); server->setCallbacks(new ServerCallbacks());
+  server->advertiseOnDisconnect(false); // Restart only after acquisition has stopped/queues cleared.
+  BLEService *service = server->createService(BLEUUID(SERVICE), 20);
+  auto info = service->createCharacteristic(INFO, BLECharacteristic::PROPERTY_READ); info->setValue(META);
+  auto control = service->createCharacteristic(CONTROL, BLECharacteristic::PROPERTY_WRITE); control->setCallbacks(new ControlCallbacks());
+  dataChar = service->createCharacteristic(DATA, BLECharacteristic::PROPERTY_NOTIFY);
+  dataChar->addDescriptor(new BLE2902()); dataChar->setCallbacks(new DataCallbacks());
+  auto status = service->createCharacteristic(STATE, BLECharacteristic::PROPERTY_READ); status->setCallbacks(new StateCallbacks());
+  service->start(); publish(0);
+  if (xTaskCreate(acquireTask, "imu_acquire", 4096, nullptr, 2, nullptr) != pdPASS) {
+    Serial.println("BLE_INIT_FAILED task"); return;
+  }
+  auto advertising = BLEDevice::getAdvertising(); advertising->addServiceUUID(SERVICE);
+  advertising->setScanResponse(true); advertising->setMinPreferred(6); advertising->setMaxPreferred(12);
+  BLEDevice::startAdvertising();
+  Serial.println("BLE_READY revision=1 name=EFRPS-IMU preview_only model_ready=False");
+  Serial.print("PAIR_CODE "); for (uint8_t b : pairCode) Serial.printf("%02x", b); Serial.println();
+}
+void loop() {
+  if (!server || !samplesQueue || !commandsQueue) { delay(100); return; }
+  if (lost && !acquiring && !startRequest) {
+    lost = false; authorized = used = false; failure = 0; count = highWater = 0;
+    xQueueReset(samplesQueue); xQueueReset(commandsQueue); memset(session, 0, 16); publish(0);
+    BLEDevice::startAdvertising(); Serial.println("BLE_DISCONNECTED fresh_capture_required");
+  }
+  Command command;
+  if (connected && !lost && xQueueReceive(commandsQueue, &command, 0) == pdTRUE) {
+    uint8_t op = command.bytes[0];
+    if (op == 1 && !used && memcmp(command.bytes + 1, pairCode, 16) == 0) authorized = true;
+    else if (op == 2 && authorized && !used && state == 0 && !acquiring) {
+      used = true; authorized = false; memcpy(session, command.bytes + 1, 16);
+      count = highWater = 0; failure = 0; xQueueReset(samplesQueue);
+      heartbeat = millis(); stopRequest = false; configured = false;
+      acquiring = true; publish(1); startRequest = true;
+    } else if ((op == 3 || op == 4) && used && memcmp(command.bytes + 1, session, 16) == 0 && (state == 1 || state == 2)) {
+      if (op == 3) heartbeat = millis(); else { stopRequest = true; publish(3); }
+    } else failure = 8;
+    memset(&command, 0, sizeof(command));
+  }
+  if (failure && state != 5) {
+    stopRequest = true; publish(5);
+    Serial.printf("BLE_STREAM_ABORT code=%u samples=%lu queue_high_water=%lu\n", failure.load(), (unsigned long)count.load(), (unsigned long)highWater.load());
+  }
+  if ((state == 1 || state == 2 || state == 3) && connected && !failure) {
+    if (state == 1 && configured && !startRequest) publish(2);
+    BlePacket packet;
+    // Bounded work; acquisition runs independently even if the BLE stack is busy.
+    for (unsigned budget = 0; budget < 4 && xQueueReceive(samplesQueue, &packet, 0) == pdTRUE; ++budget) {
+      dataChar->setValue(packet.bytes, sizeof(packet.bytes)); dataChar->notify();
+      if (failure) break;
+    }
+    if (state == 3 && !acquiring && !startRequest && uxQueueMessagesWaiting(samplesQueue) == 0) {
+      publish(4); Serial.printf("BLE_STOPPED samples=%lu queue_high_water=%lu\n", (unsigned long)count.load(), (unsigned long)highWater.load());
+    }
+  }
+  delay(1);
+}
