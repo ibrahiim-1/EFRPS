@@ -1313,6 +1313,28 @@ then physical disconnect refusal. Real 200 Hz BLE/adapter compatibility remains
 pending. Patient worker BLE integration and physical mount validation are later
 boundaries; this software checkpoint does not claim hardware/model completion.
 
+### BLE first physical capture: preserve native notify failure — 2026-11-15
+
+User scan found one EFRPS device and a manual capture received 215 packets before
+generic idle refusal. User supplied Serial code=5 samples=216 queue_high_water=1
+then normal client-disconnect status. Read-only supplied CSV/report inspection:
+215 contiguous rows, 1.07 seconds, 200.0 Hz, 4731..5269 us acquisition intervals,
+zero abnormal intervals. Partial only; not a full physical pass/quality approval.
+This narrows failure to notify, not sensor queue overflow; actual BLE stack
+status/error were discarded, so no RF/throughput/root-cause claim is justified.
+
+Revision 2 stores numeric notify status/native code in callback atomics and logs
+them from the loop. Python checks session-bound status during streaming pauses
+before idle timeout, reports firmware state/code/produced count safely, closes
+and preserves partial files. Received row count remains separate. No transport
+retry, mount/model access, timing relaxation or changes to range/bias/protocol.
+ONE fake-GATT integrated test passed (17.531 s) with matching 215/216 refusal /
+CLI partial evidence and previous guards. Final firmware compile passed installed
+core 3.3.12/C3 CDC: 659,875 bytes program, 19,736 globals. No agent radio/device/
+provider operations or unchanged suites. Native send failure remedy and full
+physical capture remain pending; next user action is revision-2 upload/capture
+and sanitized notify_status/notify_code output. See BLE_IMU_SETUP.md.
+
 ## Later stage — timed body-frame capture
 
 Use this bench check before connecting the sensor to inference. The board

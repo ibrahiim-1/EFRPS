@@ -10,7 +10,7 @@ from pathlib import Path
 import re
 import time
 
-from ai.runtime.ble_imu_reader import BLEPreviewReader, SERVICE
+from ai.runtime.ble_imu_reader import BLEFirmwareError, BLEPreviewReader, SERVICE
 from ai.runtime.mounted_imu_stream import PREFIX, PREVIEW_HEADER
 from ai.runtime.mpu6500_calibration import HEADER
 from ai.verification.check_mounted_imu_stream import preflight
@@ -36,15 +36,18 @@ def safe_failure(exc, stage):
         'ble_bad_status_length', 'ble_firmware_refused_or_stale_session', 'ble_wrong_firmware_metadata',
         'ble_start_not_ready', 'ble_clock_reset_duplicate_or_large_gap', 'ble_reader_not_active',
         'ble_unverified_stop_or_trailing_data', 'ble_stop_count_or_timeout', 'ble_idle_timeout_no_automatic_reconnect',
+        'ble_unexpected_firmware_state', 'ble_firmware_refused',
         'stream_reset_gap_or_invalid_value', 'stream_clock_reset_or_duplicate', 'stream_values_exceed_declared_range',
         'stream_stop_session_or_count_mismatch', 'invalid_stream_sample', 'wrong_stream_columns',
     }
     reason = str(exc) if isinstance(exc, ValueError) and str(exc) in reasons else 'ble_transport_or_file_failed'
     if isinstance(exc, asyncio.CancelledError): reason = 'operator_cancelled'
     kind = type(exc).__name__
-    return {'status': 'refused', 'reason': reason, 'error_stage': stage,
+    result = {'status': 'refused', 'reason': reason, 'error_stage': stage,
             'error_type': kind if kind in ('ValueError', 'TimeoutError', 'OSError', 'PermissionError',
-                                          'BleakError', 'BleakDeviceNotFoundError', 'CancelledError') else 'TransportError'}
+                                          'BleakError', 'BleakDeviceNotFoundError', 'BLEFirmwareError', 'CancelledError') else 'TransportError'}
+    if isinstance(exc, BLEFirmwareError): result.update(exc.details)
+    return result
 
 
 async def capture(args, device, bias, mount, identity, code):
@@ -87,7 +90,8 @@ async def capture(args, device, bias, mount, identity, code):
             report.update(raw_capture=str(raw.resolve()), preview_capture=str(body.resolve()))
             json.dump(report, result, indent=2, allow_nan=False)
     for key in ('status', 'samples', 'sample_rate_hz', 'timing_ok', 'abnormal_intervals', 'near_range_samples',
-                'model_ready', 'reason', 'error_stage', 'error_type', 'raw_capture'):
+                'model_ready', 'reason', 'error_stage', 'error_type', 'firmware_state', 'firmware_code',
+                'firmware_samples', 'raw_capture'):
         if key in report: print(key + '=' + str(report[key]))
     print('report=' + str(report_path))
     return 0 if report['status'] == 'preview_completed' else 1

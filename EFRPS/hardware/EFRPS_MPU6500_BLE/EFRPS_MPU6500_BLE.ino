@@ -27,6 +27,7 @@ std::atomic<bool> connected(false), lost(false), startRequest(false), stopReques
 std::atomic<bool> configured(false);
 std::atomic<uint8_t> failure(0);
 std::atomic<uint32_t> count(0), heartbeat(0), highWater(0);
+std::atomic<uint32_t> notifyStatus(0), notifyCode(0);
 
 bool readRegisters(uint8_t reg, uint8_t *out, uint8_t n) {
   Wire.beginTransmission(IMU); Wire.write(reg);
@@ -111,8 +112,11 @@ class StateCallbacks : public BLECharacteristicCallbacks {
   }
 };
 class DataCallbacks : public BLECharacteristicCallbacks {
-  void onStatus(BLECharacteristic *, Status status, uint32_t) override {
-    if (status != SUCCESS_NOTIFY) failure = 5; // Never silently lose a notification.
+  void onStatus(BLECharacteristic *, Status status, uint32_t code) override {
+    if (status != SUCCESS_NOTIFY) {
+      // Preserve first failure, numeric only. Never print from BLE callback.
+      if (!failure) { notifyStatus = uint32_t(status); notifyCode = code; failure = 5; }
+    }
   }
 };
 void setup() {
@@ -138,13 +142,14 @@ void setup() {
   auto advertising = BLEDevice::getAdvertising(); advertising->addServiceUUID(SERVICE);
   advertising->setScanResponse(true); advertising->setMinPreferred(6); advertising->setMaxPreferred(12);
   BLEDevice::startAdvertising();
-  Serial.println("BLE_READY revision=1 name=EFRPS-IMU preview_only model_ready=False");
+  Serial.println("BLE_READY revision=2 name=EFRPS-IMU preview_only model_ready=False");
   Serial.print("PAIR_CODE "); for (uint8_t b : pairCode) Serial.printf("%02x", b); Serial.println();
 }
 void loop() {
   if (!server || !samplesQueue || !commandsQueue) { delay(100); return; }
   if (lost && !acquiring && !startRequest) {
     lost = false; authorized = used = false; failure = 0; count = highWater = 0;
+    notifyStatus = notifyCode = 0;
     xQueueReset(samplesQueue); xQueueReset(commandsQueue); memset(session, 0, 16); publish(0);
     BLEDevice::startAdvertising(); Serial.println("BLE_DISCONNECTED fresh_capture_required");
   }
@@ -154,7 +159,7 @@ void loop() {
     if (op == 1 && !used && memcmp(command.bytes + 1, pairCode, 16) == 0) authorized = true;
     else if (op == 2 && authorized && !used && state == 0 && !acquiring) {
       used = true; authorized = false; memcpy(session, command.bytes + 1, 16);
-      count = highWater = 0; failure = 0; xQueueReset(samplesQueue);
+      count = highWater = 0; failure = 0; notifyStatus = notifyCode = 0; xQueueReset(samplesQueue);
       heartbeat = millis(); stopRequest = false; configured = false;
       acquiring = true; publish(1); startRequest = true;
     } else if ((op == 3 || op == 4) && used && memcmp(command.bytes + 1, session, 16) == 0 && (state == 1 || state == 2)) {
@@ -164,7 +169,9 @@ void loop() {
   }
   if (failure && state != 5) {
     stopRequest = true; publish(5);
-    Serial.printf("BLE_STREAM_ABORT code=%u samples=%lu queue_high_water=%lu\n", failure.load(), (unsigned long)count.load(), (unsigned long)highWater.load());
+    Serial.printf("BLE_STREAM_ABORT code=%u samples=%lu queue_high_water=%lu notify_status=%lu notify_code=%lu\n",
+      failure.load(), (unsigned long)count.load(), (unsigned long)highWater.load(),
+      (unsigned long)notifyStatus.load(), (unsigned long)notifyCode.load());
   }
   if ((state == 1 || state == 2 || state == 3) && connected && !failure) {
     if (state == 1 && configured && !startRequest) publish(2);

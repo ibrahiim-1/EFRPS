@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from ai.runtime.ble_imu_reader import BLEPreviewReader, CONTROL, DATA, INFO, STATE, METADATA, PACKET, STATUS
+from ai.runtime.ble_imu_reader import BLEFirmwareError, BLEPreviewReader, CONTROL, DATA, INFO, STATE, METADATA, PACKET, STATUS
 from ai.runtime.mounted_imu_stream import Mount
 from ai.verification import stream_mpu6500_ble as cli
 
@@ -43,7 +43,8 @@ class FakeClient:
         assert uuid == STATE
         count = self.count + (1 if self.mode == 'count' else 0)
         session = bytes(16) if self.mode == 'stale' else self.session
-        return STATUS.pack(self.state, 8 if self.state == 5 else 0, count, session)
+        error = (5 if self.mode == 'notify_failure' else 8) if self.state == 5 else 0
+        return STATUS.pack(self.state, error, count, session)
     async def write_gatt_char(self, uuid, data, *, response):
         assert uuid == CONTROL and response is True and len(data) == 17
         op, payload = data[0], bytes(data[1:]); self.commands.append(op)
@@ -69,6 +70,9 @@ class FakeClient:
             packet = PACKET.pack(seq, timestamp, -8192, 0, 8192, -33, 98, 65)
             if self.mode == 'packet' and i == 400: packet = packet[:-1]
             self.notify(DATA, packet); self.count += 1
+            if self.mode == 'notify_failure' and i == 214:
+                self.count += 1  # One additional acquisition refused by notify.
+                self.state = 5; return
             if self.mode == 'disconnect' and i == 400:
                 self.callback(self); return
             if i % 4 == 3: await asyncio.sleep(0.001)
@@ -85,7 +89,7 @@ class BLEIntegrated(unittest.IsolatedAsyncioTestCase):
     async def rehearse(self):
         with self.assertRaisesRegex(ValueError, 'physical_mount_not_verified'):
             MOUNT.require_model_ready()
-        for mode in ('clean', 'gap', 'auth', 'stale', 'sequence', 'packet', 'disconnect', 'count'):
+        for mode in ('clean', 'gap', 'auth', 'stale', 'sequence', 'packet', 'disconnect', 'count', 'notify_failure'):
             reader = BLEPreviewReader(device='fake', pair_code=CODE, mount=MOUNT, bias=BIAS, client_factory=factory(mode))
             try:
                 if mode in ('auth', 'stale'):
@@ -94,6 +98,15 @@ class BLEIntegrated(unittest.IsolatedAsyncioTestCase):
                     continue
                 await reader.open()
                 reader.last_ping -= 1.1
+                if mode == 'notify_failure':
+                    reader.last_status -= 1
+                    with self.assertRaises(BLEFirmwareError) as refused:
+                        while True: await reader.poll()
+                    self.assertEqual(refused.exception.details['firmware_code'], 5)
+                    self.assertEqual(refused.exception.details['firmware_samples'], 216)
+                    self.assertEqual(reader.preview.count, 215)
+                    self.assertEqual(reader.state, 'failed')
+                    continue
                 if mode in ('sequence', 'packet', 'disconnect'):
                     with self.assertRaises(ValueError):
                         while True: await reader.poll()
@@ -128,7 +141,7 @@ class BLEIntegrated(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(secret, json.dumps(cli.safe_failure(ValueError(secret), 'ble_connect')))
         # Actual file capture orchestration: clean promotion vs partial on disconnect.
         with TemporaryDirectory() as tmp:
-            for mode in ('clean', 'disconnect'):
+            for mode in ('clean', 'disconnect', 'notify_failure'):
                 directory = Path(tmp) / mode
                 args = SimpleNamespace(output_directory=directory, seconds=20)
                 real = BLEPreviewReader
@@ -147,6 +160,11 @@ class BLEIntegrated(unittest.IsolatedAsyncioTestCase):
                 self.assertFalse(report['model_ready'])
                 self.assertNotIn(CODE, json.dumps(report) + output.getvalue())
                 self.assertEqual(bool(list(directory.glob('*.partial.csv'))), mode != 'clean')
+                if mode == 'notify_failure':
+                    self.assertEqual(report['reason'], 'ble_firmware_refused')
+                    self.assertEqual(report['firmware_code'], 5)
+                    self.assertEqual(report['firmware_samples'], 216)
+                    self.assertEqual(report['error_stage'], 'ble_status_check')
         print('ble_integrated=passed synthetic_gatt_200_hz rollover_disconnect_stop_files mount_closed no_radio no_model no_providers')
 
 

@@ -20,7 +20,7 @@ Upload ke baad Serial Monitor: 460800 baud, New Line. Agar output na aaye,
 RST ek baar dabao. Expected:
 
 ```text
-BLE_READY revision=1 name=EFRPS-IMU preview_only model_ready=False
+BLE_READY revision=2 name=EFRPS-IMU preview_only model_ready=False
 PAIR_CODE <current per-boot private code>
 ```
 
@@ -93,7 +93,15 @@ share CMD summary and BLE_STREAM_ABORT code/count/high-water, never PAIR_CODE.
 Codes: 1 identity/configuration, 2 status read, 3 sample read, 4 bounded sensor
 queue full, 5 notify failure/not subscribed, 6 host heartbeat, 7 no data ready,
 8 invalid/auth/session/control command. Timing/range failures also refuse.
-Reports use allowlisted reasons/stages, never third-party exception text.
+Revision 2 adds numeric notify_status and notify_code to the Serial abort line.
+These are the installed BLE library status and native stack error; code=5 alone
+only says notification failure, not its cause. No callback payload/secret is logged.
+Reader queries session-bound firmware status during a notification pause (at most
+once per 0.5 s on empty reads) before reporting a generic idle timeout. A firmware
+refusal now prints firmware_state, firmware_code and firmware_samples; received
+samples remains the independently verified CSV row count. Reports use allowlisted
+reasons/stages, never third-party exception text. Upload revision 2 to obtain
+native notify diagnostics; reader improvements also work with revision 1.
 
 Files outside repo under `%LOCALAPPDATA%\EFRPS\imu-captures`:
 unique `.chip.csv`, `.body-preview.csv`, `.ble.json` only after complete,
@@ -157,3 +165,31 @@ Sources: [Espressif C3 BLE overview](https://docs.espressif.com/projects/esp-idf
 - Next boundary: user upload -> optional Bleak install/Bluetooth on -> explicit
   EFRPS scan -> 20-second still capture -> explicit disconnect phase. Then
   consider a separately gated Patient worker BLE source; mount gate stays closed.
+
+## First physical BLE attempt / diagnostic checkpoint — 2026-11-15
+
+User performed service scan: one EFRPS device. Capture connected/authenticated,
+then refused after 215 notifications with ble_idle_timeout_no_automatic_reconnect.
+Serial user evidence: BLE_STREAM_ABORT code=5 samples=216 queue_high_water=1,
+followed by BLE_DISCONNECTED fresh_capture_required. Agent read-only inspection
+of the supplied external partial CSV/report: 215 contiguous rows, 1.07 device
+seconds / 200.0 Hz, intervals 4731..5269 us, zero abnormal intervals. No complete
+STOP or 20-second pass; duration below the quality gate's two-second minimum.
+Queue high-water 1 is not acquisition overflow; native notify cause is unknown.
+
+Confirmed diagnostic gap fixed: firmware callback discarded notify status/code,
+and reader never checked firmware refusal while streaming, masking it as idle.
+Revision 2 retains numeric status/code in atomic fields, prints from loop only;
+reader refuses on session-matched firmware status and preserves numeric code /
+produced count separately from received count. Mount/bias/timing/security gates,
+packet layout, notify throughput policy and no-resume behavior unchanged. This
+is diagnostic accuracy, NOT a verified remedy for the native notify failure.
+
+ONE affected integrated fake-GATT test passed in 17.531 s, retaining prior guards
+and adding the 215-received/216-produced connected-but-refused scenario plus CLI
+numeric error/partial-file verification. Final core 3.3.12/C3 CDC compile passed:
+659,875 program bytes / 19,736 globals. No agent board/radio/provider access,
+upload, actual backend test or unchanged suites. External partial data preserved.
+Next: operator uploads revision 2, keeps monitor open/current private code, runs
+the same capture and shares summary + abort notify_status/notify_code. Targeted
+transport correction follows measured native error; full physical pass pending.

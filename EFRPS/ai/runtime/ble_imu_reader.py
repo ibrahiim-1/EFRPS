@@ -18,6 +18,13 @@ PACKET = struct.Struct('<II6h')
 STATUS = struct.Struct('<BBI16s')
 
 
+class BLEFirmwareError(ValueError):
+    def __init__(self, state, code, count):
+        self.details = {'reason': 'ble_firmware_refused', 'firmware_state': state,
+                        'firmware_code': code, 'firmware_samples': count}
+        super().__init__('ble_firmware_refused')
+
+
 class BLEPreviewReader:
     def __init__(self, *, device, pair_code, mount, bias, client_factory=None, monotonic=time.monotonic):
         if not re.fullmatch(r'[0-9a-f]{32}', pair_code):
@@ -30,6 +37,7 @@ class BLEPreviewReader:
         self.client = None
         self.state, self.used, self.problem = 'new', False, None
         self.last_data = self.last_ping = 0
+        self.last_status = 0
         self.last_raw = None
         self.epoch = 0
         self.stop_at = None
@@ -62,8 +70,10 @@ class BLEPreviewReader:
         state, error, count, session = STATUS.unpack(raw)
         if allow_idle and state == 0 and not error and session == bytes(16):
             return state, count
-        if session.hex() != self.session or error or state == 5:
+        if session.hex() != self.session:
             raise ValueError('ble_firmware_refused_or_stale_session')
+        if error or state == 5:
+            raise BLEFirmwareError(state, error, count)
         return state, count
 
     async def open(self):
@@ -97,7 +107,7 @@ class BLEPreviewReader:
                     raise ValueError('ble_start_not_ready')
                 await asyncio.sleep(0.02)
             self.state = 'streaming'
-            self.last_data = self.last_ping = self.now()
+            self.last_data = self.last_ping = self.last_status = self.now()
         except BaseException:
             self.state = 'failed'
             self.token = None
@@ -161,8 +171,17 @@ class BLEPreviewReader:
                 self.state = 'completed'
             elif self.now() - self.stop_at >= 3:
                 raise ValueError('ble_stop_count_or_timeout')
-        elif self.now() - self.last_data >= 3:
-            raise ValueError('ble_idle_timeout_no_automatic_reconnect')
+        else:
+            # A connected board may have refused acquisition/notify without
+            # disconnecting. Query its session-bound status before calling it idle.
+            if self.now() - self.last_status >= 0.5:
+                self.stage = 'ble_status_check'
+                state, _ = await self._status()
+                self.last_status = self.now()
+                if state != 2:
+                    raise ValueError('ble_unexpected_firmware_state')
+            if self.now() - self.last_data >= 3:
+                raise ValueError('ble_idle_timeout_no_automatic_reconnect')
         return None
 
     async def request_stop(self):
