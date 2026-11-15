@@ -88,6 +88,26 @@ class FakeWire:
 
 
 class USBWorkerRehearsal(unittest.TestCase):
+    worker_class = USBPatientSessionWorker
+    source_kind = 'usb_sensor'
+    run_path = staticmethod(usb_path)
+    evidence_collection = 'patientUSBInputEvidence'
+    transport_kind = 'simulated_usb_recorded_sisfall'
+    configuration_source = 'synthetic_fixed_bias_recorded_packet_fixture'
+    wire_label = 'fake_chunked_recorded_sisfall'
+
+    def configure_fixture(self, base):
+        pass
+
+    def make_reader(self, source, mount, clock):
+        wire = FakeWire(source, mount, clock)
+        reader = USBSerialReader(port='COM13', mount=mount, bias=BIAS,
+            origin=lambda: clock.now().replace(tzinfo=None), serial_factory=lambda **kwargs: wire,
+            monotonic=lambda: wire.seconds, sleep=wire.advance,
+            configuration={'source': self.configuration_source})
+        reader.transport_kind = self.transport_kind
+        return reader, wire
+
     def test_one_integrated_worker_rehearsal(self):
         # Import/warm the genuine frozen TFLite model once, with network denied.
         with (patch.object(socket.socket, 'connect', side_effect=AssertionError('Offline rehearsal')),
@@ -95,24 +115,20 @@ class USBWorkerRehearsal(unittest.TestCase):
             real_engine, real_pipeline = model_pipeline(P)
         base = fixture.SessionPreparationTests()
         base.setUp(); self.addCleanup(base.doCleanups)
+        self.configure_fixture(base)
         storage, clock = base.storage, base.clock
         original = load_mount(PROFILE)
         mount = _RecordedFixtureMount(original)
         source = load_catalogued_sisfall_sample(CATALOG_FALL_TRAIN)
         wires, messages = [], []
         def reader_factory(run):
-            wire = FakeWire(source, mount, clock); wires.append(wire)
-            reader = USBSerialReader(port='COM13', mount=mount, bias=BIAS,
-                origin=lambda: clock.now().replace(tzinfo=None), serial_factory=lambda **kwargs: wire,
-                monotonic=lambda: wire.seconds, sleep=wire.advance,
-                configuration={'source': 'synthetic_fixed_bias_recorded_packet_fixture'})
-            reader.transport_kind = 'simulated_usb_recorded_sisfall'
+            reader, wire = self.make_reader(source, mount, clock); wires.append(wire)
             return reader
         def worker(**overrides):
             options = dict(storage=storage, uid=P, mount=mount, clock=clock, state_root=base.f.root,
                 reader_factory=reader_factory, push_factory=lambda: (base.fcm, base.fcm.post),
                 email_factory=lambda: lambda address, incident: messages.append((address, incident)))
-            return USBPatientSessionWorker(**{**options, **overrides})
+            return self.worker_class(**{**options, **overrides})
 
         denied_factory = Mock(side_effect=AssertionError('No hardware/model/provider before gate'))
         before = storage.snapshot()
@@ -133,7 +149,7 @@ class USBWorkerRehearsal(unittest.TestCase):
         self.assertEqual(base.job()['status'], 'ready', first.last_error)
         self.assertEqual(base.call()[1]['result']['runId'], run0)
         session0 = base.call('session')[1]['result']
-        self.assertEqual(session0['eventSource'], 'usb_sensor')
+        self.assertEqual(session0['eventSource'], self.source_kind)
         self.assertEqual(session0['incident']['emergencyReason'], 'AWAITING_SENSOR_EVENT')
         self.assertEqual(session0['incident']['incidentId'], reserved_incident(run0))
         self.assertEqual(storage.list_documents(f'patients/{P}/fallEvents'), [])
@@ -165,7 +181,7 @@ class USBWorkerRehearsal(unittest.TestCase):
         self.assertEqual(renewed[0], 200, renewed)
         stopped_run = renewed[1]['result']['runId']
         self.assertNotEqual(stopped_run, run0)
-        self.assertEqual(storage.get(usb_path(run0)).data['state'], 'cancelled')
+        self.assertEqual(storage.get(self.run_path(run0)).data['state'], 'cancelled')
         controlled = worker(pipeline_factory=lambda uid: (EFRPSPatientDecisionEngine(uid), dummy))
         for _ in range(60):
             controlled.tick()
@@ -205,16 +221,17 @@ class USBWorkerRehearsal(unittest.TestCase):
         self.assertEqual(base.call('monitoring_ready', runId=run, location=fixture.fixture.FIX)[0], 200)
         for _ in range(1000):
             live.tick()
-            if storage.get(usb_path(run)).data['state'] == 'released' or base.job()['status'] == 'failed': break
+            if storage.get(self.run_path(run)).data['state'] == 'released' or base.job()['status'] == 'failed': break
         self.assertEqual(base.job()['status'], 'ready', live.last_error)
-        self.assertEqual(storage.get(usb_path(run)).data['state'], 'released', live.last_error)
-        proof = storage.get(f'patientUSBInputEvidence/{run}').data
+        self.assertEqual(storage.get(self.run_path(run)).data['state'], 'released', live.last_error)
+        proof = storage.get(f'{self.evidence_collection}/{run}').data
+        self.captured_proof, self.completed_wire = proof, real_wire
         incident = proof['fallDocumentId']
         self.assertEqual(incident, reserved_incident(run))
-        self.assertEqual(proof['transport'], 'simulated_usb_recorded_sisfall')
+        self.assertEqual(proof['transport'], self.transport_kind)
         self.assertTrue(proof['quality']['timing_ok'])
         self.assertEqual(proof['runtimeEventId'], 'PFE_0001')
-        self.assertEqual(proof['configuration']['source'], 'synthetic_fixed_bias_recorded_packet_fixture')
+        self.assertEqual(proof['configuration']['source'], self.configuration_source)
         self.assertEqual(len(storage.list_documents(f'patients/{P}/fallEvents')), 1)
         self.assertTrue(real_wire.closed)
         self.assertTrue(any(command.startswith('PING ') for command in real_wire.commands))
@@ -237,6 +254,7 @@ class USBWorkerRehearsal(unittest.TestCase):
             reply = access.handle('usb-near-user', {'action': action, 'runId': run})
             self.assertEqual(reply[0], 200, reply)
         saved = base.call('read_history', fallDocumentId=incident)[1]['result']
+        self.assertEqual(base.call('session')[1]['result']['eventSource'], self.source_kind)
         caretaker, _ = read_caretaker_hospital_response(storage, patient_id=P, fall_document_id=incident)
         self.assertEqual(saved['fallDocumentId'], caretaker['incidentId'])
         self.assertEqual(caretaker['dispatchedAt'], storage.get(f'hospitalDemoRuns/{run}').data['dispatchedAt'])
@@ -253,8 +271,8 @@ class USBWorkerRehearsal(unittest.TestCase):
         restarted.tick()
         self.assertEqual(base.call('session')[0], 403)
         self.assertEqual(base.call('read_history', fallDocumentId=incident)[1]['result'], saved)
-        print('usb_worker_integrated=' + json.dumps({'incident_id': incident,
-            'wire': 'fake_chunked_recorded_sisfall', 'model': 'real_tflite', 'runtime_event': 'PFE_0001',
+        print(self.source_kind + '_worker_integrated=' + json.dumps({'incident_id': incident,
+            'wire': self.wire_label, 'model': 'real_tflite', 'runtime_event': 'PFE_0001',
             'captured_samples': proof['samples'], 'storage': 'in_memory', 'auth': 'fake_verifier',
             'push': 'fake_once', 'email': 'fake_once', 'hospital': 'hreg-usb-near',
             'history_and_dispatch': 'matched', 'disconnect_and_renewal': 'passed',

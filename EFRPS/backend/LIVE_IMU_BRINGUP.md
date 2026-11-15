@@ -1410,6 +1410,40 @@ transport remains preview only; final mount/worn validation, model readiness and
 physical fall inference remain unverified. After RST use the new private code for
 any explicitly started new capture. See BLE_IMU_SETUP.md.
 
+### BLE source connected to Patient session worker, gate preserved — 2026-11-15
+
+Added strict BLE model-reader facade and fake-only operator worker reusing USB
+ownership/link/approved-request/binding/lease and publication checks. Shared
+worker source/path hooks keep USB defaults; BLE has separate pending/evidence
+collections and eventSource=ble_sensor. Patient backend handles readiness,
+pending/released view, failed-session explicit renewal and exact-link history;
+Patient page accepts BLE fake source label. No APK or firmware rebuild.
+
+Preview values never feed inference: strict raw-chip parsing applies fixed bias /
+mapping once, validates timing/range BEFORE preprocessing, uses device acquisition
+time, exact binary packet hash and count/quality-checked STOP. First valid packet
+gates readiness; no fall at reservation, no automatic acquisition resume. Current
+Mount refuses before code prompt/scan/model/backend. Actual CLI --check-setup on
+existing calibration/proposed mount returned expected physical_mount_not_verified.
+
+ONE integrated offline test passed in 4.712 seconds: recorded SisFall synthetic
+i16 GATT, real frozen TFLite PFE_0001, 417 packets, matching binary hash, shared
+incident ID for fake FCM/email once and approved closest hospital dispatch/history.
+Verified disconnect/renewal, graceful shutdown, lease races, duplicate prevention,
+approval revocation/history preservation, timing/STOP rejection and no mount bypass.
+Test mount is Python-only recorded fixture, not an operator profile. In-memory
+storage/fake auth/GATT/senders; no actual BLE/emulator/provider operations. Test
+harness Windows wakeup sockets preinitialized, then all new sockets denied with
+type-compatible guard and zero asyncio errors asserted. Earlier noisy run discarded.
+Single affected Dart page analyzed clean (26.9 s); no unchanged suites/builds.
+
+Physical BLE worker/phone/model test remains blocked by unverified final mount.
+Earlier standalone BLE normal/reset captures remain separate physical evidence.
+Next boundary is rigid lower-back mounting and fixed body-frame/physical quality
+validation before approved mount policy, then a separately authorized hardware
+worker rehearsal. Setup/limitations: [BLE_PATIENT_SESSION_WORKER.md](BLE_PATIENT_SESSION_WORKER.md).
+Existing captures, running services and saved emulator data preserved.
+
 ## Later stage — timed body-frame capture
 
 Use this bench check before connecting the sensor to inference. The board

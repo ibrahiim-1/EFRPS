@@ -9,6 +9,7 @@ from .caretaker_emergency_alert_push import parse_operational_utc
 from .caretaker_emergency_alerts import format_alert_created_at
 from .hospital_demo_directory import HospitalDemoRefused
 from .storage import PreconditionFailed, WriteOp
+from .usb_monitoring_session import SENSOR_SOURCES
 
 WORKER_WINDOW = timedelta(seconds=15)
 
@@ -68,11 +69,11 @@ class PatientSessionPreparation:
             # Explicit Prepare tap can recover a failed USB acquisition. Status
             # polling never renews it, and uncertain publication is refused below.
             if (previous_run is None and create and data is not None and data['status'] == 'failed'
-                    and data.get('eventSource') == 'usb_sensor'
+                    and data.get('eventSource') in SENSOR_SOURCES
                     and self.storage.get(f"hospitalDemoRuns/{data['runId']}") is None):
                 previous_run = data['runId']
             if previous_run is not None:
-                usb_pending = (data is not None and data.get('eventSource') == 'usb_sensor'
+                usb_pending = (data is not None and data.get('eventSource') in SENSOR_SOURCES
                                and self.storage.get(f'hospitalDemoRuns/{previous_run}') is None)
                 allowed = ('ready', 'failed') if usb_pending else ('ready',)
                 if data is not None and (data['runId'] != previous_run or data['status'] not in allowed or data.get('linkId') != link):
@@ -85,7 +86,8 @@ class PatientSessionPreparation:
                 old = self.storage.get(old_path)
                 if usb_pending:
                     from .usb_monitoring_session import usb_renewal
-                    renewal = usb_renewal(self.storage, data, old_binding, uid=uid, link=link, now=self.clock())
+                    renewal = usb_renewal(self.storage, data, old_binding, uid=uid, link=link, now=self.clock(),
+                                          source=data['eventSource'])
                 else:
                     if old is None or old.data.get('patientAccountUid') != uid or old.data.get('sourceLinkId') != link:
                         raise HospitalDemoRefused('access_denied', 403)

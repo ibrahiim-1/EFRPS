@@ -271,6 +271,7 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
               (!const [
                     'recorded_sisfall',
                     'usb_sensor',
+                    'ble_sensor',
                   ].contains(data['eventSource']) ||
                   data['workerDelivery'] != 'fake')) ||
           data['patientId'] != uid ||
@@ -397,6 +398,8 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
       Text(
         _eventSource == 'usb_sensor'
             ? 'Real login · USB sensor · local demo data · fake delivery'
+            : _eventSource == 'ble_sensor'
+            ? 'Real login · BLE sensor · local demo data · fake delivery'
             : 'Real login · local demo data · hardware paused',
       ),
       if (_caretaker != null) Text('Linked caretaker: $_caretaker'),

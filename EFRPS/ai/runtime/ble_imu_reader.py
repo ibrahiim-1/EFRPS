@@ -43,6 +43,7 @@ class BLEPreviewReader:
         self.stop_at = None
         self.stage = 'not_open'
         self.quality = self.last_line = None
+        self.last_packet = None
 
     def _notify(self, _characteristic, data):
         if self.state not in ('opening', 'streaming', 'stopping'):
@@ -116,6 +117,7 @@ class BLEPreviewReader:
 
     def decode(self, packet):
         seq, raw_us, *raw = PACKET.unpack(packet)
+        self.last_packet = bytes(packet)
         if self.last_raw is not None:
             delta = (raw_us - self.last_raw) & 0xffffffff
             if not 0 < delta <= 50000:

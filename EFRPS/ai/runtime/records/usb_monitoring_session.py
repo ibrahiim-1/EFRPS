@@ -7,10 +7,18 @@ from .identity import document_id_for, format_namespace
 from .storage import WriteOp
 
 USB_SOURCE = 'usb_sensor'
+BLE_SOURCE = 'ble_sensor'
+SENSOR_SOURCES = (USB_SOURCE, BLE_SOURCE)
 
 
 def usb_path(run):
     return f'patientUSBMonitoringRuns/{run}'
+
+
+def sensor_path(source, run):
+    if source not in SENSOR_SOURCES:
+        raise ValueError('unsupported_sensor_source')
+    return usb_path(run) if source == USB_SOURCE else f'patientBLEMonitoringRuns/{run}'
 
 
 def reserved_incident(run):
@@ -19,8 +27,8 @@ def reserved_incident(run):
     return document_id_for(format_namespace('replay_emergency', f'epoch_{run}'), 'PFE_0001')
 
 
-def pending_usb_view(storage, *, uid, run, link, action, location, now):
-    path = usb_path(run)
+def pending_usb_view(storage, *, uid, run, link, action, location, now, source=USB_SOURCE):
+    path = sensor_path(source, run)
     observed = storage.get(path)
     data = {} if observed is None else observed.data
     if (data.get('ownerUid') != uid or data.get('runId') != run or data.get('linkId') != link
@@ -49,9 +57,10 @@ def pending_usb_view(storage, *, uid, run, link, action, location, now):
                 monitoring.get('healthCheckedAt', '') > format_alert_created_at(now - HEALTH_WINDOW) else 'unavailable'}
 
 
-def usb_renewal(storage, data, old_binding, *, uid, link, now):
+def usb_renewal(storage, data, old_binding, *, uid, link, now, source=USB_SOURCE):
     run = data['runId']
-    pending = storage.get(usb_path(run))
+    path = sensor_path(source, run)
+    pending = storage.get(path)
     if (old_binding is None or old_binding.data != {'schemaVersion': 1, 'ownerUid': uid,
             'runId': run, 'linkId': link, 'active': True}
             or pending is None or pending.data.get('ownerUid') != uid or pending.data.get('linkId') != link):
@@ -60,4 +69,4 @@ def usb_renewal(storage, data, old_binding, *, uid, link, now):
     expired = 'readyAt' in monitoring and parse_operational_utc(monitoring['readyAt'], field='readyAt') <= now - MONITORING_WINDOW
     if pending.data.get('state') == 'publishing' or not (data['status'] == 'failed' or expired):
         raise HospitalDemoRefused('current_session_not_finished', 409)
-    return [WriteOp(usb_path(run), {**pending.data, 'state': 'cancelled'}, expected_version=pending.version)]
+    return [WriteOp(path, {**pending.data, 'state': 'cancelled'}, expected_version=pending.version)]

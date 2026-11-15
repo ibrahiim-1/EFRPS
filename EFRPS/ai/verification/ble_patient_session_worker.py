@@ -1,0 +1,72 @@
+"""Operator-bound, mount-gated BLE Patient session worker. Emulator + FAKE only."""
+import argparse
+import getpass
+import os
+from pathlib import Path
+import re
+from threading import Event
+
+from ai.runtime.ble_model_reader import BLEModelReader
+from ai.runtime.records.fall_response import SystemUtcClock
+from ai.runtime.records.usb_monitoring_session import BLE_SOURCE, sensor_path
+from ai.verification.check_mounted_imu_stream import preflight
+from ai.verification.shared_emergency_demo import STATE_ROOT, _FakeFcm
+from ai.verification.usb_patient_session_worker import USBPatientSessionWorker
+
+
+class BLEPatientSessionWorker(USBPatientSessionWorker):
+    source = BLE_SOURCE
+    run_path = staticmethod(lambda run: sensor_path(BLE_SOURCE, run))
+    evidence_collection = 'patientBLEInputEvidence'
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--fake-delivery', action='store_true', required=True)
+    parser.add_argument('--patient-uid', required=True)
+    parser.add_argument('--address', required=True, help='Explicit Windows BLE address from preview scan')
+    parser.add_argument('--calibration', type=Path, required=True)
+    parser.add_argument('--mount', type=Path, default=Path(__file__).resolve().parents[2] / 'hardware/mounts/lower_back_belt_v1.json')
+    parser.add_argument('--check-setup', action='store_true')
+    args = parser.parse_args(argv)
+    bias, mount, configuration = preflight(args.calibration, args.mount)
+    mount.require_model_ready()  # Current proposed profile refuses BEFORE prompt/scan/storage/model/providers.
+    if not re.fullmatch(r'(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}', args.address):
+        raise ValueError('explicit_windows_ble_address_required')
+    if args.check_setup:
+        print('ble_worker_setup=passed no_device_or_backend_access'); return
+    from ai.runtime.records.emulator_storage import EmulatorFirestoreStorage
+    from ai.verification.authenticated_enrollment_local import EMULATOR_PROJECT, require_firestore_host
+    from ai.verification.stream_mpu6500_ble import discover
+    # Discovery runs INSIDE the reader's loop, not in an event loop that is then closed.
+    async def selected_device():
+        devices = await discover(args.address)
+        if len(devices) != 1: raise ValueError('ble_selected_board_not_found')
+        return devices[0]
+    host = require_firestore_host(os.environ.get('FIRESTORE_EMULATOR_HOST', ''))
+    clock, fake = SystemUtcClock(), _FakeFcm()
+    # Prompt before claiming a job: human input must not consume a readiness lease.
+    # Code is RAM-only; board reset requires restarting this CLI with its new code.
+    code = getpass.getpass('Current BLE board code (hidden; do not share): ').strip()
+    def reader_factory(_run):
+        return BLEModelReader(device=None, pair_code=code, mount=mount, bias=bias.values,
+                              origin=lambda: clock.now().replace(tzinfo=None), configuration=configuration,
+                              device_factory=selected_device)
+    worker = BLEPatientSessionWorker(EmulatorFirestoreStorage(project_id=EMULATOR_PROJECT, emulator_host=host),
+        uid=args.patient_uid, mount=mount, clock=clock, state_root=STATE_ROOT, reader_factory=reader_factory,
+        push_factory=lambda: (fake, fake.post), email_factory=lambda: lambda _address, _incident: None)
+    print('ble_patient_session_worker_listening delivery=fake storage=local_emulator source=ble_sensor not_patient_ready', flush=True)
+    stopping = Event()
+    try:
+        while True:
+            worker.tick(); stopping.wait(0.01)
+    except KeyboardInterrupt:
+        worker.shutdown()
+
+
+if __name__ == '__main__':
+    try: main()
+    except (ValueError, OSError) as exc:
+        message = str(exc) if isinstance(exc, ValueError) and str(exc) in {
+            'physical_mount_not_verified_preview_only', 'explicit_windows_ble_address_required'} else 'ble_worker_setup_refused'
+        raise SystemExit('FAIL ' + message) from None

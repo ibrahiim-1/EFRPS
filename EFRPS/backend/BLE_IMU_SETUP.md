@@ -152,8 +152,9 @@ and notification drain verification. Disconnect/overflow refuse; no auto resume.
 Per-boot access code gates START; it is NOT encrypted transport or BLE bonding.
 Only trusted-proximity bench use; production BLE security/provisioning deferred.
 
-Not wired into Patient session worker/inference. Model stays on laptop; current
-mount require_model_ready still refuses. The operator's first complete 20-second
+Separate [gated Patient worker software](BLE_PATIENT_SESSION_WORKER.md) now exists;
+current mount.require_model_ready still refuses physical inference/readiness.
+Standalone preview remains available and model stays on laptop. The first 20-second
 physical BLE bench capture and operator-reset refusal passed (recorded below).
 Longer/moving captures and final mount validation remain pending. This does not
 establish a root cause for the earlier Wi-Fi failures or general radio reliability.

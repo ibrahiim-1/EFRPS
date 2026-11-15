@@ -109,11 +109,11 @@ class AuthenticatedPatientMonitoring:
                 raise HospitalDemoRefused('run_changed', 409)
             guards[path] = binding
             guarded = _GuardedStorage(self.storage, guards)
-            # USB mode reserves a monitoring session without inventing a fall.
-            from .usb_monitoring_session import USB_SOURCE, pending_usb_view
+            # Physical-source modes reserve monitoring without inventing a fall.
+            from .usb_monitoring_session import SENSOR_SOURCES, pending_usb_view
             job_path = f'patientSessionPreparations/{uid}'
             job = self.storage.get(job_path)
-            if job is not None and job.data.get('eventSource') == USB_SOURCE and self.storage.get(f'hospitalDemoRuns/{run}') is None:
+            if job is not None and job.data.get('eventSource') in SENSOR_SOURCES and self.storage.get(f'hospitalDemoRuns/{run}') is None:
                 if job.data.get('delivery') != 'fake' or job.data.get('caretakerUid') != caretaker:
                     raise HospitalDemoRefused('access_denied', 403)
                 if not worker_is_ready(self.storage, uid, run, link, self.clock()):
@@ -126,7 +126,7 @@ class AuthenticatedPatientMonitoring:
                     guarded = _GuardedStorage(self.storage, guards)
                     try:
                         incident = pending_usb_view(guarded, uid=uid, run=run, link=link,
-                            action=action, location=body.get('location'), now=self.clock())
+                            action=action, location=body.get('location'), now=self.clock(), source=job.data['eventSource'])
                         guarded.check()
                         break
                     except (PreconditionFailed, HospitalDemoRefused):
@@ -148,7 +148,7 @@ class AuthenticatedPatientMonitoring:
                 name = guards[f'users/{caretaker}'].data.get('displayName', caretaker)
                 return _reply(uid, {'patientId': uid, 'caretakerUid': caretaker, 'linkId': link,
                     'caretakerName': name if isinstance(name, str) and 0 < len(name) <= 100 else caretaker,
-                    'runId': run, 'incident': incident, 'workerDelivery': 'fake', 'eventSource': USB_SOURCE})
+                    'runId': run, 'incident': incident, 'workerDelivery': 'fake', 'eventSource': job.data['eventSource']})
             workflow = stored_run_workflow(guarded, run, clock=self.clock)
             current = guarded.get(workflow.path)
             if (current is None or workflow.patient_id != uid or current.data.get('patientAccountUid') != uid
@@ -168,7 +168,7 @@ class AuthenticatedPatientMonitoring:
                 if current.data.get('appPrepared') is True:
                     job = self.storage.get(f'patientSessionPreparations/{uid}').data
                     result['workerDelivery'] = job['delivery']
-                    if job.get('eventSource') in ('recorded_sisfall', USB_SOURCE):
+                    if job.get('eventSource') in ('recorded_sisfall', *SENSOR_SOURCES):
                         result['eventSource'] = job['eventSource']
             return _reply(uid, result)
         except ProductionAuthRejected:

@@ -32,6 +32,9 @@ def model_pipeline(uid):
 
 
 class USBPatientSessionWorker:
+    source = USB_SOURCE
+    run_path = staticmethod(usb_path)
+    evidence_collection = 'patientUSBInputEvidence'
     def __init__(self, storage, *, uid, mount, reader_factory, clock, state_root,
                  push_factory, email_factory, pipeline_factory=model_pipeline, delivery='fake'):
         if delivery != 'fake':
@@ -66,11 +69,11 @@ class USBPatientSessionWorker:
         binding = self.storage.get(binding_path)
         if (None if binding is None else binding.data) != data['bindingSnapshot']:
             raise ValueError('usb_session_binding_changed')
-        claimed = {**data, 'status': 'preparing', 'eventSource': USB_SOURCE, 'delivery': 'fake',
+        claimed = {**data, 'status': 'preparing', 'eventSource': self.source, 'delivery': 'fake',
                    'workerId': self.worker_id, 'workerCheckedAt': format_alert_created_at(self.clock.now())}
         _GuardedStorage(self.storage, guards).commit([
             WriteOp(path, claimed, expected_version=observed.version),
-            WriteOp(usb_path(run), {'schemaVersion': 1, 'ownerUid': self.uid, 'runId': run,
+            WriteOp(self.run_path(run), {'schemaVersion': 1, 'ownerUid': self.uid, 'runId': run,
                 'linkId': link, 'state': 'streaming', 'monitoring': {'status': 'waiting'}}, require_absent=True),
             WriteOp(binding_path, {'schemaVersion': 1, 'ownerUid': self.uid,
                 'runId': run, 'linkId': link, 'active': True}, require_absent=binding is None,
@@ -101,13 +104,13 @@ class USBPatientSessionWorker:
         data = observed.data
         if (current is None or current.version != observed.version or current.data.get('runId') != data.get('runId')
                 or current.data.get('workerId') != data.get('workerId')
-                or current.data.get('eventSource') != USB_SOURCE):
+                or current.data.get('eventSource') != self.source):
             return
-        pending = self.storage.get(usb_path(data['runId']))
+        pending = self.storage.get(self.run_path(data['runId']))
         ops = [WriteOp(preparation_path(self.uid), {**current.data, 'status': 'failed', 'workerCheckedAt': None},
                        expected_version=current.version)]
         if pending is not None and pending.data.get('state') == 'streaming':
-            ops.append(WriteOp(usb_path(data['runId']), {**pending.data, 'state': 'failed'}, expected_version=pending.version))
+            ops.append(WriteOp(self.run_path(data['runId']), {**pending.data, 'state': 'failed'}, expected_version=pending.version))
         self.storage.commit(ops)
 
     def _publish(self, job, pending):
@@ -124,10 +127,10 @@ class USBPatientSessionWorker:
             raise ValueError('usb_monitoring_expired')
         # Durable no-retry boundary before processor/journal work.
         _GuardedStorage(self.storage, {**guards, preparation_path(self.uid): job, binding_path: binding}).commit([
-            WriteOp(usb_path(run), {**pending.data, 'state': 'publishing'}, expected_version=pending.version)])
+            WriteOp(self.run_path(run), {**pending.data, 'state': 'publishing'}, expected_version=pending.version)])
         guarded = _GuardedStorage(self.storage, {
             preparation_path(self.uid): self.storage.get(preparation_path(self.uid)),
-            usb_path(run): self.storage.get(usb_path(run)),
+            self.run_path(run): self.storage.get(self.run_path(run)),
         })
         manifest = prepare_shared_run(guarded, uid=caretaker, patient_uid=self.uid, clock=self.clock,
             state_root=self.root, run_id=run, locked_monitoring=True, expected_link=link,
@@ -138,7 +141,7 @@ class USBPatientSessionWorker:
         workflow = stored_run_workflow(guarded, run, clock=self.clock.now)
         saved = guarded.get(workflow.path)
         guarded.commit([
-            WriteOp(f'patientUSBInputEvidence/{run}', {'schemaVersion': 1, 'eventSource': USB_SOURCE,
+            WriteOp(f'{self.evidence_collection}/{run}', {'schemaVersion': 1, 'eventSource': self.source,
                 'ownerUid': self.uid, 'runId': run, 'linkId': link, 'fallDocumentId': manifest['fallDocumentId'],
                 'runtimeEventId': engine.events[0].event_id, 'model': 'real_sisfall',
                 'transport': getattr(reader, 'transport_kind', 'usb_serial'), 'session': reader.session,
@@ -149,7 +152,7 @@ class USBPatientSessionWorker:
         ])
         workflow.trigger_monitoring_fall()
         guarded.check()
-        latest = self.storage.get(usb_path(run))
+        latest = self.storage.get(self.run_path(run))
         fresh_job = self.storage.get(preparation_path(self.uid))
         _, _, fresh_guards = self._authority(fresh_job.data)
         binding_path, fresh_binding = self._binding(run, link)
@@ -157,7 +160,7 @@ class USBPatientSessionWorker:
             raise ValueError('usb_session_changed')
         _GuardedStorage(self.storage, {**fresh_guards, preparation_path(self.uid): fresh_job,
                                      binding_path: fresh_binding}).commit([
-            WriteOp(usb_path(run), {**latest.data, 'state': 'released'}, expected_version=latest.version)])
+            WriteOp(self.run_path(run), {**latest.data, 'state': 'released'}, expected_version=latest.version)])
         self.close()  # Completed event/history remains; never resume this acquisition.
 
     def _pump(self, observed, pending):
@@ -191,7 +194,7 @@ class USBPatientSessionWorker:
         if current.data.get('runId') != self.active['run'] or current.data.get('workerId') != self.worker_id:
             raise ValueError('usb_session_changed')
         if reader.completed:
-            self._publish(current, self.storage.get(usb_path(current.data['runId'])))
+            self._publish(current, self.storage.get(self.run_path(current.data['runId'])))
         elif (self.clock.now() - parse_operational_utc(current.data['workerCheckedAt'], field='workerCheckedAt')).total_seconds() >= 1:
             self._heartbeat(current)
 
@@ -209,13 +212,13 @@ class USBPatientSessionWorker:
                 self._claim(observed)
                 observed = self.storage.get(preparation_path(self.uid))
                 data = observed.data
-            if data.get('eventSource') != USB_SOURCE or data.get('delivery') != 'fake':
+            if data.get('eventSource') != self.source or data.get('delivery') != 'fake':
                 self.close()
                 return  # Never relabel a manual/recorded/live-delivery run.
             if data['status'] == 'failed':
                 self.close()
                 return
-            pending = self.storage.get(usb_path(data['runId']))
+            pending = self.storage.get(self.run_path(data['runId']))
             if pending is None:
                 raise ValueError('usb_session_missing')
             if data.get('workerId') != self.worker_id:
