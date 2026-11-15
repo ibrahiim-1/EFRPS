@@ -57,9 +57,10 @@ Connection fail ho to correct SSID/PASS dobara bhejo, phir CONNECT.
 
 ### Agar router aur hotspot dono par connection fail ho
 
-2026-11-15 diagnostic revision 2 mein reason/status aur selected-network scan
-add huay hain. Updated sketch dobara upload karo, phir Serial Monitor mein
-`STATUS` bhejo. `WIFI_DIAG revision=2 ...` aana chahiye.
+2026-11-15 mein reason/status aur selected-network scan revision 2 par add
+huay; current revision 3 mein bounded TX-power trial bhi hai. Updated sketch
+dobara upload karo, phir Serial Monitor mein `STATUS` bhejo.
+`WIFI_DIAG revision=3 ...` aana chahiye.
 
 Ek waqt mein sirf ek known 2.4 GHz network test karo. Har line alag bhejo:
 
@@ -83,6 +84,40 @@ nahi. `associated=1` with no IP narrows diagnosis toward IP acquisition.
 Original driver reason timeout par hamare own disconnect se PEHLE snapshot
 hota hai; later explicit-disconnect events alag lines par aa sakte hain.
 Router encryption ko blindly change/disable mat karo; reason pe next step decide hoga.
+
+### Target visible, lekin AUTH_EXPIRE: one reversible bench trial
+
+User-reported scan saw one IBRAHIM match, RSSI -69 dBm/channel 11/auth enum 4.
+Subsequent connection reported reason=2 AUTH_EXPIRE without association/IP.
+This indicates incomplete authentication (or that reason from the AP), not
+conclusive wrong-password, bad-board or excessive-TX-power evidence.
+
+Revision 3 permits exactly two new commands while idle: `TXPOWER LOW` and
+`TXPOWER DEFAULT`. LOW requests an 8.5 dBm ceiling through Espressif's API;
+the driver can quantize this, so the actual returned limit is printed too.
+No arbitrary power, automatic retry, router security change or model access.
+Keep board on the bench near the AP, antenna end clear of metal/contact.
+
+After uploading current sketch, STATUS must say revision=3. Send each line:
+
+```text
+TXPOWER LOW
+SSID IBRAHIM
+PASS <your actual private Wi-Fi password>
+CONNECT
+```
+
+First wait for `WIFI_TX_POWER mode=LOW requested_limit_dbm=8.50` plus the
+actual-limit readback. If SET_FAILED/READ_FAILED appears, report that instead
+of claiming this trial ran. Do not reset between LOW and CONNECT. Wait up to
+20 seconds; share only WIFI_TX_POWER/WIFI_DIAG/WIFI_EVENT and result lines,
+excluding password/PAIR_CODE. A WIFI_READY result permits the existing 20-second
+preview next; association alone does not verify 200 Hz delivery.
+
+If it fails, `TXPOWER DEFAULT` restores the limit saved before the first power
+command in this boot (idle only); RST also discards the trial and Wi-Fi setup.
+If it succeeds, leave LOW for that bench capture and record its use. This is
+not validated final range/battery tuning or autonomous wearable operation.
 
 IP note karo aur pairing code privately copy karo. Password aur PAIR_CODE
 chat/screenshot/git mein mat bhejo. Firmware commands/password echo nahi
@@ -219,3 +254,31 @@ STATUS, selected SCAN and one connection attempt, with sanitized reason output.
 The final compile includes the last event-label edit; no unchanged test suites
 were rerun. Driver reason interpretation follows the manufacturer's
 [station scenarios](https://docs.espressif.com/projects/esp-idf/en/v5.4.2/esp32c3/api-guides/wifi.html).
+
+## AUTH_EXPIRE and bounded RF trial — 2026-11-15
+
+New manual evidence is user-pasted scan and reason output only: selected_matches=1,
+rssi_dbm=-69, channel=11, auth_code=4; then AUTH_EXPIRE reason=2, associated=0,
+with no WIFI_READY/IP. No credentials were shared/read by the agent. The scan
+proves reception of a matching beacon at that moment, not successful two-way
+authentication or a root cause of either network failure.
+
+Added explicit LOW/DEFAULT power commands and current-power readback to STATUS
+(revision 3). Save pretrial driver limit in RAM only, request LOW=34 quarter-dBm
+through esp_wifi_set_max_tx_power, check return codes, print driver readback,
+and permit DEFAULT restoration. Commands are refused during joining/streaming
+or while serving/connected. No default power change or automatic retry is
+introduced. Model gate/reader/protocol/credentials/security remain unchanged.
+This is a controlled RF/power hypothesis test, not a manufacturer diagnosis
+or a claim that this particular board needs reduced power.
+
+Verification: final firmware compile passed against installed ESP32 core
+3.3.12/C3 CDC: 1,008,987 bytes program and 47,048 bytes globals. Physical
+power readback/association and streaming are pending.
+Existing unchanged Python reader evidence is reused. No physical upload,
+radio change/scan/connection, credential access, provider call or APK build
+by the agent. Next manual boundary: one near-AP LOW trial with actual readback
+and connection reason; revert DEFAULT if it fails.
+
+References: [ESP32-C3 reason codes](https://docs.espressif.com/projects/esp-idf/en/v5.5/esp32c3/api-guides/wifi.html),
+[ESP32-C3 Wi-Fi power API](https://docs.espressif.com/projects/esp-idf/en/v5.4.2/esp32c3/api-reference/network/esp_wifi.html).

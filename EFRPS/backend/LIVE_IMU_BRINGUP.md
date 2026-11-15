@@ -1161,6 +1161,32 @@ instructions are in [WIFI_IMU_SETUP.md](WIFI_IMU_SETUP.md). Next boundary:
 user uploads revision 2 and shares selected-scan and reason-code output only,
 excluding the password and PAIR_CODE. Physical Wi-Fi success remains pending.
 
+### Target visible, AUTH_EXPIRE and controlled TX-power trial — 2026-11-15
+
+User reports SCAN selected_matches=1 for IBRAHIM, rssi_dbm=-69, channel=11,
+auth_code=4, followed by reason=2 AUTH_EXPIRE, associated=0 and no IP on the
+next explicit connection. This is user-reported real radio/driver evidence,
+not an agent capture. It establishes target reception at scan time but not
+password correctness, successful bidirectional authentication or a root cause.
+Do not conclude that TX power or a defective antenna/board is responsible.
+
+Revision 3 adds idle-only TXPOWER LOW / TXPOWER DEFAULT, with checked Espressif
+API return codes and actual current-power readback on STATUS. LOW requests
+34 quarter-dBm (8.5 dBm ceiling; driver quantization may lower the readback);
+DEFAULT restores the original pretrial driver limit saved in RAM. The default
+power is unchanged unless the operator explicitly requests LOW. No automatic
+retry, unbounded power option, new reader, security downgrade, credential
+persistence, model/mount gate bypass, or worn-device approval is added.
+
+Focused final firmware compile passed against installed ESP32 core 3.3.12/C3 CDC:
+1,008,987 bytes program and 47,048 bytes globals. The unchanged Python
+integration evidence is reused. No physical
+board/upload/radio operation, credential access, cloud/provider call or APK
+build was performed. Next boundary: user uploads revision 3 and tries LOW once
+near the AP, recording actual readback and sanitized connection result. Physical
+Wi-Fi success and physical 200 Hz timing remain pending. Instructions and
+rollback are in [WIFI_IMU_SETUP.md](WIFI_IMU_SETUP.md).
+
 ## Later stage — timed body-frame capture
 
 Use this bench check before connecting the sensor to inference. The board

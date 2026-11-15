@@ -5,6 +5,7 @@
 #include <Network.h>
 #include <esp_timer.h>
 #include <esp_random.h>
+#include <esp_wifi.h>
 #include <sys/socket.h>
 #include <errno.h>
 #include <atomic>
@@ -28,6 +29,31 @@ size_t networkUsed = 0;
 // never print event payloads (SSID/BSSID/credentials) from that callback.
 std::atomic<uint32_t> wifiEvents{0}, lastDisconnectReason{0};
 std::atomic<bool> associated{false};
+bool originalPowerSaved = false;
+int8_t originalPower = 0;
+
+void printTxPower() {
+  int8_t actual = 0;
+  esp_err_t result = esp_wifi_get_max_tx_power(&actual);
+  if (result == ESP_OK) Serial.printf("WIFI_TX_POWER actual_limit_dbm=%.2f\n", actual / 4.0);
+  else Serial.printf("WIFI_TX_POWER_READ_FAILED code=%d\n", (int)result);
+}
+
+void setBenchTxPower(bool low) {
+  if (serving || WiFi.status() == WL_CONNECTED) { Serial.println("TXPOWER_REFUSED_already_serving"); return; }
+  if (!originalPowerSaved) {
+    esp_err_t result = esp_wifi_get_max_tx_power(&originalPower);
+    if (result != ESP_OK) { Serial.printf("WIFI_TX_POWER_READ_FAILED code=%d\n", (int)result); return; }
+    originalPowerSaved = true;
+  }
+  // Explicit, reversible bench experiment; never an automatic retry or a fix claim.
+  // ESP-IDF takes quarter-dBm units and may quantize the requested ceiling.
+  int8_t requested = low ? 34 : originalPower;
+  esp_err_t result = esp_wifi_set_max_tx_power(requested);
+  if (result != ESP_OK) { Serial.printf("WIFI_TX_POWER_SET_FAILED code=%d\n", (int)result); return; }
+  Serial.printf("WIFI_TX_POWER mode=%s requested_limit_dbm=%.2f\n", low ? "LOW" : "DEFAULT", requested / 4.0);
+  printTxPower();
+}
 
 void wifiEvent(WiFiEvent_t event, WiFiEventInfo_t info) {
   if (event == ARDUINO_EVENT_WIFI_STA_CONNECTED) {
@@ -55,8 +81,9 @@ void printWiFiStatus() {
   uint32_t reason = lastDisconnectReason.load();
   const char *name = reason ? WiFi.STA.disconnectReasonName((wifi_err_reason_t)reason) : "NONE";
   if (!name || !name[0]) name = "UNMAPPED_USE_NUMERIC_CODE";
-  Serial.printf("WIFI_DIAG revision=2 status=%s started=%d associated=%d reason=%lu reason_name=%s\n",
+  Serial.printf("WIFI_DIAG revision=3 status=%s started=%d associated=%d reason=%lu reason_name=%s\n",
     statusName(WiFi.status()), WiFi.STA.started(), associated.load(), (unsigned long)reason, name);
+  printTxPower();
 }
 
 void scanSelectedNetwork() {
@@ -221,6 +248,10 @@ void serialCommand(const char *line) {
     strcpy(password, line + 5); Serial.println("PASS_SET");
   } else if (strcmp(line, "SCAN") == 0) {
     scanSelectedNetwork();
+  } else if (strcmp(line, "TXPOWER LOW") == 0) {
+    setBenchTxPower(true);
+  } else if (strcmp(line, "TXPOWER DEFAULT") == 0) {
+    setBenchTxPower(false);
   } else if (strcmp(line, "CONNECT") == 0 && ssid[0] && password[0]) {
     if (serving) { server.end(); serving = false; }
     wifiEvents.store(0); lastDisconnectReason.store(0);
