@@ -205,6 +205,37 @@ Keep the breadboard on the bench. Perfboard/enclosure/battery remain deferred.
 RAM-only USB provisioning means this is not yet a cable-free boot workflow;
 standalone power and reviewed persistent/provisioning design come later.
 
+### WIFI_READY ke baad laptop capture samples=0 par fail ho
+
+2026-11-15 reader update ke baad error ab network/file ko combine nahi karta.
+Arduino firmware dobara upload/reset karna is reader update ke liye required
+nahi. Existing powered board, same current IP/pairing code aur same laptop
+network use karo; pehle ki partial CSV/report ko preserve rakho.
+
+Wahi capture command dobara chalao. Refusal report/output ab safe fields deta hai:
+
+```text
+reason=wifi_tcp_connect_failed
+error_stage=tcp_connect
+error_type=TimeoutError
+winerror=<numeric code if supplied by Windows>
+os_errno=<numeric code if supplied by OS>
+```
+
+Ye example hai, user ke naye attempt ka result nahi. `tcp_connect` means TCP
+startup failed; `start_write`/`handshake_metadata`/`handshake_header` means the
+failure was later in startup; `sample_read` means streaming read; `stop_*`
+means completion did not verify. `wifi_capture_file_error` with capture_file_open
+or capture_file_write is local file I/O. Protocol ValueErrors also show the
+reader stage. `error_type` and numeric OS codes are allowedlisted; raw exception
+messages, filenames from exceptions, passwords and pairing payloads are never
+printed. Partial captures remain refused with model_ready=False and no resume.
+
+Share reason/error_stage/error_type/winerror/os_errno and any sample count, not
+PAIR_CODE. No IP scan/discovery, firewall disable, new listener or automatic
+retry was introduced. If the board was reset after WIFI_READY, provision it
+again and use its newly printed IP/code; a stale IP is only one possible cause.
+
 ## Verification evidence — 2026-11-14
 
 - One integrated automated test passed in 0.684 seconds using a synthetic
@@ -282,3 +313,34 @@ and connection reason; revert DEFAULT if it fails.
 
 References: [ESP32-C3 reason codes](https://docs.espressif.com/projects/esp-idf/en/v5.5/esp32c3/api-guides/wifi.html),
 [ESP32-C3 Wi-Fi power API](https://docs.espressif.com/projects/esp-idf/en/v5.4.2/esp32c3/api-reference/network/esp_wifi.html).
+
+## Association succeeded, laptop startup refusal — 2026-11-15
+
+User reports WIFI_EVENT associated and WIFI_READY ip=192.168.101.152 port=18765
+after the LOW-trial instructions. Actual TX-power readback was not supplied;
+association success does not establish that reduced power was the root-cause
+fix, nor does it demonstrate wireless samples or 200 Hz timing.
+
+The subsequent user-reported Python attempt refused with samples=0 and the old
+generic wifi_network_or_file_error. Agent read only the supplied .wifi.json's
+selected non-secret fields and stat'ed its matching partial CSV: status/refusal,
+host/port match the pasted output and raw file length is 0 bytes. No report,
+partial file or prior capture was changed. The old report cannot identify
+TCP timeout/refusal, socket setup/write or a local file failure precisely.
+
+Confirmed software diagnostic blocker: the reader's raw OSError boundary and
+launcher collapsed network and file failures. Added controlled stage tracking,
+WiFiTransportError with allowlisted exception type and integer OS errno/winerror,
+and separate local capture-file error reporting. No raw exception message or
+pairing payload is included. Refusal still closes/disables that reader and
+preserves partial outputs; future attempts require a fresh explicit session.
+Model readiness, fixed-bias/quality checks, firmware and protocol are unchanged.
+
+Verification: ONE affected integrated loopback/fake-board test passed in 1.429
+seconds. It retains 200 Hz synthetic timing/framing/disconnect checks and adds
+startup timeout/refusal/permission/numeric-Windows-code regressions, START-write
+and sample-read reset stages, file-open denial separation and secret-text
+suppression. Synthetic fixtures only; no real board/LAN-target/credentials/provider
+access. No firmware/APK rebuild or unchanged suites. Physical Wi-Fi capture and
+the exact user's startup failure remain pending; next step is one manual retry
+of the same capture command with the improved safe diagnostic output.

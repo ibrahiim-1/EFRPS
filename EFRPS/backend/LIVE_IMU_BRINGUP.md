@@ -1187,6 +1187,37 @@ near the AP, recording actual readback and sanitized connection result. Physical
 Wi-Fi success and physical 200 Hz timing remain pending. Instructions and
 rollback are in [WIFI_IMU_SETUP.md](WIFI_IMU_SETUP.md).
 
+### Wi-Fi association success, capture startup failure visibility — 2026-11-15
+
+User reports WIFI_EVENT associated then WIFI_READY ip=192.168.101.152:18765
+after the LOW-trial instructions. Treat as user-reported association/IP evidence;
+the actual power readback was not provided, so no root-cause power diagnosis
+or physical wireless 200 Hz acquisition is established. Their subsequent Python
+capture refused with samples=0 and generic wifi_network_or_file_error. Agent
+inspected only selected non-secret fields in the exact user-supplied external
+report and the matching raw partial's size: 0 bytes. Those files were preserved.
+No ESP32 connection, power change, reset, scan, credential read or radio operation
+was performed by the agent. Laptop adapter identity remains unverified.
+
+Confirmed diagnostic gap fixed in wifi_imu_reader.py/stream_mpu6500_wifi.py:
+socket connect/setup/START/handshake/read/STOP phases now accompany failures,
+with allowlisted exception type and numeric errno/winerror. Local capture-file
+errors are reported separately. Original exception strings (which may contain
+payloads/secrets) are excluded. No automatic reconnection, new network probe,
+model path, changed quality/scaler, firmware or APK change. Partial captures
+and original proposed-unverified mount gate remain protected.
+
+Focused verification: the ONE affected integrated synthetic-board/localhost TCP
+test passed in 1.429 seconds, including existing timing/framing/clean-stop and
+disconnect protections plus startup timeout/refusal/permission, START-write and
+sample-read reset, numeric Windows-code retention, file-denial separation,
+no secret exception text in reports/stdout and fail-closed reader lifetime.
+No real board/emulator/provider operations or firmware/APK rebuild. Existing
+services, saved data and unrelated local changes were preserved. Next manual
+boundary: rerun the same capture command on the existing powered board and
+share reason/stage/type/codes without PAIR_CODE; physical capture remains pending.
+See [WIFI_IMU_SETUP.md](WIFI_IMU_SETUP.md) for the new error fields.
+
 ## Later stage — timed body-frame capture
 
 Use this bench check before connecting the sensor to inference. The board

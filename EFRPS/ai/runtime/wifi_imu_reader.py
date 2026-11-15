@@ -17,6 +17,27 @@ WIFI_PREFIX = PREFIX.replace('_STREAM_V1 ', '_WIFI_V1 ')
 PORT = 18765
 
 
+def safe_os_error(error, stage, reason):
+    """Allowlisted type/numeric codes only; never str(error), payload or filename."""
+    allowed = {'TimeoutError', 'ConnectionRefusedError', 'ConnectionResetError',
+               'ConnectionAbortedError', 'BrokenPipeError', 'PermissionError',
+               'FileNotFoundError', 'FileExistsError', 'OSError'}
+    kind = type(error).__name__
+    details = {'reason': reason, 'error_stage': stage,
+               'error_type': kind if kind in allowed else 'OSError'}
+    for name in ('errno', 'winerror'):
+        number = getattr(error, name, None)
+        if type(number) is int:
+            details['os_errno' if name == 'errno' else name] = number
+    return details
+
+
+class WiFiTransportError(ValueError):
+    def __init__(self, error, stage):
+        self.details = safe_os_error(error, stage, 'wifi_' + stage + '_failed')
+        super().__init__(self.details['reason'])
+
+
 def lan_address(host):
     try:
         address = ipaddress.IPv4Address(host)
@@ -51,6 +72,7 @@ class WiFiPreviewReader:
         self.metadata = WIFI_PREFIX + self.session
         self.quality = None
         self.last_line = None
+        self.stage = 'not_open'
 
     def _send(self, line):
         self.connection.sendall((line + '\n').encode('ascii'))
@@ -97,16 +119,26 @@ class WiFiPreviewReader:
             raise ValueError('wifi_reader_cannot_reopen')
         self.used = True
         try:
+            self.stage = 'tcp_connect'
             self.connection = socket.create_connection((self.host, self.port), timeout=3)
+            self.stage = 'socket_setup'
             self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             self.connection.settimeout(0.02)
             self.last_data = self.last_ping = self.now()
+            self.stage = 'start_write'
             self._send('START ' + self.session + ' ' + self._pair_code)
             self._pair_code = None
-            if self._header() != self.metadata or self._header() != ','.join(HEADER):
+            self.stage = 'handshake_metadata'
+            if self._header() != self.metadata:
+                raise ValueError('wifi_wrong_or_stale_session_metadata')
+            self.stage = 'handshake_header'
+            if self._header() != ','.join(HEADER):
                 raise ValueError('wifi_wrong_or_stale_session_metadata')
             self.state = 'streaming'
-        except (OSError, ValueError):
+        except OSError as exc:
+            self._fail()
+            raise WiFiTransportError(exc, self.stage) from None
+        except ValueError:
             self._fail()
             raise
 
@@ -120,8 +152,10 @@ class WiFiPreviewReader:
             if self.state == 'stopping' and now - self.stop_at >= 3:
                 raise ValueError('wifi_stop_timeout')
             if self.state == 'streaming' and now - self.last_ping >= 1:
+                self.stage = 'heartbeat_write'
                 self._send('PING ' + self.session)
                 self.last_ping = now
+            self.stage = 'stop_read' if self.state == 'stopping' else 'sample_read'
             line = self._line()
             if line is None:
                 return None
@@ -130,6 +164,7 @@ class WiFiPreviewReader:
                     raise ValueError('wifi_unexpected_stop_or_trailing_data')
                 self.quality = self.preview.finish(line)
                 # Firmware closes this one-shot connection AFTER flushing STOP.
+                self.stage = 'stop_eof'
                 self.connection.settimeout(self.idle_seconds)
                 if self.connection.recv(1):
                     raise ValueError('wifi_data_after_stop')
@@ -139,18 +174,22 @@ class WiFiPreviewReader:
             sample = self.preview.accept(line)
             self.last_line = line
             return sample
-        except (OSError, ValueError):
+        except OSError as exc:
+            self._fail()
+            raise WiFiTransportError(exc, self.stage) from None
+        except ValueError:
             self._fail()
             raise
 
     def request_stop(self):
         if self.state == 'streaming':
             try:
+                self.stage = 'stop_write'
                 self._send('STOP ' + self.session)
                 self.state, self.stop_at = 'stopping', self.now()
-            except OSError:
+            except OSError as exc:
                 self._fail()
-                raise
+                raise WiFiTransportError(exc, self.stage) from None
 
     def _fail(self):
         self.state = 'failed'
@@ -163,7 +202,7 @@ class WiFiPreviewReader:
         if self.connection is not None:
             try:
                 self.request_stop()
-            except OSError:
+            except (OSError, WiFiTransportError):
                 pass
             finally:
                 if self.connection is not None:

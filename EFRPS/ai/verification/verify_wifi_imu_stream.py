@@ -8,13 +8,13 @@ from tempfile import TemporaryDirectory
 import threading
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from ai.runtime.imu_capture_check import read_samples
 from ai.runtime.mounted_imu_stream import load_mount
 from ai.runtime.mpu6500_calibration import META, HEADER
 from ai.runtime.usb_serial_reader import USBSerialReader
-from ai.runtime.wifi_imu_reader import WIFI_PREFIX, WiFiPreviewReader, lan_address
+from ai.runtime.wifi_imu_reader import WIFI_PREFIX, WiFiPreviewReader, WiFiTransportError, lan_address
 from ai.verification.calibrate_mpu6500_capture import analyze as calibrate_file
 from ai.verification import stream_mpu6500_wifi as capture
 
@@ -157,6 +157,29 @@ class WiFiIntegratedRehearsal(unittest.TestCase):
                     self.assertEqual(peer.commands.count('START'), 1)
                 finally: r.close()
 
+        # A connection/command/read OS error must retain its exact safe stage,
+        # fail closed, and never echo arbitrary socket exception text/secrets.
+        sensitive = 'must-not-be-printed-' + PAIR
+        for stage in ('start_write', 'sample_read'):
+            connection = Mock()
+            r = WiFiPreviewReader(host='127.0.0.1', pair_code=PAIR, mount=mount, bias=BIAS)
+            if stage == 'start_write':
+                connection.sendall.side_effect = ConnectionResetError(10054, sensitive)
+            else:
+                connection.recv.side_effect = [(WIFI_PREFIX + r.session + '\n').encode(),
+                                               (','.join(HEADER) + '\n').encode(),
+                                               ConnectionResetError(10054, sensitive)]
+            with patch('socket.create_connection', return_value=connection):
+                with self.assertRaises(WiFiTransportError) as failure:
+                    r.open()
+                    r.poll()
+            self.assertEqual(failure.exception.details['error_stage'], stage)
+            self.assertEqual(failure.exception.details['error_type'], 'ConnectionResetError')
+            self.assertNotIn(sensitive, str(failure.exception) + str(failure.exception.details))
+            self.assertEqual(r.state, 'failed')
+            self.assertIsNone(r._pair_code)
+            connection.close.assert_called_once()
+
         # Public capture command, fixed saved bias, real files in a temp folder.
         with TemporaryDirectory(prefix='efrps wifi rehearsal ') as tmp:
             tmp = Path(tmp)
@@ -198,6 +221,53 @@ class WiFiIntegratedRehearsal(unittest.TestCase):
                         self.assertEqual(report['status'], 'quality_refused')
                         self.assertEqual(report['abnormal_intervals'], 1)
                     else: self.assertIn('disconnect', report['reason'])
+
+            # Regression for the user's zero-byte generic network/file report.
+            faults = (TimeoutError(sensitive), ConnectionRefusedError(10061, sensitive),
+                      PermissionError(13, sensitive), OSError(None, sensitive, None, 10060))
+            for number, error in enumerate(faults):
+                output = tmp / ('connect-error-' + str(number))
+                with patch('socket.create_connection', side_effect=error), \
+                     patch.object(capture.getpass, 'getpass', return_value=PAIR), \
+                     redirect_stdout(io.StringIO()) as stdout:
+                    result = capture.main(['--host', '127.0.0.1', '--calibration', str(calibration),
+                                           '--output-directory', str(output)])
+                report_text = next(output.glob('*.wifi.json')).read_text()
+                report = json.loads(report_text)
+                self.assertEqual(result, 1)
+                self.assertEqual(report['reason'], 'wifi_tcp_connect_failed')
+                self.assertEqual(report['error_stage'], 'tcp_connect')
+                self.assertEqual(report['error_type'], type(error).__name__)
+                self.assertEqual(report['samples'], 0)
+                self.assertFalse(report['model_ready'])
+                self.assertEqual(Path(report['raw_capture']).stat().st_size, 0)
+                self.assertTrue(Path(report['raw_capture']).name.endswith('.partial.csv'))
+                self.assertNotIn(PAIR, report_text + stdout.getvalue())
+                for name in ('errno', 'winerror'):
+                    code = getattr(error, name, None)
+                    if type(code) is int:
+                        self.assertEqual(report['os_errno' if name == 'errno' else name], code)
+
+            # File denial must remain a file failure, not become a TCP diagnosis.
+            original_open = Path.open
+            def deny_preview(path, *args, **kwargs):
+                if path.name.endswith('.body-preview.partial.csv'):
+                    raise PermissionError(13, sensitive)
+                return original_open(path, *args, **kwargs)
+            output = tmp / 'file-error'
+            with patch.object(Path, 'open', new=deny_preview), \
+                 patch('socket.create_connection', side_effect=AssertionError('No network before file open')), \
+                 patch.object(capture.getpass, 'getpass', return_value=PAIR), \
+                 redirect_stdout(io.StringIO()) as stdout:
+                result = capture.main(['--host', '127.0.0.1', '--calibration', str(calibration),
+                                       '--output-directory', str(output)])
+            report_text = next(output.glob('*.wifi.json')).read_text()
+            report = json.loads(report_text)
+            self.assertEqual(result, 1)
+            self.assertEqual(report['reason'], 'wifi_capture_file_error')
+            self.assertEqual(report['error_stage'], 'capture_file_open')
+            self.assertEqual(report['error_type'], 'PermissionError')
+            self.assertNotIn(PAIR, report_text + stdout.getvalue())
         print('wifi_integrated=passed synthetic_200_hz loopback_tcp no_board no_model no_providers')
 
 
