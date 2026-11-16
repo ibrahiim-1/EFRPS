@@ -1,5 +1,35 @@
 # BLE sensor preview — easy Windows steps
 
+## One guided combined mount capture implemented — 2026-11-16
+
+Optional --combined-mount-check now runs ONE 50-second BLE capture with live
+device-time cues for positive body X/Y/Z turns, return-to-upright intervals and
+static endpoint holds. Existing [+x,-y,-z] guide only; other mappings refuse
+before radio/prompt. Already-saved gyro bias is applied once; integration does
+not fit/subtract a new baseline. Exact sequence/clock/range/STOP checks remain;
+delayed/missing cues, wrong signs/cross-axis totals or moving/incorrect hold
+poses refuse the combined result. Valid transport files remain valid even if
+the physical check refuses; interrupted captures remain partial. Reports and
+CLI keep model_ready=False; Mount.require_model_ready is unchanged/closed.
+
+ONE integrated synthetic fake-GATT test passed in 10.060 s, using the actual
+reader/capture/files with 10001 acquisition packets for the clean run, u32
+rollover, nonzero synthetic saved bias, three signed turns and endpoint poses.
+Wrong sign, cross-axis movement, moving hold, late cues and disconnect all
+refuse; interrupted raw CSV has no STOP and stays partial; ordinary preview
+mode still completes without adding a combined result. Synthetic private-code
+fixture is absent from report/output. Initial slow Windows debug test runner
+was stopped without a pass claim; final bounded non-debug runner completed.
+CLI help and diff whitespace check passed. No unchanged suites, firmware/APK
+build, physical board/radio/credential access or emulator/provider operation.
+
+Physical combined capture is PENDING; prior user upright capture/photo evidence
+remains separate. No gate/policy approval follows from this software milestone.
+Operator command and movement sequence:
+[BLE_COMBINED_MOUNT_CHECK.md](BLE_COMBINED_MOUNT_CHECK.md). Next: operator runs
+this one combined capture in the fixed enclosure and supplies summary/report;
+inspect measured results before implementing any verified physical mount policy.
+
 ## Fixed enclosure upright alignment — 2026-11-16
 
 User supplied a close-up of perfboard fixed in a plastic housing. The sensor's

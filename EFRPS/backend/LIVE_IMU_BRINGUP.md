@@ -1,5 +1,27 @@
 # Live IMU bring-up
 
+## Guided combined BLE mounting capture software — 2026-11-16
+
+Added optional --combined-mount-check to existing standalone BLE preview: one
+50 s acquisition with device-time X/Y/Z positive body turns, upright resets,
+still endpoints and delayed-cue refusal. Fixed bias and mapping applied once;
+gyro integration does not refit bias. Mount gate remains closed. Completed
+transport and physical combined-check status are separate; model_ready=False
+for every outcome. No firmware, APK, model pipeline or worker behavior changed.
+
+ONE integrated fake-GATT test passed (10.060 s): clean 10001-packet/200 Hz
+capture with u32 rollover, three body turns/static endpoints, actual CSV/STOP
+and report orchestration; wrong sign, extra-axis movement, moving hold, delayed
+cues and disconnect refuse; partials and plain preview behavior preserved.
+First slow Windows debug harness was stopped; final bounded non-debug test is
+the passed evidence. CLI help/whitespace checks clean. No unchanged suites or
+builds, agent radio/device/credential/provider/emulator operations. Prior physical
+upright/photo/normal/reset and fake-model worker evidence remain separate.
+
+Next manual boundary is the ONE actual combined capture in this fixed enclosure;
+its physical result is not yet known and no mount policy is approved. Easy CMD
+and directions: [BLE_COMBINED_MOUNT_CHECK.md](BLE_COMBINED_MOUNT_CHECK.md).
+
 ## Enclosed upright BLE alignment passed — 2026-11-16
 
 User photo shows fixed perfboard/sensor layout with printed X to image-right

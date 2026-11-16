@@ -14,6 +14,7 @@ from ai.runtime.ble_imu_reader import BLEFirmwareError, BLEPreviewReader, SERVIC
 from ai.runtime.mounted_imu_stream import PREFIX, PREVIEW_HEADER
 from ai.runtime.mpu6500_calibration import HEADER
 from ai.verification.check_mounted_imu_stream import preflight
+from ai.verification.combined_mount_capture import CombinedMountGuide, SECONDS, CUES
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -50,7 +51,9 @@ def safe_failure(exc, stage):
     return result
 
 
-async def capture(args, device, bias, mount, identity, code):
+async def capture(args, device, bias, mount, identity, code, *, clock=None):
+    clock = clock or time.monotonic
+    guide = CombinedMountGuide(mount) if getattr(args, 'combined_mount_check', False) else None
     reader = BLEPreviewReader(device=device, pair_code=code, mount=mount, bias=bias.values)
     args.output_directory.mkdir(parents=True, exist_ok=True)
     name = 'mpu6500-ble-' + datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S') + '-' + reader.session[:8]
@@ -67,20 +70,27 @@ async def capture(args, device, bias, mount, identity, code):
                 chip.write(PREFIX.replace('_STREAM_V1 ', '_BLE_V1 ') + reader.session + '\n' + ','.join(HEADER) + '\n')
                 writer = csv.writer(preview); writer.writerow(PREVIEW_HEADER)
                 print(f'ble_stream_started session={reader.session} duration_seconds={args.seconds}', flush=True)
-                print('PREVIEW only; keep breadboard on table. Leave USB power and Serial Monitor open.', flush=True)
-                started = time.monotonic()
+                print('PREVIEW only; support the assembly safely. Leave USB power and Serial Monitor open.', flush=True)
+                started = clock()
                 while reader.state != 'completed':
-                    if time.monotonic() - started >= args.seconds: await reader.request_stop()
+                    if clock() - started >= args.seconds: await reader.request_stop()
                     sample = await reader.poll()
                     if sample is not None:
                         chip.write(reader.last_line + '\n')
                         writer.writerow((sample.seq, sample.t_us, *sample.values))
+                        if guide is not None: guide.observe(sample, clock())
                 chip.write(reader.last_line + '\n')
                 report.update(reader.quality)
+                if guide is not None:
+                    report['combined_mount_check'] = guide.finish(reader.quality)
         except (Exception, asyncio.CancelledError) as exc:
             report.update(safe_failure(exc, reader.stage), samples=reader.preview.count)
         finally:
             await reader.close()
+            if guide is not None and 'combined_mount_check' not in report:
+                report['combined_mount_check'] = {'status': 'refused', 'reason': 'capture_incomplete',
+                                                  'model_ready': False, 'bias_refit_on_movement': False,
+                                                  'prompts': guide.prompts}
             if report['status'] == 'preview_completed':
                 final_raw = raw.with_name(raw.name.replace('.partial.csv', '.csv'))
                 final_body = body.with_name(body.name.replace('.partial.csv', '.csv'))
@@ -94,7 +104,14 @@ async def capture(args, device, bias, mount, identity, code):
                 'firmware_samples', 'raw_capture'):
         if key in report: print(key + '=' + str(report[key]))
     print('report=' + str(report_path))
-    return 0 if report['status'] == 'preview_completed' else 1
+    if guide is not None:
+        check = report['combined_mount_check']
+        print('combined_mount_check=' + check['status'] + ' model_ready=False bias_refit_on_movement=False')
+        for turn in check.get('turns', []):
+            print(turn['turn'] + ' passed=' + str(turn['passed']) +
+                  ' integrated_gyro_rad=' + str(turn.get('integrated_gyro_rad')))
+    return 0 if report['status'] == 'preview_completed' and (
+        guide is None or report['combined_mount_check']['status'] == 'passed') else 1
 
 
 async def run(args):
@@ -105,6 +122,9 @@ async def run(args):
         return 0 if devices else 1
     if args.calibration is None: raise ValueError('calibration_required')
     bias, mount, identity = preflight(args.calibration, args.mount)
+    if args.combined_mount_check:
+        CombinedMountGuide(mount)  # Check supported physical guide BEFORE radio/prompt.
+        args.seconds = SECONDS
     if args.check_setup:
         print('ble_setup=passed no_radio_access no_output_created model_ready=False')
         return 0
@@ -112,6 +132,10 @@ async def run(args):
         raise ValueError('explicit_windows_ble_address_required_use_scan')
     devices = await discover(args.address)
     if len(devices) != 1: raise ValueError('ble_selected_board_not_found_turn_bluetooth_on')
+    if args.combined_mount_check:
+        print('One 50-second capture. Begin UPRIGHT: USB UP, component face TOWARD YOU.')
+        print('Read these instructions BEFORE entering the private pairing code:')
+        for at, message in CUES: print(f'[{at:02d}s] {message}')
     code = getpass.getpass('Board BLE pairing code (hidden; do not share): ').strip()
     return await capture(args, devices[0], bias, mount, identity, code)
 
@@ -125,6 +149,8 @@ def main(argv=None):
     parser.add_argument('--seconds', type=int, default=20, choices=range(5, 3601), metavar='5..3600')
     parser.add_argument('--output-directory', type=Path, default=Path(os.environ.get('LOCALAPPDATA', Path.home())) / 'EFRPS/imu-captures')
     parser.add_argument('--check-setup', action='store_true')
+    parser.add_argument('--combined-mount-check', action='store_true',
+                        help='One guided 50-second body-axis/turn preview; mount gate stays closed')
     args = parser.parse_args(argv)
     try:
         return asyncio.run(run(args))
