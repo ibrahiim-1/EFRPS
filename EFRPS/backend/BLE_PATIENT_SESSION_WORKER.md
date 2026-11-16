@@ -1,5 +1,20 @@
 # Gated BLE Patient session worker
 
+## User-run physical readiness recovery — 2026-11-16
+
+After ff17a4f, user started monitoring/locked the phone and pasted the read-only
+current-session inspector: ble_sensor / fake, workerFresh=True,
+sessionState=streaming, monitoringStatus=ready, incidentPublished=False. See
+[BLE_PATIENT_PHONE_REHEARSAL.md](BLE_PATIENT_PHONE_REHEARSAL.md) for the exact
+reserved run/incident and evidence classification. This is the short physical
+readiness checkpoint; it is not a measured long-duration BLE run, physical fall
+detection, published emergency or provider-receipt test. Agent did not operate
+the phone/radio or write the emulator. No new code/tests/builds required; earlier
+focused fake-model evidence remains separate. Next boundary is physical-model
+event to the fake shared flow, preserving every mount/link/readiness/quality
+gate and avoiding a person fall. User instructed to Stop monitoring after this
+snapshot; stop/cleanup outcome is not yet evidenced.
+
 ## Host-heartbeat scheduling correction — 2026-11-16
 
 User's first BLE/phone preparation briefly became ready, then failed. Operator
@@ -37,11 +52,11 @@ failed because Windows asyncio can fire sub-resolution sleep timers early;
 the fixture now checks elapsed wall time before producing each batch. Those
 failures are not counted as passes.
 
-Physical recovery remains PENDING: restart only CMD 4 with the same command and
-current hidden board code, explicitly prepare a new Patient session, then arm
-with current location and check stable readiness. Keep emulator/backend/APK/
-firmware and saved state. This fixes a host scheduling defect; it does not prove
-worn-device reliability, fall accuracy or real emergency delivery.
+The recovery procedure was to restart only CMD 4 with the same command/current
+hidden code, explicitly prepare a new Patient session, then arm with current
+location. The short-check result is now recorded above. Emulator/backend/APK/
+firmware and saved state were to be kept. Sustained operation, worn-device
+reliability, fall accuracy and real emergency delivery remain unverified.
 
 ## First physical phone rehearsal preparation — 2026-11-16
 
@@ -124,7 +139,8 @@ Only fake delivery is available. Do not trigger a person fall to create an event
   behind gate. Model warmed before opening heartbeat-bound BLE. Synchronous
   model/backend calls cannot suspend that loop; bounded queues and the original
   heartbeat/timeout guards still refuse unhealthy acquisitions. Physical recovery
-  after the scheduling correction above remains pending.
+  after the scheduling correction has the short-check result above; sustained
+  operation remains unverified.
 - Preview values are discarded. Strict BLE raw-chip parser uses actual device
   time, fixed gyro bias and axis mapping once for model frames, rejecting bad
   timing/range BEFORE preprocessing. No fitting, fabricated clock or reuse after

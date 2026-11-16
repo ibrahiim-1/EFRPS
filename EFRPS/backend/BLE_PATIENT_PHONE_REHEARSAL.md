@@ -15,13 +15,39 @@ versionCode 1/versionName 1.0.0. APKs stay outside Git.
 
 ## Current recovery: restart CMD 4 only — 2026-11-16
 
+### User-run readiness recovery result — 2026-11-16
+
+After the heartbeat fix checkpoint ff17a4f, user reported starting Patient
+monitoring and locking the phone, then supplied read-only inspector output:
+eventSource=ble_sensor, delivery=fake, workerFresh=True, sessionState=streaming,
+monitoringStatus=ready, incidentPublished=False. Run:
+226e7fc818144dd8a03677964d9aee35. Reserved incident:
+65c9151f53508739ff6253108b931ca2cb9ebb25427ef0b5a1d2f2683ef05256.
+
+This is user-performed physical BLE/phone workflow plus pasted live-emulator
+snapshot, not an agent-operated radio/phone test or a new independent acquisition
+timing measurement. It confirms short-check readiness recovery instead of the
+earlier immediate drop. No timed trace or exact lock duration was supplied;
+long-duration/worn reliability remains unverified. No published fall exists in
+this snapshot; the ID is a reservation, not proof of detection or delivery.
+
+No code changed or test/APK/firmware build repeated for this documentation-only
+checkpoint. Prior 32.383-second fake integration evidence is reused separately.
+User was instructed to Stop monitoring after this check; actual stop/cleanup
+result is not yet supplied. No state reset, service stop or provider send by agent.
+Next boundary: genuine physical BLE/model event and resulting same-incident
+fake shared flow, with safe controlled device motion only and no person fall.
+
+The following restart procedure documents the recovery just exercised; it is
+not an instruction to restart the already working worker again.
+
 User installed the recovery APK and reached a new BLE preparation, but readiness
 dropped. User Serial Monitor reported code 6 (1652 samples, queue high water 2,
 notify status/code 0, retries 0): host PING watchdog, not a TensorFlow warning.
 Selected read-only emulator inspection confirmed a failed BLE/fake job, no
 published case/input evidence. The background GATT/heartbeat correction is now
 implemented. ONE offline synthetic watchdog/policy/real-model/shared-flow test
-passed in 32.383 s; physical stable-readiness recovery is still pending.
+passed in 32.383 s; short physical readiness recovery is now user-reported above.
 
 Existing CMD 1 emulator, CMD 3 backend, recovery APK and revision-3 firmware
 stay as they are. In CMD 4 press Ctrl+C once to stop the OLD imported worker.
@@ -206,5 +232,7 @@ changed sensor version and exact safe run-only output. No network/emulator write
 Previous scoped policy/model test reused; no unchanged suites/analyze repeated.
 Recovery install and explicit next-session behavior are user-reported completed;
 the new physical BLE acquisition then failed with code 6 as recorded above.
-Stable physical BLE/phone/real-model readiness after that correction remains
-PENDING. Mocked watchdog/model results are distinct from this manual boundary.
+After that correction, the user-run snapshot above shows fresh streaming BLE
+and monitoring ready. A physical model event/publication, sustained operation
+and worn-device reliability remain PENDING. Mocked watchdog/model results are
+distinct from this manual readiness boundary.
