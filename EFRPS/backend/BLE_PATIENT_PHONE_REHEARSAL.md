@@ -6,9 +6,9 @@ no actual notification or inbox mail is expected. Keep enclosure fixing unchange
 No person fall. Agent has NOT installed the APK, started services, read keys,
 opened Bluetooth or performed the phone/model test.
 
-Named APK: frontend/build/app/outputs/flutter-apk/app-presentation-ble-demo-debug.apk
-(166606675 bytes; SHA256
-178205cbe28fc43c29567e35a86b3bd913b8e7c0d0d8cb6783a1b37d2d3e32fd).
+Current recovery APK: frontend/build/app/outputs/flutter-apk/app-presentation-ble-recovery-debug.apk
+(166606289 bytes; SHA256
+4e67c479e2715ff1a311cd02dd2d85ecab78004d0ffe102b5cadbe63bc870e0e).
 Built from the presentation entry/normal debug flags with existing locked tools;
 prior named presentation APK preserved. Package com.example.efrps_mobile,
 versionCode 1/versionName 1.0.0. APKs stay outside Git.
@@ -31,7 +31,7 @@ R5CRC06R39Y ke saamne device ho; unauthorized ho to phone par allow karo.
 Device listed na ho to installation run mat karo. Phir:
 
 ```cmd
-"%EFRPS_ADB%" -s R5CRC06R39Y install -r "frontend\build\app\outputs\flutter-apk\app-presentation-ble-demo-debug.apk"
+"%EFRPS_ADB%" -s R5CRC06R39Y install -r "frontend\build\app\outputs\flutter-apk\app-presentation-ble-recovery-debug.apk"
 ```
 
 Expected Success. App khol kar Demo menu check karo; session/backend checks
@@ -116,6 +116,9 @@ while running; reset needs worker restart with fresh private code/new session.
    orientation, by plastic edges on a safe support; no person fall/worn test.
 3. Prepare monitoring session once. If an old Recorded SisFall run appears, use
    Prepare next demo session when eligible; do not mistake the old run for BLE.
+   Recovery APK also exposes this action when a saved ready preparation's worker
+   is inactive: Previous session worker inactive -> Prepare next demo session.
+   Backend still refuses unfinished/foreign sessions; no automatic renewal.
    Expired/failed acquisition recovery needs explicit prepare, never auto-resume.
 4. Wait until BLE sensor and Worker delivery: fake appear. First claim warms the
    real laptop model and discovers/connects BLE, so it may take several seconds.
@@ -164,8 +167,16 @@ Leave emulator/backends running or later stop known emulator gracefully for expo
 ## Prepared evidence and current limitations
 
 APK build passed (42.9 s), named copy/hash and aapt package metadata checked.
+This was the first BLE APK. User reported installing it and starting the saved
+emulator/authenticated backend/fake BLE worker, but old recorded session blocked
+renewal. Agent read-only emulator inspection confirmed stale 12 November job/
+saved dispatch. Recovery APK now fixes the explicit next-session UI: TWO focused
+widget tests passed, affected analyze clean (25.5 s), recovery build passed
+(11.1 s) and metadata/hash checked. Prior named APK preserved. Keep existing
+CMD 1/3/4; no backend/worker restart or state reset needed for the UI fix.
 New read-only run selector fix has ONE focused fake-storage test passed (0.007 s):
 BLE/USB pending reservations/released incidents, wrong authority/state/live mode,
 changed sensor version and exact safe run-only output. No network/emulator writes.
 Previous scoped policy/model test reused; no unchanged suites/analyze repeated.
-Physical install/startup/BLE/phone/real-model readiness results remain PENDING.
+Recovery install/next-session/physical BLE/phone/real-model readiness remain
+PENDING. Reported first install/service readiness is distinct from this boundary.

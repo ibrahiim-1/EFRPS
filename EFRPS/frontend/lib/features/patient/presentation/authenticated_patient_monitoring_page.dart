@@ -48,6 +48,7 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
   bool _familyOpen = false;
   bool _linksOpen = false;
   bool _waitingPreparation = false;
+  String? _inactivePreparationRun;
   String? _preparationMessage;
   String? _connectionMessage, _retryRead, _accessMessage;
   int _retriesLeft = 0;
@@ -116,6 +117,7 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
     _familyOpen = false;
     _linksOpen = false;
     _waitingPreparation = false;
+    _inactivePreparationRun = null;
     _preparationMessage = null;
     _connectionMessage = _retryRead = _accessMessage = null;
     _retriesLeft = 0;
@@ -173,7 +175,7 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
     final ready = _ready;
     if (ready == null || !widget.active || !_foreground || _busy) return;
     final uid = ready.identity.uid;
-    final previousRun = _run;
+    final previousRun = _run ?? _inactivePreparationRun;
     if (next && previousRun == null) return;
     setState(() {
       _clear();
@@ -217,10 +219,17 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
       }
       setState(() {
         _busy = false;
+        _inactivePreparationRun =
+            data['preparationStatus'] == 'ready' && data['workerReady'] == false
+            ? data['runId'] as String
+            : null;
         _waitingPreparation =
+            _inactivePreparationRun == null &&
             data['workerReady'] != true &&
             data['preparationStatus'] != 'failed';
-        _preparationMessage = data['preparationStatus'] == 'failed'
+        _preparationMessage = _inactivePreparationRun != null
+            ? 'The previous session worker is inactive. If that session has ended, prepare the next demo session. The backend checks eligibility.'
+            : data['preparationStatus'] == 'failed'
             ? 'Session preparation was not confirmed. Ask the operator to inspect it; it will not retry automatically.'
             : data['workerReady'] == true
             ? 'Session prepared. Worker connected. Start monitoring to check current location.'
@@ -555,6 +564,8 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
     }
     final status = _connectionMessage != null
         ? 'Connection unavailable'
+        : _inactivePreparationRun != null
+        ? 'Previous session worker inactive'
         : _waitingPreparation
         ? 'Waiting for session worker'
         : _busy
@@ -592,6 +603,11 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
                         onPressed: _busy ? null : _prepare,
                         child: const Text('Prepare monitoring session'),
                       ),
+                      if (_inactivePreparationRun != null)
+                        TextButton(
+                          onPressed: _busy ? null : () => _prepare(next: true),
+                          child: const Text('Prepare next demo session'),
+                        ),
                       TextButton(
                         onPressed: _busy
                             ? null

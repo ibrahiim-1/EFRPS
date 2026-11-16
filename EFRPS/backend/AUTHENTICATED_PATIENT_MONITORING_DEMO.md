@@ -1,5 +1,46 @@
 # Authenticated Patient monitoring — 2026-11-10
 
+## Inactive saved-worker renewal UI recovery — 2026-11-16
+
+User installed the first BLE presentation APK and reported saved emulator 8280,
+authenticated 18275, reverse mapping and fake BLE worker listening. Patient's
+normal Prepare showed waiting/checking repeatedly. Agent read ONLY the selected
+Patient's emulator preparation/run status: existing recorded_sisfall fake run
+72bbcf1010f749a8adf95d4c4258a1c9, ready record with stale 2026-11-12 heartbeat,
+published case and saved dispatchedAt=2026-11-12T18:02:05.365318Z. No state changed.
+This explains a reused ended recorded session, not demonstrated BLE failure.
+
+Confirmed UI deadlock: normal Prepare correctly reuses a saved run, but the
+page discarded the returned run when workerReady=False. Its next-session button
+was reachable only after a fresh worker-authorized dashboard read, so a stopped
+old source could never expose that action. The page now retains ONLY the
+validated inactive preparation run as a renewal selector, shows the inactive
+worker message and explicit Prepare next demo session action, and stops stale
+polling. No monitoring/account/incident authority is inferred from that selector.
+One explicit tap sends prepare_next_session with the exact old run; the existing
+backend still checks approved link/binding/current-run/ended-or-dispatched
+eligibility. Pending requests hide the button; no auto-renewal/relabeling. New
+queued/preparing sessions still wait for fresh worker/first-packet confirmation.
+Refusal/sign-out/lifecycle reset clear local renewal selection.
+
+TWO focused Flutter regressions passed: stale-ready -> exact renewal -> queued
+-> fresh BLE/fake dashboard, no stale polling/duplicate action/early Start; and
+backend rejection/no automatic retry/sign-out clearing. Affected page/test
+format and analyze clean (25.5 s). Recovery presentation APK built (11.1 s),
+copied without replacing the previous named APK, package metadata/hash checked:
+app-presentation-ble-recovery-debug.apk, 166606289 bytes, SHA256
+4e67c479e2715ff1a311cd02dd2d85ecab78004d0ffe102b5cadbe63bc870e0e.
+No unchanged suites/backend test or firmware rebuild. Real phone recovery/BLE
+first-packet/location readiness remain pending; previous fake-model and physical
+capture evidence stay separate. No agent device/credential/provider operation,
+emulator mutation, saved-data reset, direct job rewrite or APK install.
+
+Next manual step: install the recovery APK with -r, retain CMD 1/3/4, open
+Patient, normal Prepare/Check preparation to reveal the inactive message, then
+explicit Prepare next demo session once. Wait for BLE sensor/Worker delivery
+fake before Start monitoring. Backend and worker code unchanged; no restart
+needed for this UI fix. Guide: [BLE_PATIENT_PHONE_REHEARSAL.md](BLE_PATIENT_PHONE_REHEARSAL.md).
+
 ## Implemented behavior and boundary
 
 The presentation **Patient monitoring** entry now requires an existing real

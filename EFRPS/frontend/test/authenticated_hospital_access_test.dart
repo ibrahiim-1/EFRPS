@@ -510,6 +510,64 @@ class _ReconnectClient extends _PreparationClient {
   }
 }
 
+class _InactivePreparationClient extends _RecordedSessionClient {
+  bool inactive = true, rejectNext = false;
+  String currentRun = _run;
+  Completer<HospitalAccessReply>? nextPending;
+
+  @override
+  HospitalAccessReply preparationReply() {
+    final original = super.preparationReply();
+    return HospitalAccessReply(
+      context: original.context,
+      result: {
+        ...original.result,
+        'runId': currentRun,
+        if (inactive) ...{
+          'preparationStatus': 'ready',
+          'workerReady': false,
+          'deliveryMode': 'fake',
+        },
+      },
+    );
+  }
+
+  @override
+  HospitalAccessReply reply({bool session = true}) {
+    final original = super.reply(session: session);
+    return HospitalAccessReply(
+      context: original.context,
+      result: {
+        ...original.result,
+        'runId': currentRun,
+        if (session)
+          'incident': {
+            ...original.result['incident'] as Map<String, dynamic>,
+            'runId': currentRun,
+          },
+      },
+    );
+  }
+
+  @override
+  Future<HospitalAccessReply> request({
+    required String uid,
+    required Map<String, Object?> body,
+    HospitalAccessContext? expected,
+  }) async {
+    if (body['action'] == 'prepare_next_session') {
+      calls.add(body);
+      if (rejectNext) throw const HospitalAccessFailure(409);
+      inactive = false;
+      currentRun = 'd' * 32;
+      source = 'ble_sensor';
+      if (nextPending != null) return nextPending!.future;
+      return preparationReply();
+    }
+    return super.request(uid: uid, body: body, expected: expected);
+  }
+}
+
 class _AccountLinkClient implements HospitalAccessClient {
   _AccountLinkClient(this.role);
   final AccountRole role;
@@ -1372,6 +1430,102 @@ void main() {
         await tester.pumpWidget(const SizedBox.shrink());
         await h.dispose();
       }
+    },
+  );
+
+  testWidgets(
+    'inactive saved preparation renews exact run and waits for fresh BLE worker',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final h = _Harness(AccountRole.patient),
+          client = _InactivePreparationClient();
+      addTearDown(h.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AuthenticatedPatientMonitoringPage(
+            scope: PatientMonitoringSession.borrow(h.scope),
+            client: client,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Prepare monitoring session'));
+      await tester.tap(find.text('Prepare monitoring session'));
+      await tester.pumpAndSettle();
+      expect(find.text('Previous session worker inactive'), findsOneWidget);
+      expect(find.text('Prepare next demo session'), findsOneWidget);
+      expect(find.text('Start monitoring'), findsNothing);
+      final count = client.calls.length;
+      await tester.pump(const Duration(seconds: 9));
+      await tester.pumpAndSettle();
+      expect(
+        client.calls.length,
+        count,
+      ); // No endless stale-worker polling or auto-renewal.
+      client.nextPending = Completer<HospitalAccessReply>();
+      await tester.ensureVisible(find.text('Prepare next demo session'));
+      await tester.tap(find.text('Prepare next demo session'));
+      await tester.pump();
+      expect(
+        client.calls.where((c) => c['action'] == 'prepare_next_session').single,
+        {'action': 'prepare_next_session', 'runId': _run},
+      );
+      expect(find.text('Prepare next demo session'), findsNothing);
+      expect(find.text('Start monitoring'), findsNothing);
+      client.nextPending!.complete(client.preparationReply());
+      await tester.pumpAndSettle();
+      expect(find.text('Waiting for session worker'), findsOneWidget);
+      client.workerReady = true;
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      expect(find.text('Worker delivery: fake'), findsOneWidget);
+      expect(find.textContaining('BLE sensor'), findsOneWidget);
+      expect(find.text('Start monitoring'), findsOneWidget);
+      expect(find.text('Prepare next demo session'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'inactive saved preparation respects renewal refusal and clears on sign out',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final h = _Harness(AccountRole.patient),
+          client = _InactivePreparationClient()..rejectNext = true;
+      addTearDown(h.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AuthenticatedPatientMonitoringPage(
+            scope: PatientMonitoringSession.borrow(h.scope),
+            client: client,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Prepare monitoring session'));
+      await tester.tap(find.text('Prepare monitoring session'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Prepare next demo session'));
+      await tester.tap(find.text('Prepare next demo session'));
+      await tester.pumpAndSettle();
+      expect(find.text('Start monitoring'), findsNothing);
+      final count = client.calls.length;
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      expect(client.calls.length, count);
+      await tester.ensureVisible(find.text('Check session preparation'));
+      await tester.tap(find.text('Check session preparation'));
+      await tester.pumpAndSettle();
+      expect(find.text('Prepare next demo session'), findsOneWidget);
+      await h.scope.authSession.signOut();
+      await tester.pumpAndSettle();
+      expect(find.text('Prepare next demo session'), findsNothing);
+      expect(
+        find.text('Patient login — existing accounts only'),
+        findsOneWidget,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
     },
   );
 

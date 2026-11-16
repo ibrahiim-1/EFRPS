@@ -1,5 +1,26 @@
 # Single presentation APK
 
+## Inactive session recovery APK — 2026-11-16
+
+The first BLE install was user-confirmed, but an ended recorded/fake run with
+stale worker heartbeat kept Patient Prepare waiting/checking. Read-only emulator
+diagnosis and source review confirmed a client deadlock hiding the existing
+backend-checked next-session action. Fixed the inactive preparation selector/
+explicit renewal UI without granting monitoring readiness or auto-relabeling.
+TWO focused widget regressions passed; affected page/test analyze clean (25.5 s).
+No backend/source contract, saved history, firmware or sender change.
+
+Recovery presentation build passed (11.1 s), saved as
+`frontend/build/app/outputs/flutter-apk/app-presentation-ble-recovery-debug.apk`,
+166606289 bytes, SHA256
+`4e67c479e2715ff1a311cd02dd2d85ecab78004d0ffe102b5cadbe63bc870e0e`.
+aapt confirms same package/version, previous named BLE/presentation APKs remain.
+Agent did not install/open phone, reset data, restart services, read credentials,
+send messages or mutate emulator state. Recovery installation/UI/BLE/model
+results remain pending. CMD 1/3/4 can stay running; install with -r and explicitly
+Prepare next demo session after the inactive-worker message. Updated guide:
+[BLE_PATIENT_PHONE_REHEARSAL.md](BLE_PATIENT_PHONE_REHEARSAL.md).
+
 ## BLE-capable build prepared — 2026-11-16
 
 Built the existing presentation entry with the documented debug flags below
