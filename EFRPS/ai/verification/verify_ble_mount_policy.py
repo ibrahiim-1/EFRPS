@@ -135,6 +135,8 @@ class BenchPolicyRehearsal(parent.BLEWorkerRehearsal):
         return reader,wire
 
     def test_one_integrated_worker_rehearsal(self):
+        from ai.verification.ble_background_probe import verify_background_watchdog
+        verify_background_watchdog(self)
         super().test_one_integrated_worker_rehearsal()
         config=self.captured_proof['configuration']
         self.assertTrue(config['bench_model_input_allowed'])

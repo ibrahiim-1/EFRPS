@@ -35,6 +35,11 @@ class USBPatientSessionWorker:
     source = USB_SOURCE
     run_path = staticmethod(usb_path)
     evidence_collection = 'patientUSBInputEvidence'
+    pump_frames = 64
+
+    def _record_failure(self, exc):
+        self.last_error = type(exc).__name__  # Never log raw packets/credentials.
+
     def __init__(self, storage, *, uid, mount, reader_factory, clock, state_root,
                  push_factory, email_factory, pipeline_factory=model_pipeline, delivery='fake'):
         if delivery != 'fake':
@@ -169,7 +174,7 @@ class USBPatientSessionWorker:
         if (monitoring.get('readyAt') and parse_operational_utc(monitoring['readyAt'], field='readyAt')
                 <= self.clock.now() - MONITORING_WINDOW):
             raise ValueError('usb_monitoring_expired')
-        for _ in range(64):
+        for _ in range(self.pump_frames):
             frame = reader.poll()
             if reader.completed:
                 if self.active['candidate'] is None:
@@ -252,7 +257,7 @@ class USBPatientSessionWorker:
             elif self.active is not None and observed.data['workerId'] == self.worker_id:
                 self._pump(observed, pending)
         except Exception as exc:
-            self.last_error = type(exc).__name__  # Never log raw packets/credentials.
+            self._record_failure(exc)
             latest = self.storage.get(preparation_path(self.uid))
             if latest is not None and latest.data.get('workerId') == self.worker_id:
                 self._fail(latest)

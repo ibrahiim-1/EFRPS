@@ -73,8 +73,9 @@ class RecordedGatt:
         while self.state == 2:
             if self.unplugged:
                 self.callback(self); return
-            if self.seq > len(self.source.samples) or self.notify.__self__.queue.qsize() >= 16:
-                await asyncio.sleep(0); continue
+            if (self.seq > len(self.source.samples) or self.notify.__self__.queue.qsize() >= 16
+                    or hasattr(self, 'consumer_count') and self.seq > self.consumer_count() + 16):
+                await asyncio.sleep(.001); continue  # Keep accelerated fixture time tied to consumption.
             body = (0, -1, 0, 0, 0, 0) if self.seq == 0 else self.source.samples[self.seq - 1]
             chip = [0.] * 6
             for i, (axis, sign) in enumerate(self.mount.axes):
@@ -113,6 +114,7 @@ class BLEWorkerRehearsal(shared.USBWorkerRehearsal):
             configuration={'fixture': 'synthetic_fixed_bias_recorded_chip_i16'},
             runner_factory=lambda: self.runners.pop(0))
         reader.transport_kind = self.transport_kind
+        wire.consumer_count = lambda: 0 if reader.input is None else reader.input.parser.count
         return reader, wire
 
     def test_one_integrated_worker_rehearsal(self):

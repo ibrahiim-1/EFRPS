@@ -1,5 +1,48 @@
 # Gated BLE Patient session worker
 
+## Host-heartbeat scheduling correction — 2026-11-16
+
+User's first BLE/phone preparation briefly became ready, then failed. Operator
+Serial Monitor evidence: revision 3, interval 11.25 ms, latency 0, MTU 23;
+`BLE_STREAM_ABORT code=6 samples=1652 queue_high_water=2`, notify status/code 0,
+retries 0, followed by disconnect. Code 6 is the firmware's unchanged 3-second
+host-heartbeat watchdog. TensorFlow startup/deprecation messages are separate
+from this failure. Agent read-only selected emulator state showed failed
+ble_sensor/fake preparation, sensor state failed, monitoring waiting and no
+published case/input evidence. No emulator data was modified for diagnosis.
+
+Previously synchronous model/backend work stopped the reader's asyncio loop
+between polls. The BLE model reader now owns a background thread/asyncio loop
+for discovery, GATT receive/PING/STOP/disconnect. Model and authority/storage
+work remain on the worker thread. A bounded 2048-packet RAW queue connects them;
+overflow refuses rather than dropping data or extending the watchdog. Existing
+512-notification transport bound remains. Already queued notifications drain
+without an extra asyncio task per packet. The worker drains received bursts
+(up to 1024 frames, returning when empty) between authority/lease checks.
+Transport/worker errors emit a restricted status summary, never raw exceptions,
+pairing code, packets or credentials. Failures still require explicit Prepare;
+mount/file/bias/link/fake-only gates, real device timestamps and exact STOP/hash
+checks remain. No firmware or APK change is required for this correction.
+
+Focused automated evidence: ONE offline integrated `verify_ble_mount_policy`
+test passed in 32.383 s. A real-wall-time 3.4-second blocked consumer with fake
+GATT retained PINGs without watchdog expiry; exact packet hash/count/STOP match,
+bounded overflow refuses and background threads close. Existing synthetic
+evidence policy, real frozen TFLite/PFE_0001 (413 captured synthetic packets),
+same-incident fake push/email, hospital response and Patient/Caretaker history
+passed. Network socket creation is denied after preinitializing Windows internal
+wakeup pairs; no Bluetooth, real Auth, provider sends or emulator writes.
+Synthetic sample timing is not physical 200-Hz evidence. Initial fixture runs
+failed because Windows asyncio can fire sub-resolution sleep timers early;
+the fixture now checks elapsed wall time before producing each batch. Those
+failures are not counted as passes.
+
+Physical recovery remains PENDING: restart only CMD 4 with the same command and
+current hidden board code, explicitly prepare a new Patient session, then arm
+with current location and check stable readiness. Keep emulator/backend/APK/
+firmware and saved state. This fixes a host scheduling defect; it does not prove
+worn-device reliability, fall accuracy or real emergency delivery.
+
 ## First physical phone rehearsal preparation — 2026-11-16
 
 The BLE-capable presentation APK is now built/copied as
@@ -76,11 +119,12 @@ Only fake delivery is available. Do not trigger a person fall to create an event
   app must arm monitoring with location before model input can release an event.
   Revocation, stale worker, changed binding, disconnect, timing/range error or
   bad STOP refuses. Failed run needs explicit Prepare/new session; no auto resume.
-- `BLEModelReader` owns one persistent asyncio runner for selected-device
-  discovery, connection, polling, STOP and disconnect. Bleak imported only behind
-  gate. Model warmed before opening heartbeat-bound BLE. Short worker ticks drive
-  GATT; queue/heartbeat/timeout guards refuse stalls. This is not an independent
-  background BLE service; physical worker scheduling is not yet verified.
+- `BLEModelReader` owns one background asyncio runner for selected-device
+  discovery, connection, polling/PING, STOP and disconnect. Bleak imported only
+  behind gate. Model warmed before opening heartbeat-bound BLE. Synchronous
+  model/backend calls cannot suspend that loop; bounded queues and the original
+  heartbeat/timeout guards still refuse unhealthy acquisitions. Physical recovery
+  after the scheduling correction above remains pending.
 - Preview values are discarded. Strict BLE raw-chip parser uses actual device
   time, fixed gyro bias and axis mapping once for model frames, rejecting bad
   timing/range BEFORE preprocessing. No fitting, fabricated clock or reuse after

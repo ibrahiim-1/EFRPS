@@ -148,9 +148,12 @@ class BLEPreviewReader:
             self.last_ping = now
         self.stage = 'ble_sample_read'
         try:
-            packet = await asyncio.wait_for(self.queue.get(), 0.02)
-        except asyncio.TimeoutError:
-            packet = None
+            packet = self.queue.get_nowait()
+        except asyncio.QueueEmpty:
+            try:
+                packet = await asyncio.wait_for(self.queue.get(), 0.02)
+            except asyncio.TimeoutError:
+                packet = None
         if packet is not None:
             self.last_data = self.now()
             return self.decode(packet)

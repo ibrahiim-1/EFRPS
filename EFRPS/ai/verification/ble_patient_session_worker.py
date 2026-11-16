@@ -1,6 +1,7 @@
 """Operator-bound, mount-gated BLE Patient session worker. Emulator + FAKE only."""
 import argparse
 import getpass
+import json
 import os
 from pathlib import Path
 import re
@@ -18,6 +19,20 @@ class BLEPatientSessionWorker(USBPatientSessionWorker):
     source = BLE_SOURCE
     run_path = staticmethod(lambda run: sensor_path(BLE_SOURCE, run))
     evidence_collection = 'patientBLEInputEvidence'
+    pump_frames = 1024  # Drain received bursts between synchronous authority/backend work.
+
+    def _record_failure(self, exc):
+        super()._record_failure(exc)
+        from ai.verification.stream_mpu6500_ble import safe_failure
+        reader = None if self.active is None else self.active['reader']
+        transport = None if reader is None else reader.transport
+        detail = safe_failure(exc, 'worker_backend' if transport is None else transport.stage)
+        if str(exc) in {'ble_model_host_queue_full', 'ble_model_open_timeout',
+                        'ble_model_receive_incomplete', 'ble_model_shutdown_timeout'}:
+            detail['reason'] = str(exc)
+        detail.update(samples=0 if transport is None else transport.preview.count,
+                      host_queue_high_water=0 if reader is None else reader.queue_high_water)
+        print('ble_worker_failed=' + json.dumps(detail, sort_keys=True), flush=True)
 
     def _publish(self, job, pending):
         self.mount.require_model_ready()  # Revoke if reviewed files changed during acquisition.

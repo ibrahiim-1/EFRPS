@@ -13,6 +13,32 @@ Built from the presentation entry/normal debug flags with existing locked tools;
 prior named presentation APK preserved. Package com.example.efrps_mobile,
 versionCode 1/versionName 1.0.0. APKs stay outside Git.
 
+## Current recovery: restart CMD 4 only — 2026-11-16
+
+User installed the recovery APK and reached a new BLE preparation, but readiness
+dropped. User Serial Monitor reported code 6 (1652 samples, queue high water 2,
+notify status/code 0, retries 0): host PING watchdog, not a TensorFlow warning.
+Selected read-only emulator inspection confirmed a failed BLE/fake job, no
+published case/input evidence. The background GATT/heartbeat correction is now
+implemented. ONE offline synthetic watchdog/policy/real-model/shared-flow test
+passed in 32.383 s; physical stable-readiness recovery is still pending.
+
+Existing CMD 1 emulator, CMD 3 backend, recovery APK and revision-3 firmware
+stay as they are. In CMD 4 press Ctrl+C once to stop the OLD imported worker.
+Then rerun the complete CMD 4 command below and enter the CURRENT private code
+only in its hidden prompt. Keep USB power, Serial Monitor and phone mapping.
+Do not reset the board, start another worker or edit saved sessions. If the
+board was reset, use its new private code when restarting CMD 4.
+
+Phone: Patient monitoring -> Refresh dashboard -> explicitly Prepare monitoring
+session (or Prepare next demo session when shown). This creates a fresh
+acquisition from the failed one; it does not resume/relabel it. Wait for BLE
+sensor / fake and Start monitoring, arm with Location ON, then lock for 10–15 s.
+Unlock/refresh and run the read-only current-run inspector below. Expected
+fresh worker, streaming, monitoring ready, no published incident while still.
+Report any new `ble_worker_failed=...` / BLE_STREAM_ABORT status, no private code.
+No new APK, firmware upload, real notifications/email or person fall is needed.
+
 Use FOUR CMD windows. Existing expected services reuse karo; duplicate start
 mat karo. Stop/restart sirf us process ki known window mein Ctrl+C se. Export,
 phone app data aur old sessions delete/reset nahi karne.
@@ -178,5 +204,7 @@ New read-only run selector fix has ONE focused fake-storage test passed (0.007 s
 BLE/USB pending reservations/released incidents, wrong authority/state/live mode,
 changed sensor version and exact safe run-only output. No network/emulator writes.
 Previous scoped policy/model test reused; no unchanged suites/analyze repeated.
-Recovery install/next-session/physical BLE/phone/real-model readiness remain
-PENDING. Reported first install/service readiness is distinct from this boundary.
+Recovery install and explicit next-session behavior are user-reported completed;
+the new physical BLE acquisition then failed with code 6 as recorded above.
+Stable physical BLE/phone/real-model readiness after that correction remains
+PENDING. Mocked watchdog/model results are distinct from this manual boundary.
