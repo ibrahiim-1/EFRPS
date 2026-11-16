@@ -1,5 +1,41 @@
 # BLE sensor preview — easy Windows steps
 
+## Physical combined enclosure pose/turn capture passed — 2026-11-16
+
+User performed ONE guided lower_back_combined_v1 capture in the reported fixed
+lower-back enclosure. Operator output: preview_completed, combined_mount_check
+passed, 10030 samples, 200.05046641539843 Hz, no abnormal intervals/near-range
+samples, model_ready=False and bias_refit_on_movement=False. Each positive body
+turn and initial/final pose passed. Integrated gyro vectors (rad):
+
+- X: [1.5101,-0.1338,0.0420].
+- Y: [0.0912,1.6436,-0.1157].
+- Z: [0.1496,0.0205,1.6006].
+
+Agent read ONLY supplied external `mpu6500-ble-20261116-173307-5d50569b`
+report/raw/body-preview and the existing fixed-bias calibration source read-only.
+Reparsed all 10030 raw rows through the strict preview parser with the current
+mount/fixed bias: contiguous sequence, exact session/count STOP, 50.132350 device
+seconds, intervals 3.857..5.985 ms, identical rate, zero abnormal/near-range
+samples. Every saved body-preview timestamp/value matches recomputation (1e-12
+absolute tolerance). Re-running the combined checker in memory reproduced the
+entire saved result, including poses/angles and all 12 recorded cues; maximum
+reported host/device cue drift 0.066 s, prompt_timing_ok=True. Cue times are
+captured host metadata, not independently observed physical operator actions.
+
+Evidence: user-performed physical capture plus read-only artifact reanalysis;
+prior photo/upright, fake-GATT and fake-model worker evidence remain separate.
+This closes the controlled bench body-axis/sign/turn check for this fixing/map;
+not worn/belt reliability, fall accuracy, precision calibration or physical
+model-worker verification. No source/policy change, unchanged suite/rebuild,
+agent radio/device/provider/emulator operation or credential read. Captures and
+private material remain outside Git. Mount.require_model_ready is STILL closed.
+
+Next: implement an explicit bench-verified mount policy bound to this mounting,
+mapping/calibration and evidence, retaining rejection of unverified/changed input.
+Then separately run the physical BLE-to-Patient worker with fake senders; this
+capture alone does not enable inference or authorize live emergency delivery.
+
 ## One guided combined mount capture implemented — 2026-11-16
 
 Optional --combined-mount-check now runs ONE 50-second BLE capture with live

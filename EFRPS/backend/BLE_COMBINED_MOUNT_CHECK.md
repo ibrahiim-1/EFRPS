@@ -73,6 +73,14 @@ secure belt attachment remain separate work; no automatic gate change.
 ## Verification
 
 Focused synthetic GATT/capture integration verification is recorded in the
-milestone entry in BLE_IMU_SETUP.md. User physical combined capture is pending.
+milestone entry in BLE_IMU_SETUP.md.
 Previous upright/photo, standalone BLE/reset and fake-model worker evidence
 remain separate; no agent radio/device/credential/provider operations.
+
+Physical result, 2026-11-16: operator capture
+`mpu6500-ble-20261116-173307-5d50569b` passed all three turns/pose holds and cue
+checks, 10030 samples at 200.05046641539843 Hz. Read-only raw/body/report
+reanalysis reproduced the complete result with unchanged calibration/mapping
+and exact STOP. Full evidence and remaining boundary are recorded in
+BLE_IMU_SETUP.md. This bench pass does not change model_ready=False or open
+the mount gate; verified policy and physical model-worker test remain pending.

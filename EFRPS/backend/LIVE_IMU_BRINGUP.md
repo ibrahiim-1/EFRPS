@@ -1,5 +1,30 @@
 # Live IMU bring-up
 
+## Physical combined fixed-mount BLE check passed — 2026-11-16
+
+User ran the one guided 50 s protocol in the fixed enclosure: 10030 samples,
+200.05046641539843 Hz, timing_ok=True, abnormal_intervals=0,
+near_range_samples=0, combined_mount_check=passed. Positive body-axis integrals
+were X=[1.5101,-0.1338,0.0420], Y=[0.0912,1.6436,-0.1157],
+Z=[0.1496,0.0205,1.6006] rad, with start/end pose and gyro-rest checks passed.
+
+Read-only reanalysis of user-supplied external report/raw/body-preview
+`mpu6500-ble-20261116-173307-5d50569b` with the existing saved calibration and
+current [+x,-y,-z] mount reproduced every body value/timestamp and the entire
+combined result. Strict raw parser confirmed contiguous 0..10029 sequence,
+exact STOP session/count, 50.132350 device seconds, 3.857..5.985 ms intervals
+and matching rate. Recorded prompt_timing_ok=True; max reported host/device
+cue drift 0.066 s. Operator actions are user-reported, cue times host metadata.
+
+This is physical manual capture plus artifact review, separate from fake-GATT/
+real-model test evidence. Controlled bench mapping/sign validation passed; worn
+reliability, physical model scheduling and fall accuracy remain unverified.
+model_ready=False, fixed bias/no refit and closed mount gate preserved. Docs-only
+checkpoint: no suites/builds repeated or agent board/provider/emulator/credential
+operations; raw captures remain external. Next boundary is implementing an
+evidence-bound bench-verified mount policy, then physical BLE/Patient worker
+rehearsal with fake senders. Details: [BLE_IMU_SETUP.md](BLE_IMU_SETUP.md).
+
 ## Guided combined BLE mounting capture software — 2026-11-16
 
 Added optional --combined-mount-check to existing standalone BLE preview: one
