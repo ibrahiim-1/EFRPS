@@ -1,5 +1,32 @@
 # Single presentation APK
 
+## BLE-capable build prepared — 2026-11-16
+
+Built the existing presentation entry with the documented debug flags below
+and --no-pub, including the previously analyzed Patient ble_sensor whitelist/
+label that had not yet been built. Gradle assembleDebug passed (42.9 s).
+Preserved older named presentation APK; new named artifact:
+`frontend/build/app/outputs/flutter-apk/app-presentation-ble-demo-debug.apk`,
+166606675 bytes, SHA256
+`178205cbe28fc43c29567e35a86b3bd913b8e7c0d0d8cb6783a1b37d2d3e32fd`.
+aapt confirms com.example.efrps_mobile, versionCode=1/versionName=1.0.0.
+No APK is committed, agent install/device/radio/credential/service operation or
+manual UI success claimed. Previous affected analyze/policy test evidence reused;
+no unchanged suites rerun or firmware upload. User installation is next.
+
+During CMD preparation, confirmed old inspect_patient_session rejected sensor
+sources/reservations. Added read-only BLE/USB pending/released selection with
+exact link/binding/sensor/absence-version checks; a reservation is explicitly
+incidentPublished=False. ONE focused fake-storage check passed in 0.007 s,
+including ownership/state/live-delivery/revocation/version rejection and safe
+run-only output. Existing CMD export helper can now select a ready BLE session;
+no fall, auth grant, emulator mutation or sender operation added.
+
+Use [BLE_PATIENT_PHONE_REHEARSAL.md](BLE_PATIENT_PHONE_REHEARSAL.md) for four
+Windows CMD windows: saved emulator, free install/checks, authenticated 18275,
+and explicit fake-only BLE worker. No send-capable 18273/18274 listener needed
+for initial Patient monitoring readiness. Physical/model/phone results pending.
+
 For repeatable, numbered Windows CMD startup and shutdown, use
 [WINDOWS_CMD_STARTUP.txt](../WINDOWS_CMD_STARTUP.txt). It separates saved-data
 startup from optional fresh/live-delivery rehearsals and APK installation.

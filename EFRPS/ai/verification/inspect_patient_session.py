@@ -14,6 +14,7 @@ from ai.runtime.records.authenticated_patient_monitoring import patient_link
 from ai.runtime.records.caretaker_emergency_alert_push import parse_operational_utc
 from ai.runtime.records.emulator_storage import EmulatorFirestoreStorage
 from ai.runtime.records.patient_session_preparation import WORKER_WINDOW, preparation_path, valid_job
+from ai.runtime.records.usb_monitoring_session import SENSOR_SOURCES, sensor_path, reserved_incident
 from ai.verification.authenticated_enrollment_local import EMULATOR_PROJECT, require_firestore_host
 
 
@@ -42,8 +43,8 @@ def inspect_current(storage, patient, *, now):
     run = data['runId']  # valid_job accepts exactly 32 lowercase hex characters.
     delivery = data.get('delivery')
     source = data.get('eventSource', 'manual_synthetic')
-    if delivery not in ('fake', 'live') or source not in ('manual_synthetic', 'recorded_sisfall') or (
-            source == 'recorded_sisfall' and delivery != 'fake'):
+    if delivery not in ('fake', 'live') or source not in ('manual_synthetic', 'recorded_sisfall', *SENSOR_SOURCES) or (
+            source != 'manual_synthetic' and delivery != 'fake'):
         raise InspectionRefused('invalid_delivery_or_source')
     binding_path = f'patientMonitoringBindings/{patient}'
     binding = storage.get(binding_path)
@@ -55,16 +56,37 @@ def inspect_current(storage, patient, *, now):
     case = storage.get(run_path)
     state = {} if case is None else case.data
     incident = state.get('fallDocumentId')
-    if (state.get('runId') != run or state.get('patientId') != patient or state.get('patientAccountUid') != patient
+    extra_observations, details = {}, {}
+    if source in SENSOR_SOURCES:
+        pending_path = sensor_path(source, run)
+        pending = storage.get(pending_path)
+        sensor = {} if pending is None else pending.data
+        if (sensor.get('schemaVersion') != 1 or sensor.get('ownerUid') != patient or sensor.get('runId') != run
+                or sensor.get('linkId') != link or sensor.get('state') != ('streaming' if case is None else 'released')):
+            raise InspectionRefused('current_sensor_mismatch')
+        extra_observations[pending_path] = pending
+        if case is None:
+            incident = reserved_incident(run)  # Reservation only; no fall exists yet.
+            state = sensor
+        elif incident != reserved_incident(run):
+            raise InspectionRefused('current_case_mismatch')
+        monitoring = state.get('monitoring', {}).get('status')
+        if monitoring not in ('waiting', 'ready', 'triggered'):
+            raise InspectionRefused('current_sensor_mismatch')
+        details = {'sessionState': sensor['state'], 'monitoringStatus': monitoring,
+                   'incidentPublished': case is not None}
+    if (not (source in SENSOR_SOURCES and case is None) and (
+            state.get('runId') != run or state.get('patientId') != patient or state.get('patientAccountUid') != patient
             or state.get('sourceLinkId') != link or state.get('appPrepared') is not True
-            or not isinstance(incident, str) or not re.fullmatch(r'[a-f0-9]{64}', incident)):
+            or not isinstance(incident, str) or not re.fullmatch(r'[a-f0-9]{64}', incident))):
         raise InspectionRefused('current_case_mismatch')
-    observations = {**observations, job_path: job, binding_path: binding, run_path: case}
+    observations = {**observations, **extra_observations, job_path: job, binding_path: binding, run_path: case}
     # Version reads only. Never use the workflow's view/_GuardedStorage.check,
     # whose normal operational behavior may commit routing or authority guards.
     for path, observed in observations.items():
         current = storage.get(path)
-        if current is None or current.version != observed.version:
+        if ((observed is None and current is not None) or (observed is not None and (
+                current is None or current.version != observed.version))):
             raise InspectionRefused('session_changed_read_again')
     try:
         checked = parse_operational_utc(data.get('workerCheckedAt'), field='workerCheckedAt')
@@ -72,7 +94,7 @@ def inspect_current(storage, patient, *, now):
     except (TypeError, ValueError):
         fresh = False
     return {'runId': run, 'incidentId': incident, 'eventSource': source,
-            'delivery': delivery, 'workerFresh': fresh}
+            'delivery': delivery, 'workerFresh': fresh, **details}
 
 
 def main(argv=None, *, environ=None, storage_factory=EmulatorFirestoreStorage):

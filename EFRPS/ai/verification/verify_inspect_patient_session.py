@@ -13,6 +13,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
 from ai.runtime.records.storage import StoredDocument
+from ai.runtime.records.usb_monitoring_session import sensor_path, reserved_incident
 from ai.verification.inspect_patient_session import inspect_current, main
 
 P, C, RUN, FALL = 'patient-fixture', 'caretaker-fixture', 'a' * 32, 'b' * 64
@@ -57,6 +58,50 @@ class CurrentSessionInspectionTests(unittest.TestCase):
         self.no_network = patch('socket.socket', side_effect=AssertionError('No network in focused checks'))
         self.no_network.start()
         self.addCleanup(self.no_network.stop)
+
+    def test_ble_usb_current_reservation_release_and_authority_are_read_only(self):
+        for source in ('ble_sensor', 'usb_sensor'):
+            storage = ReadOnlyStorage()
+            storage.docs[JOB]['eventSource'] = source
+            path = sensor_path(source, RUN)
+            storage.docs[path] = {'schemaVersion': 1, 'ownerUid': P, 'runId': RUN, 'linkId': LINK,
+                                  'state': 'streaming', 'monitoring': {'status': 'ready'}}
+            case = storage.docs.pop(CASE)
+            before = deepcopy(storage.docs)
+            result = inspect_current(storage, P, now=NOW)
+            self.assertEqual(result['incidentId'], reserved_incident(RUN))
+            self.assertFalse(result['incidentPublished'])
+            self.assertEqual(result['monitoringStatus'], 'ready')
+            self.assertEqual(storage.docs, before)
+            output = io.StringIO()
+            with redirect_stdout(output):
+                self.assertEqual(main(['--patient-uid', P, '--run-id-only'], environ={
+                    'FIRESTORE_EMULATOR_HOST': '127.0.0.1:8280'}, storage_factory=lambda **_: storage), 0)
+            self.assertEqual(output.getvalue(), RUN+'\n')
+            for change in (lambda d:d[path].update(ownerUid='wrong'), lambda d:d[path].update(state='failed'),
+                           lambda d:d[path].update(linkId='wrong'), lambda d:d[JOB].update(delivery='live'),
+                           lambda d:d[BINDING].update(active=False),
+                           lambda d:d[f'linkRequests/{REQUEST}'].update(status='rejected')):
+                storage.docs = deepcopy(before)
+                change(storage.docs)
+                with self.assertRaises(ValueError): inspect_current(storage, P, now=NOW)
+            storage.docs = deepcopy(before)
+            storage.docs[CASE] = {**case, 'fallDocumentId': reserved_incident(RUN)}
+            with self.assertRaisesRegex(ValueError, 'sensor_mismatch'): inspect_current(storage, P, now=NOW)
+            storage.docs[path]['state'] = 'released'
+            result = inspect_current(storage, P, now=NOW)
+            self.assertTrue(result['incidentPublished'])
+            self.assertEqual(result['sessionState'], 'released')
+            original = storage.get
+            reads = []
+            def changing(key):
+                doc = original(key)
+                if key == path:
+                    reads.append(key)
+                    if len(reads)>1: return StoredDocument(doc.data, 'changed')
+                return doc
+            storage.get = changing
+            with self.assertRaisesRegex(ValueError, 'session_changed'):inspect_current(storage, P, now=NOW)
 
     def test_exact_current_selection_is_read_only_and_stale_worker_is_labeled_not_authorized(self):
         storage = ReadOnlyStorage()

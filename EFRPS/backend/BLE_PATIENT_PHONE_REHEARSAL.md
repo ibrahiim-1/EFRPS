@@ -1,0 +1,171 @@
+# BLE Patient phone rehearsal — one step at a time
+
+Prepared 2026-11-16. Patient uses real Firebase login; role/link/session/incident
+authority is saved Firestore emulator data. Emergency push/email are FAKE only:
+no actual notification or inbox mail is expected. Keep enclosure fixing unchanged.
+No person fall. Agent has NOT installed the APK, started services, read keys,
+opened Bluetooth or performed the phone/model test.
+
+Named APK: frontend/build/app/outputs/flutter-apk/app-presentation-ble-demo-debug.apk
+(166606675 bytes; SHA256
+178205cbe28fc43c29567e35a86b3bd913b8e7c0d0d8cb6783a1b37d2d3e32fd).
+Built from the presentation entry/normal debug flags with existing locked tools;
+prior named presentation APK preserved. Package com.example.efrps_mobile,
+versionCode 1/versionName 1.0.0. APKs stay outside Git.
+
+Use FOUR CMD windows. Existing expected services reuse karo; duplicate start
+mat karo. Stop/restart sirf us process ki known window mein Ctrl+C se. Export,
+phone app data aur old sessions delete/reset nahi karne.
+
+## First: CMD 2 — install / free checks
+
+Phone USB debugging ON, cable connected. Board USB power alag connected rahe.
+
+```cmd
+cd /d "D:\BAHRIA\SEMESTER #07\Project - 1\EFRPS"
+set "EFRPS_ADB=C:\Users\muham\AppData\Local\Android\Sdk\platform-tools\adb.exe"
+"%EFRPS_ADB%" devices -l
+```
+
+R5CRC06R39Y ke saamne device ho; unauthorized ho to phone par allow karo.
+Device listed na ho to installation run mat karo. Phir:
+
+```cmd
+"%EFRPS_ADB%" -s R5CRC06R39Y install -r "frontend\build\app\outputs\flutter-apk\app-presentation-ble-demo-debug.apk"
+```
+
+Expected Success. App khol kar Demo menu check karo; session/backend checks
+baad mein. App uninstall/data clear nahi karna. Is step par enrollment mat karo.
+
+## Next: CMD 1 — saved Firestore 8280
+
+```cmd
+netstat -ano -p tcp | findstr LISTENING | findstr /C:":8280 " /C:":4473 " /C:":4573 "
+```
+
+Expected emulator already chal raha ho to reuse. Unknown port owner ho to stop
+karke diagnose karo; taskkill/reset mat karo. Ports free hon to:
+
+```cmd
+cd /d "D:\BAHRIA\SEMESTER #07\Project - 1\EFRPS\backend"
+title EFRPS CMD 1 - Saved Firestore 8280
+set "EFRPS_AUTH_ENROLLMENT_STATE=D:\BAHRIA\SEMESTER #07\Project - 1\EFRPS\ai\evaluation\FallResponse\authenticated_enrollment\emulator_data"
+if exist "%EFRPS_AUTH_ENROLLMENT_STATE%\firebase-export-metadata.json" (
+  firebase emulators:start --config firebase.authenticated-enrollment.json --only firestore --project demo-efrps-accounts --import="%EFRPS_AUTH_ENROLLMENT_STATE%" --export-on-exit="%EFRPS_AUTH_ENROLLMENT_STATE%"
+) else (
+  echo STOP: Saved emulator export missing. Do not start blank.
+)
+```
+
+All emulators ready ka wait, window open rakho.
+
+## Next: CMD 3 — authenticated Patient/Hospital backend 18275
+
+Known old 18275 window ho to usmein Ctrl+C, phir updated command. Doosri
+18275 instance mat start karo. Agent ne external Auth key nahi parhi; ye
+operator-run existing real-login backend hai, no provider sends.
+
+```cmd
+cd /d "D:\BAHRIA\SEMESTER #07\Project - 1\EFRPS"
+title EFRPS CMD 3 - Patient Hospital 18275
+set "FIRESTORE_EMULATOR_HOST=127.0.0.1:8280"
+set "FIREBASE_AUTH_EMULATOR_HOST="
+"C:\Users\muham\AppData\Local\Programs\Python\Python311\python.exe" -m ai.verification.serve_authenticated_hospital --real-auth --all-runs --auth-credentials "C:\Users\muham\.efrps-secrets\efrps-development-auth-reader.json"
+```
+
+Expected authenticated_hospital_ready port=18275 run_id=all. Keep open.
+Initial Patient readiness test needs 8280 + 18275 + BLE worker, not the 18274
+operator fixture or a send-capable 18273 enrollment listener. Do not use the old
+daily guide's --real-delivery/Enroll/send-one/serve-auto commands for this test.
+
+CMD 2 par port map karo:
+
+```cmd
+"%EFRPS_ADB%" -s R5CRC06R39Y reverse --no-rebind tcp:18275 tcp:18275
+"%EFRPS_ADB%" -s R5CRC06R39Y reverse --list
+```
+
+Correct existing mapping ho to --no-rebind error ke baad list se confirm/reuse;
+remove-all mat karo. Cable disconnect/reconnect ke baad mapping dobara chahiye.
+
+## Next: CMD 4 — BLE worker, fake delivery
+
+Only ONE session worker for this Patient: identified old manual/recorded/USB
+worker window ho to Ctrl+C. FCM/Gmail credentials ki zaroorat nahi. Board par
+BLE_READY revision=3 ho, laptop Bluetooth ON. Serial Monitor open/USB power
+connected rahe. Current private pairing code sirf hidden prompt mein enter karo.
+
+```cmd
+cd /d "D:\BAHRIA\SEMESTER #07\Project - 1\EFRPS"
+title EFRPS CMD 4 - BLE Patient FAKE
+set "FIRESTORE_EMULATOR_HOST=127.0.0.1:8280"
+set "FIREBASE_AUTH_EMULATOR_HOST="
+"C:\Users\muham\AppData\Local\Programs\Python\Python311\python.exe" -m ai.verification.ble_patient_session_worker --fake-delivery --patient-uid "z85trbZrttQTJX1PVNjvM556r2m1" --address "14:63:93:93:D2:5E" --calibration "C:\Users\muham\AppData\Local\EFRPS\imu-captures\mpu6500-20261113-103736-975c0e78.calibration.json" --mount-evidence "C:\Users\muham\AppData\Local\EFRPS\imu-captures\mpu6500-ble-20261116-173307-5d50569b.ble.json"
+```
+
+Expected ble_patient_session_worker_listening delivery=fake ... source=ble_sensor
+not_patient_ready. Listening is NOT monitoring readiness. No RST/cable change
+while running; reset needs worker restart with fresh private code/new session.
+
+## Phone: prepare and arm
+
+1. Demo menu -> Patient monitoring. Sign in with efrps.pk+patient@gmail.com and
+   your saved password. My caretaker link must be linked/accepted. Do not seed
+   a replacement link or create a new account to bypass a failure.
+2. Location ON, location permission allow. Keep box upright/steady in its checked
+   orientation, by plastic edges on a safe support; no person fall/worn test.
+3. Prepare monitoring session once. If an old Recorded SisFall run appears, use
+   Prepare next demo session when eligible; do not mistake the old run for BLE.
+   Expired/failed acquisition recovery needs explicit prepare, never auto-resume.
+4. Wait until BLE sensor and Worker delivery: fake appear. First claim warms the
+   real laptop model and discovers/connects BLE, so it may take several seconds.
+   Start monitoring only when available. Waiting/pending is not readiness.
+5. Start monitoring -> wait for current location/Monitoring ready. Lock phone for
+   10–15 s while keeping box still, then unlock and refresh. Share status if it
+   fails; do not repeatedly prepare/press RST. Do not run a synthetic fall trigger.
+
+## CMD 2: exact current run, read-only
+
+```cmd
+set "EFRPS_PYTHON=C:\Users\muham\AppData\Local\Programs\Python\Python311\python.exe"
+set "EFRPS_PATIENT_UID=z85trbZrttQTJX1PVNjvM556r2m1"
+set "FIRESTORE_EMULATOR_HOST=127.0.0.1:8280"
+set "FIREBASE_AUTH_EMULATOR_HOST="
+"%EFRPS_PYTHON%" -m ai.verification.inspect_patient_session --patient-uid "%EFRPS_PATIENT_UID%"
+call scripts\set_current_patient_run.cmd
+```
+
+Expect eventSource=ble_sensor, delivery=fake, workerFresh=True,
+sessionState=streaming, monitoringStatus=ready after phone arm,
+incidentPublished=False until a genuine model event. Printed incident ID then
+is a reservation, NOT a detected fall or notification. Inspector creates nothing
+and confirms approved link/exact binding/sensor run/version observations.
+
+Natural table motion is not guaranteed to trigger this model. Do not claim a
+detected fall just because monitoring is ready. If a real model event releases,
+same selector labels sessionState=released and incidentPublished=True. Only THEN:
+
+```cmd
+"%EFRPS_PYTHON%" -m ai.verification.shared_emergency_demo --inspect-monitoring --run "%EFRPS_SHARED_RUN%"
+"%EFRPS_PYTHON%" -m ai.verification.shared_emergency_demo --inspect-auto --run "%EFRPS_SHARED_RUN%"
+```
+
+Any push/email result must say delivery=fake; actual notifications/mail are not
+part of this rehearsal. Hospital data becomes available only after publication
+and current incident location. Saved caretaker registration/family contact remain
+prerequisites for the shared publication; failure is not permission to real-enroll
+or send. First milestone is stable physical BLE/phone readiness; incident/model
+behavior is separately reported, never inferred from the prior recorded test.
+
+To stop the bench check: phone Stop monitoring, then Ctrl+C ONLY in CMD 4.
+Partial/failed session is preserved; fresh explicit prepare required next time.
+Leave emulator/backends running or later stop known emulator gracefully for export.
+
+## Prepared evidence and current limitations
+
+APK build passed (42.9 s), named copy/hash and aapt package metadata checked.
+New read-only run selector fix has ONE focused fake-storage test passed (0.007 s):
+BLE/USB pending reservations/released incidents, wrong authority/state/live mode,
+changed sensor version and exact safe run-only output. No network/emulator writes.
+Previous scoped policy/model test reused; no unchanged suites/analyze repeated.
+Physical install/startup/BLE/phone/real-model readiness results remain PENDING.

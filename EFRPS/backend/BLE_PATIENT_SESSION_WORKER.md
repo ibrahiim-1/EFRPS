@@ -1,5 +1,16 @@
 # Gated BLE Patient session worker
 
+## First physical phone rehearsal preparation — 2026-11-16
+
+The BLE-capable presentation APK is now built/copied as
+`app-presentation-ble-demo-debug.apk` (42.9 s build; package metadata/hash checked).
+Prior named APK preserved. Installation and physical worker/phone test pending.
+Step-by-step fake-only setup: [BLE_PATIENT_PHONE_REHEARSAL.md](BLE_PATIENT_PHONE_REHEARSAL.md).
+Read-only current-run selector now supports BLE/USB reservations and published
+cases, retaining exact approved-link/binding/version checks and no writes. ONE
+focused fake-storage test passed in 0.007 s. No actual emulator/backend/BLE/
+phone/provider operation performed. Earlier policy/model evidence reused.
+
 Software milestone, 2026-11-15: optional BLE source connects to the existing
 app-prepared Patient session/real-model/shared-incident path. Delivery is FAKE
 only; storage local emulator only. The default physical mount remains
@@ -165,5 +176,6 @@ bench policy above is implemented. Physical BLE/model/Patient-worker scheduling,
 worn-device reliability, fall accuracy and live emergency delivery remain
 unverified. No new APK/firmware build was needed for this backend-only policy
 checkpoint; the earlier BLE-capable Patient UI change must be included in the
-presentation APK before the first physical worker/phone rehearsal. Raw captures/
+presentation APK before the first physical worker/phone rehearsal (the dedicated
+BLE build is now prepared above). Raw captures/
 credentials remain outside Git.
