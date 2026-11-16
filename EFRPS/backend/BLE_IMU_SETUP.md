@@ -1,5 +1,31 @@
 # BLE sensor preview — easy Windows steps
 
+## Latest physical checkpoint — perfboard preview, 2026-11-16
+
+User reports moving the ESP32-C3 and existing sensor from breadboard to
+perfboard, then manually obtaining `BLE_READY revision=3` and completing one
+20-second BLE preview. Operator output: preview_completed, 4023 samples,
+200.02986025064507 Hz, timing_ok=True, abnormal_intervals=0,
+near_range_samples=0, model_ready=False. Assembly/solder quality, continuity
+and its exact physical pose were not independently inspected.
+
+Agent read the supplied external `mpu6500-ble-20261116-154721-66b90cd2.ble.json`
+and `.chip.csv` read-only. Independent CSV verification confirms 4023 finite
+rows, exact sequence 0..4022, matching session/count STOP footer, 20.106998
+device seconds and matching rate. Acquisition intervals are 3.970..5.999 ms,
+with zero intervals outside 2.5..7.5 ms. The saved report retains fixed bias,
+no movement refit/no automatic reconnect, and proposed_unverified mount.
+This is operator-performed physical capture plus saved-artifact verification,
+not an agent BLE test, model test, emulator test or worn-device validation.
+
+No code, firmware, APK or policy changed; no unchanged suites/builds rerun.
+Captures/private pairing material remain outside Git; no board, credential,
+provider or emulator operations performed by the agent. Prior automated worker
+and physical reset evidence remain separate. Next: rigid insulated enclosure
+with a repeatable lower-back orientation, then body-axis/sign validation before
+any approved mount policy or physical BLE-to-model worker rehearsal. Perfboard
+alone does not open the mount gate; do not wear exposed solder/pins.
+
 Scope: MPU6500-compatible IMU -> ESP32-C3 BLE -> laptop CSV/quality report.
 Wi-Fi/router/IP ki zaroorat nahi. USB abhi power ke liye lagi rehni hai.
 No model/Patient worker/emulator/FCM/email operation; mount gate CLOSED.

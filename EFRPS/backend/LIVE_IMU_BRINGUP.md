@@ -1,5 +1,29 @@
 # Live IMU bring-up
 
+## Perfboard physical BLE preview checkpoint — 2026-11-16
+
+User reports transferring the same ESP32-C3/sensor to perfboard and manually
+running revision-3 BLE preview: 4023 samples, preview_completed,
+200.02986025064507 Hz, timing_ok=True, abnormal_intervals=0,
+near_range_samples=0, model_ready=False. This is one bench capture; final
+mounting, wiring/solder inspection and long-duration reliability are unverified.
+
+Read-only agent review of the user-specified external report/CSV independently
+confirmed contiguous sequence 0..4022, finite values, exact session/count STOP,
+20.106998 device seconds, matching rate and 3.970..5.999 ms intervals with no
+abnormal intervals. Saved report still says proposed_unverified mount, fixed
+bias/no movement refit and no automatic reconnect. No model/body-frame approval
+is inferred from successful transport or the stationary chip-frame pose.
+
+Evidence is user-performed physical capture plus saved-artifact verification;
+prior fake-worker/TFLite and physical disconnect evidence remains separate.
+Documentation only: no new test suites, rebuild, agent radio/device operation,
+credential access, emulator/provider operation or capture file committed.
+Next boundary: rigid insulated lower-back enclosure and physically verified
+body-axis/sign orientation, then approved mount policy and a separate physical
+BLE-to-Patient-worker rehearsal. Mount gate remains closed. Details:
+[BLE_IMU_SETUP.md](BLE_IMU_SETUP.md#latest-physical-checkpoint--perfboard-preview-2026-11-16).
+
 ## Physical identity checkpoint — 2026-11-13
 
 Hardware work is resumed by the user; cloud migration is deferred. The user
