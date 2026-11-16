@@ -1,5 +1,32 @@
 # BLE sensor preview — easy Windows steps
 
+## Fixed enclosure upright alignment — 2026-11-16
+
+User supplied a close-up of perfboard fixed in a plastic housing. The sensor's
+printed X arrow points image-right and Y image-up; user says it will retain this
+orientation on the lower-back belt, with the component face pointing away from
+the wearer. Intended chip +X=wearer-right, +Y=head, +Z=backward matches the
+existing proper rotation body_from_chip=[+x,-y,-z]. This is photo-supported
+layout plus operator-reported placement, not worn-device/mechanical approval.
+
+User then performed the requested upright/still BLE preview. External capture
+`mpu6500-ble-20261116-171458-f6f079da` reports preview_completed, 4010 samples,
+200.04736466913045 Hz, timing_ok=True, no abnormal/near-range samples. Read-only
+agent review confirms contiguous raw sequence 0..4009, matching raw/body-preview
+sequence/timestamps and exact session/count STOP footer. Applying the existing
+check_capture in memory to saved body-preview values with pose=y-down passes
+physical_ok, gyro_rest_ok and timing_ok: mean acceleration [0.0186,-1.0500,0.0458]
+g, device duration 20.040254 s, intervals 4.000..5.987 ms. No refitting or capture
+changes. This validates one upright pose under existing bench tolerances; it is
+not a precision accelerometer calibration or full signed-axis/gyro validation.
+
+Model_ready remains False and the mount gate stays closed. No source/firmware/
+APK/policy change, new suite/build, agent device/provider/emulator operation or
+raw artifact/pairing-code commit. Prior integrated fake-worker evidence remains
+separate. Next: a controlled multi-pose/turn capture of this same fixed housing
+to verify remaining body axes/signs, followed by an explicit verified-mount
+policy implementation and separately authorized physical worker rehearsal.
+
 ## Latest physical checkpoint — perfboard preview, 2026-11-16
 
 User reports moving the ESP32-C3 and existing sensor from breadboard to

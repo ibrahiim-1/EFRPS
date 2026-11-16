@@ -1,5 +1,29 @@
 # Live IMU bring-up
 
+## Enclosed upright BLE alignment passed — 2026-11-16
+
+User photo shows fixed perfboard/sensor layout with printed X to image-right
+and Y up; wearer-right/head/backward placement is operator-reported. This agrees
+with unchanged proposed lower-back rotation [+x,-y,-z]. User's upright BLE run
+`mpu6500-ble-20261116-171458-f6f079da` completed 4010 samples at 200.04736466913045
+Hz with zero abnormal intervals/near-range samples and model_ready=False.
+
+Read-only saved report/raw/body-preview verification: contiguous sequence
+0..4009, matching raw/preview timestamps, exact STOP session/count, 20.040254
+device seconds and 4.000..5.987 ms intervals. Existing check_capture, applied in
+memory with pose=y-down to preview values, returns physical_ok=True,
+gyro_rest_ok=True, timing_ok=True, mean_acc_g=[0.0186,-1.0500,0.0458]. This is
+operator-performed physical evidence plus artifact/bench-check verification;
+photo alone does not verify actual worn placement or secure closed enclosure.
+
+Only upright gravity alignment is newly passed. Remaining signed body axes/
+turns, verified-mount policy and physical BLE/model/Patient-worker scheduling
+remain pending. No mount-gate relaxation, precision calibration claim, automatic
+fall/real send, agent radio/device operation, unchanged suite or rebuild. Raw
+files/private pairing material stay outside Git. Next: controlled combined
+pose/turn validation in this fixed housing before opening any physical model
+input path. Setup/evidence: [BLE_IMU_SETUP.md](BLE_IMU_SETUP.md).
+
 ## Perfboard physical BLE preview checkpoint — 2026-11-16
 
 User reports transferring the same ESP32-C3/sensor to perfboard and manually
