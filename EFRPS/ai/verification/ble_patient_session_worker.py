@@ -19,6 +19,10 @@ class BLEPatientSessionWorker(USBPatientSessionWorker):
     run_path = staticmethod(lambda run: sensor_path(BLE_SOURCE, run))
     evidence_collection = 'patientBLEInputEvidence'
 
+    def _publish(self, job, pending):
+        self.mount.require_model_ready()  # Revoke if reviewed files changed during acquisition.
+        return super()._publish(job, pending)
+
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
@@ -28,13 +32,19 @@ def main(argv=None):
     parser.add_argument('--calibration', type=Path, required=True)
     parser.add_argument('--mount', type=Path, default=Path(__file__).resolve().parents[2] / 'hardware/mounts/lower_back_belt_v1.json')
     parser.add_argument('--check-setup', action='store_true')
+    parser.add_argument('--mount-evidence', type=Path,
+                        help='Reviewed combined BLE report; permits only bound local/fake bench input')
     args = parser.parse_args(argv)
-    bias, mount, configuration = preflight(args.calibration, args.mount)
-    mount.require_model_ready()  # Current proposed profile refuses BEFORE prompt/scan/storage/model/providers.
+    if args.mount_evidence is None:
+        bias, mount, configuration = preflight(args.calibration, args.mount)
+    else:
+        from ai.verification.verified_ble_mount import verified_preflight
+        bias, mount, configuration = verified_preflight(args.calibration, args.mount, args.mount_evidence, args.address)
+    mount.require_model_ready()  # BEFORE prompt/scan/storage/model/providers.
     if not re.fullmatch(r'(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}', args.address):
         raise ValueError('explicit_windows_ble_address_required')
     if args.check_setup:
-        print('ble_worker_setup=passed no_device_or_backend_access'); return
+        print('ble_worker_setup=passed scope=bench_ble_fake_only no_device_or_backend_access'); return
     from ai.runtime.records.emulator_storage import EmulatorFirestoreStorage
     from ai.verification.authenticated_enrollment_local import EMULATOR_PROJECT, require_firestore_host
     from ai.verification.stream_mpu6500_ble import discover

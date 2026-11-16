@@ -1,5 +1,30 @@
 # Live IMU bring-up
 
+## Scoped verified BLE mount policy milestone — 2026-11-16
+
+Separate committed bench-only policy binds the previously reviewed physical
+combined capture, stationary calibration, mapping/profile bytes and selected
+BLE board by hashes. Original proposed Mount/USB gate remains closed. Explicit
+--mount-evidence rechecks exact evidence and recomputes raw timing/sequence/
+STOP, fixed-bias body values and combined pose/turn checks before any prompt,
+device, backend or model. Valid policy only permits the existing BLE/emulator/
+fake-delivery worker; no live sender mode, arbitrary status flag or production
+approval. Changed bound files are checked again at claim/open and publication.
+
+ONE final synthetic-evidence/fake-GATT/real-model shared-flow test passed in
+5.596 s, including tampered artifacts, wrong board/bias/scope/source/delivery/
+protocol/digest, status-only approval and report path substitution refusal;
+same incident/fake sends/hospital dispatch/history and previous link/lease/
+disconnect guards verified. Actual user's reviewed files passed read-only setup
+with no board/model/backend/code prompt. These are separate evidence categories;
+physical BLE/model/phone rehearsal remains NOT performed. No unchanged suites,
+firmware/APK build, credentials/provider/emulator/device operations. Raw captures
+remain external; file hashes cannot detect unreported physical remounting.
+
+Next: prepare a BLE-capable presentation APK, then operator bench BLE/Patient
+worker test with fake delivery. Do not expect deliberate person falls or assume
+clinical reliability. Commands and scope: [BLE_PATIENT_SESSION_WORKER.md](BLE_PATIENT_SESSION_WORKER.md).
+
 ## Physical combined fixed-mount BLE check passed — 2026-11-16
 
 User ran the one guided 50 s protocol in the fixed enclosure: 10030 samples,

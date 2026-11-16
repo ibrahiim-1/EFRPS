@@ -10,6 +10,7 @@ from .mounted_imu_stream import StreamPreview
 class BLEModelInput:
     def __init__(self, *, session, mount, bias, origin):
         mount.require_model_ready()
+        if hasattr(mount, 'require_ble_input'): mount.require_ble_input(bias)
         if not isinstance(origin, datetime) or origin.tzinfo is not None:
             raise ValueError('explicit_naive_acquisition_origin_required')
         self.parser, self.origin = StreamPreview(session, mount, bias), origin
@@ -51,6 +52,7 @@ class BLEModelReader:
     def __init__(self, *, device, pair_code, mount, bias, origin, client_factory=None,
                  configuration=None, monotonic=None, device_factory=None, runner_factory=asyncio.Runner):
         mount.require_model_ready()  # Before loop creation, SDK import or device I/O.
+        if hasattr(mount, 'require_ble_input'): mount.require_ble_input(bias)
         self.mount, self.bias, self.origin = mount, bias, origin
         self.device_factory = device_factory
         self.runner_factory = runner_factory

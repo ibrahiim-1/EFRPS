@@ -1,5 +1,44 @@
 # BLE sensor preview — easy Windows steps
 
+## Evidence-bound BLE bench model policy implemented — 2026-11-16
+
+The physical combined result below now has a separate reviewed BLE bench policy
+(`hardware/mounts/lower_back_belt_v1.ble-bench-policy.json`). It pins the exact
+combined report/raw/body-preview hashes, original stationary calibration/raw,
+unchanged mount bytes and explicit device selection. Original proposed profile
+and generic Mount/USB operator refusal are unchanged. No arbitrary verified
+status/override flag: --mount-evidence verifies the repository policy, reparses
+raw acquisition/STOP, recomputes fixed-bias body values and every combined check
+before authorizing only BLE + emulator + fake-delivery model input. Raw/private
+files remain external. Physical remounting cannot be detected by file hashes and
+requires operator disclosure/new validation; this is a bench policy, not proof
+of worn reliability, clinical fall accuracy or authenticated silicon identity.
+
+ONE final integrated test passed in 5.596 s: synthetic valid stationary/combined
+files through the actual verifier, then fake BLE/real frozen TFLite and shared
+Patient/session/incident/fake push/email/hospital/history flow (417 packets,
+real PFE_0001, one incident, saved dispatch/history). Tests reject changes to all
+seven bound artifacts, wrong device/bias/source/scope/protocol/delivery/digest,
+status-only profile edits, relocated report-path substitution and publication
+after evidence mutation. Existing first-frame readiness/link/lease/disconnect/
+renewal/restart/fake-only checks retained. Original proposed gate still refuses.
+In-memory storage/auth, synthetic GATT/evidence only; no physical board or UI.
+Final guards were added after an earlier 13.794 s pass; final evidence is 5.596 s.
+
+Actual external reviewed capture also passed read-only --check-setup with
+scope=bench_ble_fake_only, no device/backend/model/pair-code prompt. This actual
+artifact preflight is separate from the synthetic model rehearsal, not a
+physical BLE-to-model pass. Bound file hashes rechecked at job claim/reader open
+and before publication; active frames use immutable mapping/bias. Proof config
+records scoped bench authorization and evidence/policy hashes. Standalone
+preview still reports model_ready=False.
+
+No APK/firmware build, unchanged suites, agent BLE operation, credential read,
+provider send or emulator mutation. Next boundary: BLE-capable presentation APK
+and operator physical BLE/Patient-worker rehearsal with fake senders, current
+location and safe bench motion, no person fall. Setup/limitations:
+[BLE_PATIENT_SESSION_WORKER.md](BLE_PATIENT_SESSION_WORKER.md#evidence-bound-bench-policy--2026-11-16).
+
 ## Physical combined enclosure pose/turn capture passed — 2026-11-16
 
 User performed ONE guided lower_back_combined_v1 capture in the reported fixed

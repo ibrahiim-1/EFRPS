@@ -2,9 +2,58 @@
 
 Software milestone, 2026-11-15: optional BLE source connects to the existing
 app-prepared Patient session/real-model/shared-incident path. Delivery is FAKE
-only; storage local emulator only. Current physical mount is proposed_unverified:
-operator command refuses before job/backend access, Bluetooth scan, code prompt,
-model load or sender factory. Wireless preview success is not model readiness.
+only; storage local emulator only. The default physical mount remains
+proposed_unverified and refuses before job/backend/device/model access.
+After the user's 2026-11-16 combined physical check, an explicit reviewed-evidence
+option can authorize BLE bench model input only, as described below. Wireless
+preview success alone is not model readiness or production approval.
+
+## Evidence-bound bench policy — 2026-11-16
+
+Committed `hardware/mounts/lower_back_belt_v1.ble-bench-policy.json` binds the
+reviewed combined report/raw/body-preview hashes, original calibration report/
+raw hashes, unchanged proposed-mount bytes, device selection, source=ble_sensor
+and delivery=fake. No raw capture, pairing code or credential is committed.
+The original proposed JSON/status and generic Mount refusal remain unchanged.
+There is no CLI flag to create a policy or set arbitrary verified status.
+
+`--mount-evidence` loads ONLY the repository-reviewed policy, checks all hashes,
+reparses exact raw metadata/sequence/device timing/range/STOP, recomputes fixed-
+bias/body values and all combined pose/turn/cue checks. Embedded report paths
+must match derived sibling filenames and are never followed for arbitrary reads.
+Missing/changed/partial evidence, changed calibration/mapping, wrong board
+address or policy source/delivery refuses BEFORE prompt, scan, storage or model.
+Address selection is an operator binding, not cryptographic hardware identity.
+
+Authorized mounting is immutable in memory, scope=bench_verified_ble_fake_only.
+The reader checks the exact bound bias before construction/input; the wrapper
+also refuses a changed bias on each mapped frame. Reviewed files are rehashed
+at job claim/reader open and before durable publication, not 200 times/second.
+Active input uses fixed in-memory values, never reloads changed files midstream.
+Source/delivery/account/link/lease/location/timing/disconnect guards remain.
+Original generic USB operator command is still mount-blocked.
+
+Read-only actual setup check (no Bluetooth/backend/model/code prompt):
+
+```cmd
+cd /d "D:\BAHRIA\SEMESTER #07\Project - 1\EFRPS"
+"C:\Users\muham\AppData\Local\Programs\Python\Python311\python.exe" -m ai.verification.ble_patient_session_worker --fake-delivery --patient-uid "z85trbZrttQTJX1PVNjvM556r2m1" --address "14:63:93:93:D2:5E" --calibration "C:\Users\muham\AppData\Local\EFRPS\imu-captures\mpu6500-20261113-103736-975c0e78.calibration.json" --mount-evidence "C:\Users\muham\AppData\Local\EFRPS\imu-captures\mpu6500-ble-20261116-173307-5d50569b.ble.json" --check-setup
+```
+
+Observed: `ble_worker_setup=passed scope=bench_ble_fake_only no_device_or_backend_access`.
+Without --mount-evidence the original expected refusal below still applies.
+Keep reviewed external files in place; a relocated/regenerated report must not
+silently replace the pinned evidence. Physical remounting/sensor replacement
+requires renewed physical checks/policy review; file hashes cannot detect an
+unreported physical move. Standalone previews continue to say model_ready=False;
+worker configuration separately records bench_model_input_allowed=True and all
+policy/evidence/calibration hashes. This is not daily-use/clinical reliability.
+
+Next manual boundary: prepare the BLE-capable presentation APK and existing
+authenticated backends/ports, run the authorized worker without --check-setup,
+then prepare/arm one Patient session with current location. No radio/device or
+physical BLE/model/phone operation was performed for this policy milestone.
+Only fake delivery is available. Do not trigger a person fall to create an event.
 
 ## Implementation
 
@@ -30,13 +79,15 @@ model load or sender factory. Wireless preview success is not model readiness.
   deterministic incident ID joins fake push/email, approved closest hospital and
   saved response/history. Response remains **scripted Call for Help demo**.
 - Patient API accepts pending/released BLE with fake delivery, exact approved
-  link and fresh worker. Patient page accepts/labels BLE separately. No APK built
-  because physical source is still mount-blocked; firmware unchanged.
+  link and fresh worker. Patient page accepts/labels BLE separately. Its earlier
+  source change was analyzed but not built into a new APK at that checkpoint;
+  the first physical BLE phone rehearsal needs that build. Firmware unchanged.
 
 ## Current operator gate check
 
 No firmware upload or emulator/backend restart needed for this checkpoint.
-Do not edit mount status/add bypass flags. Existing preview still works.
+Do not edit mount status/add bypass flags. Existing preview still works. This
+legacy command deliberately omits --mount-evidence and remains a refusal check.
 
 Windows CMD, using existing Python/address/calibration variables:
 
@@ -50,13 +101,30 @@ against existing external calibration/proposed mount and observed the expected
 refusal. No service/device/code prompt/model/provider access followed. BLE must
 not show Patient monitoring ready on this mounting.
 
-After a separately implemented/verified physical mount policy, removing
-`--check-setup` starts the operator-bound fake-only worker. It asks once for the
+With the valid reviewed --mount-evidence option above, removing --check-setup
+starts the operator-bound fake-only worker. It asks once for the
 current private BLE code BEFORE claiming a job/lease, retains only process RAM,
 then listens for that Patient's queued session. Scan/connect occur only after
 approved job and mount checks. `listening ... not_patient_ready` is not readiness.
 Board reset requires restarting CLI with new code plus explicit new run. This
 future physical BLE/model/phone flow has NOT been tested.
+
+## Focused policy evidence — 2026-11-16
+
+ONE integrated test passed in 5.596 s:
+
+```cmd
+"%EFRPS_PYTHON%" -B -m ai.verification.verify_ble_mount_policy
+```
+
+Synthetic stationary/combined evidence through the real policy verifier and
+fake BLE, genuine frozen TFLite/PFE_0001, 417 packets, in-memory auth/storage,
+same shared incident/fake push/email/hospital response/history passed. Original
+unverified gate and previous lease/link/disconnect/readiness/restart checks
+remain. All seven artifact mutations, wrong bias/board/scope/source/delivery/
+protocol/digest, status-only approval, report-path substitution and changed-file
+publication refuse before inappropriate factories/publication. No physical BLE,
+phone UI or live sends. Actual read-only capture preflight above is separate.
 
 ## Focused evidence — 2026-11-15
 
@@ -92,8 +160,10 @@ Earlier real 20-second BLE/reset evidence is separate from this fake model test.
 
 ## Next boundary
 
-Rigid/final lower-back mounting, body axes/signs and physical timing/range in
-that fixed orientation must be validated BEFORE an approved mount policy exists.
-Until then use standalone BLE PREVIEW only. This adds a gated connection, not
-physical model readiness, worn-device reliability, daily-use deployment or live
-emergency delivery authorization. Raw captures/credentials remain outside Git.
+The controlled fixed-enclosure axes/signs/timing check has passed and the scoped
+bench policy above is implemented. Physical BLE/model/Patient-worker scheduling,
+worn-device reliability, fall accuracy and live emergency delivery remain
+unverified. No new APK/firmware build was needed for this backend-only policy
+checkpoint; the earlier BLE-capable Patient UI change must be included in the
+presentation APK before the first physical worker/phone rehearsal. Raw captures/
+credentials remain outside Git.

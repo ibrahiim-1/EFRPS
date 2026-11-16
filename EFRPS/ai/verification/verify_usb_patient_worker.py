@@ -99,6 +99,9 @@ class USBWorkerRehearsal(unittest.TestCase):
     def configure_fixture(self, base):
         pass
 
+    def make_mount(self, original):
+        return _RecordedFixtureMount(original)
+
     def make_reader(self, source, mount, clock):
         wire = FakeWire(source, mount, clock)
         reader = USBSerialReader(port='COM13', mount=mount, bias=BIAS,
@@ -118,7 +121,7 @@ class USBWorkerRehearsal(unittest.TestCase):
         self.configure_fixture(base)
         storage, clock = base.storage, base.clock
         original = load_mount(PROFILE)
-        mount = _RecordedFixtureMount(original)
+        mount = self.make_mount(original)
         source = load_catalogued_sisfall_sample(CATALOG_FALL_TRAIN)
         wires, messages = [], []
         def reader_factory(run):

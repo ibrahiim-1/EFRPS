@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "scope": "bench_verified_ble_fake_only",
+  "source": "ble_sensor",
+  "delivery": "fake",
+  "mount_id": "lower_back_belt_v1",
+  "device_address": "14:63:93:93:D2:5E",
+  "reviewed_on": "2026-11-16",
+  "protocol": "lower_back_combined_v1",
+  "calibration_report_sha256": "f553bf8b944ab8149e9a04aea695341eb90491a5ad458458b42c57fa1fe78947",
+  "calibration_raw_sha256": "c160baff97de1640655ab3494629e2f7f74f3cb1b7970a754aaef83e2ec74d16",
+  "mount_sha256": "6bfbb514fd315f5c093e9e127aae59cddbdddce3edbfd2a0d176efd30a78b3c1",
+  "evidence_report_sha256": "eea92979c6ab2334da69d05be347ea10d4a7f3dfe9cf4527e86cb60404138796",
+  "evidence_raw_sha256": "44fc23315030d3e5141861f9e52053dfc75a57e542d5e77587bc01111cc02efa",
+  "evidence_preview_sha256": "ea7ab9a6328bb3a4a51399efa75a9ea952be1bca37edb0ae0906b410d200d9a5"
+}
