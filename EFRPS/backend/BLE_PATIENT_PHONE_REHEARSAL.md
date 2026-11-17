@@ -28,8 +28,33 @@ ESP32 RST, firmware upload, APK reinstall ya emulator reset zaroori nahi.
 Phone: Check session preparation -> Prepare monitoring session ek baar ->
 Ready to start -> Start monitoring, Location ON -> phone lock.
 CMD 2 current-session inspector se streaming/ready/fresh verify karo.
-Is correction ka physical rerun abhi pending hai; agar drop aaye to sirf
-`ble_worker_failed=...` aur board status lines report karo, private code nahi.
+Short readiness rerun ka user-reported result neeche hai. Agar drop aaye to
+sirf `ble_worker_failed=...` aur board status lines report karo, private code nahi.
+
+### User-run locked-phone readiness after timer fix — 2026-11-17
+
+After 8683a2b, user confirmed restarting CMD 4, seeing the new timer banner,
+starting monitoring and locking the phone. User-pasted current-session inspector
+output: eventSource=ble_sensor, delivery=fake, workerFresh=True,
+sessionState=streaming, monitoringStatus=ready, incidentPublished=False.
+Run: e74218402a4a4a2981761fb01f3fa54b. Reserved incident:
+fc6ad3d94f1f2737792ba16819ed17c56990a8ca88032381685627facba49c49.
+
+Evidence is a user-performed physical BLE/phone step plus pasted live-emulator
+inspection, not an agent-operated phone/radio check. This confirms readiness at
+that snapshot only. No elapsed preparation/lock duration was supplied; a full
+10-minute physical preparation window, sustained BLE reliability and physical
+model event are not yet verified. The incident ID is reserved, not published.
+No code/test/build rerun for this documentation checkpoint; reuse the separate
+11.603-second automated timer/model/fake-flow evidence from 8683a2b.
+
+Next boundary: while still within the armed 3-minute window, hold the enclosed
+box upright/still for 5 seconds, tilt it to one side about 90 degrees over 1-2
+seconds while securely held, then hold still for 20 seconds. Do not drop/strike
+the box or perform a person fall. This motion need not trigger the model; lack
+of an event is not a transport failure or a reason to bypass the model/mount
+gate. Reinspect the current session; only a published physical-model incident
+can continue to Hospital acknowledgement and fake shared-flow verification.
 
 ## Previous recovery: background heartbeat — 2026-11-16
 
