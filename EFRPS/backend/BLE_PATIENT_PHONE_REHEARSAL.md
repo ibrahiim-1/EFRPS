@@ -15,6 +15,43 @@ versionCode 1/versionName 1.0.0. APKs stay outside Git.
 
 ## Current recovery: separate preparation timer — 2026-11-17
 
+### Physical BLE model publication; Hospital location boundary — 2026-11-17
+
+After the controlled-box instructions, user supplied a new current-run inspector
+snapshot: run 2ad478d1c41f4d6498b4a71498b21762, incident
+0c669d70d168e9432775768ed8fcdf926c7731d98ae7ff1154301935564f01e9,
+ble_sensor/fake, workerFresh=True, released/triggered, incidentPublished=True.
+This is distinct from the earlier readiness-only run. User additionally confirmed
+the phone was locked and its monitoring notification was present during box
+movement. Exact motion, service continuity and screen state were not independently
+observed by the agent.
+
+Agent selected-field, read-only live-emulator checks confirmed persisted input
+evidence: real_sisfall, PFE_0001, ble_gatt, 5,013 samples, 200.04789654346612 Hz,
+timing_ok=True, zero abnormal intervals and zero near-range samples. Response
+is scripted_call_for_help, not a real Patient voice response. Push and email
+attempts were both accepted with delivery=fake (16:59:22.903101 and
+16:59:25.145338 UTC). Fake acceptance is not notification/inbox receipt.
+Only this summary is committed; raw captures/proofs/logs/private codes are not.
+
+At the 17:00:28 UTC inspection, monitoring was triggered but its incident
+locationSource was timeout and patientLocation.status unavailable. Hospital
+assignment and all acknowledgement/preparing/dispatched timestamps were absent.
+The earlier healthStatus=available is not a fresh incident location. Therefore
+BLE input -> real-model event -> publication -> fake send attempts is evidenced;
+Hospital routing/response and cross-screen dispatch matching are NOT passed.
+This is bench-event evidence, not a real person fall or fall-accuracy validation.
+
+The current app submits incident location only through its locked-phone service;
+the foreground Retry patient location button applies to non-monitoring runs.
+The backend can accept a late incident fix only within the original 3-minute
+armed window. Do not force location, revive this run, or claim an expired run
+can be repaired by refreshing. Next boundary is diagnosing locked-phone
+location/service continuity before another fresh physical rehearsal.
+No runtime changes, provider sends, emulator mutations or radio operation were
+performed by the agent. Existing automated evidence is reused; no suite/build
+was rerun for this documentation-only checkpoint.
+
 The old worker stopped acquisition at 180 seconds even while the phone was
 still Ready to start. Preparation now has 10 minutes; the armed monitoring
 window remains 3 minutes from Start/current-location confirmation. Total
