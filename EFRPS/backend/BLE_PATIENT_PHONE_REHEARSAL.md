@@ -13,7 +13,25 @@ Built from the presentation entry/normal debug flags with existing locked tools;
 prior named presentation APK preserved. Package com.example.efrps_mobile,
 versionCode 1/versionName 1.0.0. APKs stay outside Git.
 
-## Current recovery: restart CMD 4 only — 2026-11-16
+## Current recovery: separate preparation timer — 2026-11-17
+
+The old worker stopped acquisition at 180 seconds even while the phone was
+still Ready to start. Preparation now has 10 minutes; the armed monitoring
+window remains 3 minutes from Start/current-location confirmation. Total
+acquisition is bounded to 13 minutes. This does not make the demo an unlimited
+daily-use monitor. Failed/expired sessions still require explicit preparation.
+
+CMD 4 mein Ctrl+C, phir neeche wali existing fake BLE worker command dobara
+chalao. Current private board code sirf hidden prompt mein do. Nayi line:
+`preparation_window_seconds=600 monitoring_window_seconds=180`.
+ESP32 RST, firmware upload, APK reinstall ya emulator reset zaroori nahi.
+Phone: Check session preparation -> Prepare monitoring session ek baar ->
+Ready to start -> Start monitoring, Location ON -> phone lock.
+CMD 2 current-session inspector se streaming/ready/fresh verify karo.
+Is correction ka physical rerun abhi pending hai; agar drop aaye to sirf
+`ble_worker_failed=...` aur board status lines report karo, private code nahi.
+
+## Previous recovery: background heartbeat — 2026-11-16
 
 ### User-run readiness recovery result — 2026-11-16
 

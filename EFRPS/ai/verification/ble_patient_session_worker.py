@@ -12,7 +12,7 @@ from ai.runtime.records.fall_response import SystemUtcClock
 from ai.runtime.records.usb_monitoring_session import BLE_SOURCE, sensor_path
 from ai.verification.check_mounted_imu_stream import preflight
 from ai.verification.shared_emergency_demo import STATE_ROOT, _FakeFcm
-from ai.verification.usb_patient_session_worker import USBPatientSessionWorker
+from ai.verification.usb_patient_session_worker import USBPatientSessionWorker, PREPARATION_WINDOW, MONITORING_WINDOW
 
 
 class BLEPatientSessionWorker(USBPatientSessionWorker):
@@ -28,7 +28,9 @@ class BLEPatientSessionWorker(USBPatientSessionWorker):
         transport = None if reader is None else reader.transport
         detail = safe_failure(exc, 'worker_backend' if transport is None else transport.stage)
         if str(exc) in {'ble_model_host_queue_full', 'ble_model_open_timeout',
-                        'ble_model_receive_incomplete', 'ble_model_shutdown_timeout'}:
+                        'ble_model_receive_incomplete', 'ble_model_shutdown_timeout',
+                        'ble_model_timing_or_range_refused', 'ble_model_completion_quality_refused',
+                        'usb_preparation_expired', 'usb_monitoring_expired', 'usb_session_duration_exceeded'}:
             detail['reason'] = str(exc)
         detail.update(samples=0 if transport is None else transport.preview.count,
                       host_queue_high_water=0 if reader is None else reader.queue_high_water)
@@ -81,6 +83,8 @@ def main(argv=None):
         uid=args.patient_uid, mount=mount, clock=clock, state_root=STATE_ROOT, reader_factory=reader_factory,
         push_factory=lambda: (fake, fake.post), email_factory=lambda: lambda _address, _incident: None)
     print('ble_patient_session_worker_listening delivery=fake storage=local_emulator source=ble_sensor not_patient_ready', flush=True)
+    print(f'preparation_window_seconds={int(PREPARATION_WINDOW.total_seconds())} '
+          f'monitoring_window_seconds={int(MONITORING_WINDOW.total_seconds())}', flush=True)
     stopping = Event()
     try:
         while True:

@@ -24,6 +24,12 @@ from ai.verification.check_mounted_imu_stream import preflight
 from ai.verification.shared_emergency_demo import AutomaticSharedDispatch, STATE_ROOT, _FakeFcm, prepare_shared_run
 
 
+# Preparation must not consume the phone's armed monitoring window. Both are
+# bounded; these are demo acquisition limits, not lease/health grace periods.
+PREPARATION_WINDOW = timedelta(minutes=10)
+MAX_ACQUISITION_WINDOW = PREPARATION_WINDOW + MONITORING_WINDOW
+
+
 def model_pipeline(uid):
     engine = EFRPSPatientDecisionEngine(uid)
     prepared = PreparedWindowPipeline(ModelOutputBridge(engine, mode='live'))
@@ -185,15 +191,18 @@ class USBPatientSessionWorker:
             if observed.data['status'] == 'preparing':
                 self._heartbeat(observed, ready=True)  # First valid fresh packet, no invented event.
                 return
+            parser = reader.input.parser
+            elapsed_us = parser.last_us - parser.first_us
+            if monitoring['status'] != 'ready' and elapsed_us >= PREPARATION_WINDOW.total_seconds() * 1000000:
+                raise ValueError('usb_preparation_expired')
+            if elapsed_us >= MAX_ACQUISITION_WINDOW.total_seconds() * 1000000:
+                raise ValueError('usb_session_duration_exceeded')
             if monitoring['status'] == 'ready' and self.active['candidate'] is None:
                 self.active['pipeline'].process(*frame)
                 if self.active['engine'].events:
                     self.active['candidate'] = EFRPSPatientDecisionEngine.from_state(self.active['engine'].export_state())
-            parser = reader.input.parser
             if self.active['candidate'] is not None and parser.last_us - parser.first_us >= 2000000:
                 reader.request_stop()
-            if parser.last_us - parser.first_us > 180000000:
-                raise ValueError('usb_session_duration_exceeded')
         current = self.storage.get(preparation_path(self.uid))
         self._authority(current.data)
         if current.data.get('runId') != self.active['run'] or current.data.get('workerId') != self.worker_id:

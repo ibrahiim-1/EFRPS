@@ -136,6 +136,8 @@ class BenchPolicyRehearsal(parent.BLEWorkerRehearsal):
 
     def test_one_integrated_worker_rehearsal(self):
         from ai.verification.ble_background_probe import verify_background_watchdog
+        from ai.verification.sensor_preparation_window_probe import verify_preparation_windows
+        verify_preparation_windows(self)
         verify_background_watchdog(self)
         super().test_one_integrated_worker_rehearsal()
         config=self.captured_proof['configuration']

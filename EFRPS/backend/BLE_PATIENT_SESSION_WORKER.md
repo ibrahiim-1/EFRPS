@@ -1,5 +1,50 @@
 # Gated BLE Patient session worker
 
+## Separate preparation and armed deadlines — 2026-11-17
+
+User reported Ready to start followed by Patient monitoring unavailable before
+arming. Selected read-only live-emulator evidence for run
+e150d3e5f1d7438281fbfb66a7f22f65 showed ready/streaming at 16:39:01 UTC,
+monitoring waiting, then failed at 16:39:28.516805 UTC; no published case.
+Preparation was created at 16:36:06.631519 UTC (includes model/discovery startup).
+User-provided worker output reported 36,019 received samples, host queue high
+water 214, ValueError with the old generic reason. Board reported code 6 at
+36,554 samples, queue high water 2, zero notification retries. These counts
+match the worker's unconditional 180-second acquisition cutoff (36,000 samples
+at 200 Hz); the later board watchdog is consistent with host teardown. The old
+log did not preserve the exact ValueError text, so the later watchdog is not
+claimed as an independently proven second transport defect.
+
+Fix: the shared USB/BLE worker now allows a bounded 10-minute preparation
+acquisition. The existing 3-minute armed monitoring window still starts at the
+phone's saved readyAt; waiting no longer consumes it. An absolute 13-minute
+device-time acquisition cap remains. Waiting samples never enter the model.
+These are demo deadlines, not continuous daily-use monitoring. Worker freshness,
+phone/location health, BLE watchdog, bounded queues, strict sample quality,
+mount/evidence/fixed-bias gates, explicit renewal and fake-only sends remain.
+Startup prints both deadlines. Timeout and model-quality errors now retain
+their allowlisted reason in CMD 4, without printing raw exception text or codes.
+
+Validation: ONE offline integrated `verify_ble_mount_policy` test passed in
+11.603 s. Synthetic lifecycle clocks/readers stayed ready at preparation 181 s
+and 599 s; arming at 599 s stayed ready through armed 179 s and expired at
+180 s. Unarmed 600 s and absolute device 780 s refused before model input;
+no incident/provider call occurred in those deadline scenarios. The existing
+background watchdog/overflow check, real frozen TFLite/PFE_0001 (414 synthetic
+GATT packets), same-incident fake push/email/hospital/history, disconnect,
+explicit renewal and mount/tamper/device/bias/scope checks also passed. This is
+synthetic timing evidence, not a measured 10-minute physical BLE run. Initial
+sandbox attempts were interrupted after Windows asyncio's internal loopback
+socketpair stalled; the completed run permitted that bootstrap while the
+integration fixture still denied new network socket creation.
+
+Physical rerun is pending. No firmware/APK changes, radio operation, credentials/provider access
+or emulator writes were made by the agent. Recovery requires restarting only
+CMD 4 to load this Python change, entering the current board code privately,
+then explicitly preparing a new session on the phone. Do not reset saved state
+or resume the failed run. Next boundary remains the physical BLE/model event
+and fake shared flow, not a claim of worn-device accuracy.
+
 ## User-run physical readiness recovery — 2026-11-16
 
 After ff17a4f, user started monitoring/locked the phone and pasted the read-only
