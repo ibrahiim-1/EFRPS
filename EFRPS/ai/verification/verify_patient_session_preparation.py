@@ -155,6 +155,10 @@ class SessionPreparationTests(unittest.TestCase):
         workflow.trigger_monitoring_fall()
         self.clock.advance(timedelta(seconds=46))
         self.worker.tick()
+        ready = self.job()
+        self.f.put(preparation_path(P), {**ready, 'status': 'failed', 'eventSource': 'ble_sensor',
+                                         'workerCheckedAt': None})
+        self.assertEqual(self.call('prepare_session')[0], 409)
         self.assertEqual(self.call('prepare_next_session', runId=run)[0], 409)
         self.clock.advance(timedelta(seconds=135))
         self.worker.tick()
@@ -165,11 +169,14 @@ class SessionPreparationTests(unittest.TestCase):
                        {'dispatch': {'deadline': self.clock.now().isoformat()}},
                        {'patientLocation': {'status': 'pending'}}):
             self.f.put(path, {**original, **change})
+            self.assertEqual(self.call('prepare_session')[0], 409)
             self.assertEqual(self.call('prepare_next_session', runId=run)[0], 409)
         self.f.put(path, original)
         before = self.storage.snapshot()
-        self.assertEqual(self.call()[1]['result']['runId'], run)
-        self.assertEqual(self.call('prepare_next_session', runId=run)[0], 200)
+        result = self.call('preparation_status')[1]['result']
+        self.assertEqual(result['runId'], run)
+        self.assertEqual(result['preparationStatus'], 'failed')
+        self.assertEqual(self.call('prepare_session')[0], 200)
         self.assertNotEqual(self.job()['runId'], run)
         for key, data in before.items():
             if key != preparation_path(P): self.assertEqual(self.storage.snapshot()[key], data)

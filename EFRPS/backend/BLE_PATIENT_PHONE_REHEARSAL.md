@@ -26,6 +26,30 @@ Built from the presentation entry/normal debug flags with existing locked tools;
 prior named presentation APK preserved. Package com.example.efrps_mobile,
 versionCode 1/versionName 1.0.0. APKs stay outside Git.
 
+## Recovery from a failed preparation record after publication
+
+The user reported “Session preparation was not confirmed” and Arduino
+“NOT CONNECTED.” Read-only local emulator checks found the previous fake BLE
+run still bound to the patient, with a failed preparation record and a released
+sensor session. Its published incident had unavailable location and no active
+routing, and its monitoring window had expired. Both worker and backend were
+running. The fresh preparation request had not created a new run.
+
+An explicit Prepare monitoring session tap now recovers this combination.
+The backend requires the original owner and link, current binding, expired
+monitoring window and finished no-location routing for a failed published run.
+It queues a fresh run and preserves the old incident and history. Status
+polling continues to report the existing state. Fake delivery and mount checks
+are still required for the BLE worker. The reason the previous worker marked
+its record failed remains unknown.
+
+The nine offline session preparation tests passed, including the failed fake
+BLE record with a published incident, expiration and active-route denials,
+read-only status reporting and preservation of the old data. Read-only checks
+confirmed the existing emulator record meets the recovery conditions. Restart
+CMD 3, then tap Prepare monitoring session once. Live renewal and the locked
+phone location retest remain to be verified. No APK rebuild is needed.
+
 ## Current recovery: incident location and publication handoff — 2026-11-18
 
 User confirmed Location = Allow only while using the app, Precise ON, and a

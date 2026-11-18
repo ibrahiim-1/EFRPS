@@ -75,16 +75,17 @@ class PatientSessionPreparation:
             previous = self.storage.get(path)
             data = None if previous is None else valid_job(uid, previous)
             renewal = []
-            # Explicit Prepare tap can recover a failed USB acquisition. Status
-            # polling never renews it, and uncertain publication is refused below.
-            if (previous_run is None and create and data is not None and data['status'] == 'failed'
+            failed_sensor = (data is not None and data['status'] == 'failed'
                     and data.get('eventSource') in SENSOR_SOURCES
-                    and self.storage.get(f"hospitalDemoRuns/{data['runId']}") is None):
+                    and data.get('delivery') == 'fake')
+            # An explicit Prepare tap can recover a failed sensor run. The
+            # pending and published paths below enforce their own end conditions.
+            if previous_run is None and create and failed_sensor:
                 previous_run = data['runId']
             if previous_run is not None:
                 usb_pending = (data is not None and data.get('eventSource') in SENSOR_SOURCES
                                and self.storage.get(f'hospitalDemoRuns/{previous_run}') is None)
-                allowed = ('ready', 'failed') if usb_pending else ('ready',)
+                allowed = ('ready', 'failed') if usb_pending or failed_sensor else ('ready',)
                 if data is not None and (data['runId'] != previous_run or data['status'] not in allowed or data.get('linkId') != link):
                     raise HospitalDemoRefused('session_changed_reload', 409)
                 old_binding = self.storage.get(f'patientMonitoringBindings/{uid}')
@@ -103,6 +104,8 @@ class PatientSessionPreparation:
                     monitoring = old.data.get('monitoring', {})
                     expired = (monitoring.get('status') in ('ready', 'triggered') and parse_operational_utc(
                         monitoring.get('readyAt'), field='readyAt') <= self.clock() - timedelta(minutes=3))
+                    if failed_sensor and not (expired and _unlocated_routing_finished(old.data)):
+                        raise HospitalDemoRefused('current_session_not_finished', 409)
                     ended = expired and (monitoring['status'] == 'ready' or
                         _unanswered_routing_finished(old.data) or _unlocated_routing_finished(old.data))
                     if not ended and old.data.get('dispatchedAt') is None:
