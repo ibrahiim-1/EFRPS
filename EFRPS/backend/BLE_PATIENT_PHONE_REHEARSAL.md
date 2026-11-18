@@ -8,14 +8,13 @@ Charger power / persistent pairing revision 4 is now implemented; follow
 With a provisioned board, append `--use-saved-pair-code` to the existing fake
 worker command below. Ordinary power cycling keeps its code; fresh preparation
 after disconnect is still required. No APK changes for pairing. The location
-recovery APK/manual check below is still a separate pending phone boundary.
+recovery APK/manual check is recorded below.
 User has now supplied successful initial-save and post-charger-instructions
 saved-code preview summaries: both 4,010 samples / 200.0698872212683 Hz,
 timing_ok=True, zero abnormal/near-range samples. The second command loaded the
 saved code without prompting. This is operator-reported preview evidence only;
-power switching was not independently observed. Next is the fake Patient worker
-with --use-saved-pair-code, then fresh preparation; no Patient readiness, physical
-model event or locked-phone location pass is claimed from preview alone.
+power switching was not independently observed. The subsequent Patient run is
+recorded separately below.
 No person fall. Agent has NOT installed the APK, started services, read keys,
 opened Bluetooth or performed the phone/model test.
 
@@ -25,6 +24,34 @@ Previous recovery APK: frontend/build/app/outputs/flutter-apk/app-presentation-b
 Built from the presentation entry/normal debug flags with existing locked tools;
 prior named presentation APK preserved. Package com.example.efrps_mobile,
 versionCode 1/versionName 1.0.0. APKs stay outside Git.
+
+## Physical BLE demo retest — 2026-11-18
+
+After the backend restart and location recovery APK install, the user reported
+successful fresh preparation with the saved-code fake BLE worker. The pasted
+inspector output for run `adaf5ec8509f494b856d87ac26103023` showed a fresh worker,
+streaming/ready status and no published incident before the controlled box test.
+After triggering, the first inspection showed waiting_for_location. The later
+operator output for the same incident
+`88d023ff9650cc9550941c5d8f32c318a7b359ec52f2441cd3c9876857eb3685`
+showed locked_phone/captured, Hospital assignment and ambulance_dispatched.
+
+Read-only emulator checks confirmed persisted BLE GATT evidence (27,973 samples,
+200.0701 Hz, timing OK, zero abnormal intervals and near-range samples) and
+one accepted fake attempt each for push and email. Hospital acknowledgement
+was saved at 18:51:13.682911 UTC and demo dispatch at 18:52:57.641596 UTC.
+Preparing was not saved. The current Hospital workflow permits dispatch after
+acknowledgement without that optional action. The final operator snapshot
+showed the monitoring session expired and the current location health
+unavailable, while the incident location remained captured.
+
+This run verifies the recovery, fresh locked-phone incident location and
+acknowledgement-to-dispatch path. Preparing UI, Patient/Caretaker history
+display and long-duration wearable reliability were not checked in this run.
+Next, compare the existing incident in Patient and Caretaker Recent Emergencies
+for the same ID, Hospital and dispatch time. No new fall test is needed for
+that history check. No source changes, builds or automated tests for this
+evidence-only checkpoint.
 
 ## Recovery from a failed preparation record after publication
 
@@ -47,8 +74,9 @@ The nine offline session preparation tests passed, including the failed fake
 BLE record with a published incident, expiration and active-route denials,
 read-only status reporting and preservation of the old data. Read-only checks
 confirmed the existing emulator record meets the recovery conditions. Restart
-CMD 3, then tap Prepare monitoring session once. Live renewal and the locked
-phone location retest remain to be verified. No APK rebuild is needed.
+CMD 3, then tap Prepare monitoring session once. The live renewal and locked
+phone location results are recorded above. No APK rebuild is needed for the
+preparation recovery change.
 
 ## Current recovery: incident location and publication handoff — 2026-11-18
 
