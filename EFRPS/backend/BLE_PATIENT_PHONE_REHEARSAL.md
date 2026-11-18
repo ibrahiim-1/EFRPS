@@ -25,6 +25,44 @@ Built from the presentation entry/normal debug flags with existing locked tools;
 prior named presentation APK preserved. Package com.example.efrps_mobile,
 versionCode 1/versionName 1.0.0. APKs stay outside Git.
 
+## Caretaker history on the fake-delivery setup — 2026-11-19
+
+The operator reported the same incident ID in Patient and Hospital and
+“Recent emergencies are unavailable” in Caretaker. Live checks found no
+18273 Caretaker listener and no 18273 ADB reverse mapping. The working
+Patient/Hospital listener and mapping use 18275. The installed APK sends
+Caretaker incident list and detail requests to 18273.
+
+The 18273 launcher now has a read-only mode for the fake-delivery rehearsal.
+It exposes only the incident list and detail routes. It verifies real Firebase
+Auth against the selected Caretaker UID and reuses the active profile and
+exact relationship checks on the saved emulator. The launcher needs the Auth
+reader credential already used by CMD 3. Only the operator runs that launcher
+with their local credential.
+
+The agent restored and verified the missing phone reverse mapping and checked
+the stored data through the Caretaker list/detail service methods locally.
+The rehearsed incident was present and its saved dispatch time matched the
+Hospital run. This data check did not use a phone token. The focused offline
+recent history, emergency access and registration confirmation suites passed
+50 tests, including read-only launcher routing, wrong-owner refusal and no
+storage writes. Phone sign-in and rendering remain operator checks.
+
+Open a separate CMD for the read-only listener and run:
+
+```cmd
+cd /d "D:\BAHRIA\SEMESTER #07\Project - 1\EFRPS"
+set "FIRESTORE_EMULATOR_HOST=127.0.0.1:8280"
+set "FIREBASE_AUTH_EMULATOR_HOST="
+"C:\Users\muham\AppData\Local\Programs\Python\Python311\python.exe" -B -m ai.verification.serve_authenticated_emergency_demo --real-auth --read-only --auth-credentials "C:\Users\muham\.efrps-secrets\efrps-development-auth-reader.json" --caretaker-uid "bWjyfEbwrdUZcqE7Rm1831NcXA12"
+```
+
+Wait for `authenticated_caretaker_history_ready port=18273 mode=read_only`.
+With the phone connected to the laptop, open Caretaker alerts, tap Load recent
+emergencies, and review the existing incident. Compare its ID, Hospital and
+dispatch time with Patient and Hospital. This uses the installed APK and the
+existing incident.
+
 ## Physical BLE demo retest — 2026-11-18
 
 After the backend restart and location recovery APK install, the user reported

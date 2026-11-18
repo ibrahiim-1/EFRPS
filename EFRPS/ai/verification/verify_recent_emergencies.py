@@ -2,14 +2,16 @@
 
 import unittest
 from copy import deepcopy
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 from ai.runtime.records.authorized_emergency_incident import (
-    AuthorizedEmergencyIncidentService, RECENT_ACTION, RECENT_PATH, READ_ACTION,
+    AuthorizedEmergencyIncidentService, RECENT_ACTION, RECENT_PATH, READ_ACTION, READ_PATH,
 )
 from ai.runtime.records.emulator_storage import EmulatorFirestoreStorage, _encode_document
 from ai.runtime.records.identity import document_id_for
 from ai.runtime.records.storage import StoredDocument
+from ai.verification import serve_authenticated_emergency_demo as launcher
 from ai.verification import verify_authenticated_emergency_demo as existing
 
 
@@ -23,6 +25,43 @@ class RecentEmergencyTests(unittest.TestCase):
 
     def recent(self, body=None):
         return self.service.handle(RECENT_ACTION, id_token='synthetic-token', body={} if body is None else body)
+
+    def test_read_only_launcher_serves_selected_caretaker_history_without_enrollment(self):
+        verifier = Mock()
+        verifier.verify.return_value = SimpleNamespace(uid=existing.CARETAKER)
+        server = Mock()
+        before = self.storage.commit_count
+        with (
+            patch.object(launcher, 'IncidentReadOnlyServer') as listener,
+            patch.object(launcher, 'EmulatorFirestoreStorage', return_value=self.storage),
+            patch.object(launcher.enrollment, '_require_fresh_auth_app'),
+            patch.object(launcher.enrollment, '_delete_owned_auth_app'),
+            patch.object(launcher.enrollment, 'run_authenticated_enrollment') as enrollment,
+            patch.object(launcher, 'load_service_account_info', return_value={}) as read_key,
+            patch.object(launcher, 'service_account_readiness', return_value='ready'),
+            patch.object(launcher.credentials, 'Certificate'),
+            patch.object(launcher, 'ProductionFirebaseIdTokenVerifier', return_value=verifier),
+            patch.dict('os.environ', {'FIRESTORE_EMULATOR_HOST': '127.0.0.1:8280',
+                                      'FIREBASE_AUTH_EMULATOR_HOST': ''}),
+        ):
+            listener.return_value.__enter__.return_value = server
+            launcher.main(['--read-only', '--real-auth', '--auth-credentials',
+                           str(launcher.enrollment._REPO_ROOT.parent / 'unused-test-auth.json'),
+                           '--caretaker-uid', existing.CARETAKER])
+            read_key.assert_called_once()
+            enrollment.assert_not_called()
+            server.serve_forever.assert_called_once()
+        status, result = server.service.handle(RECENT_ACTION, id_token='synthetic-token', body={})
+        self.assertEqual(status, 200)
+        self.assertEqual(result['items'][0]['fallDocumentId'], existing.FALL_DOC)
+        verifier.verify.return_value = SimpleNamespace(uid='other-caretaker')
+        self.assertEqual(server.service.handle(RECENT_ACTION, id_token='synthetic-token', body={})[0], 403)
+        self.assertEqual(self.storage.commit_count, before)
+        harness = existing.EmergencyHttpTests()
+        for path, auth, expected in ((RECENT_PATH, True, 200), (READ_PATH, False, 401),
+                                     ('/v1/proof-of-receipt-enrollments:begin', True, 404)):
+            self.assertEqual(harness.request(handler=launcher.IncidentReadOnlyHandler,
+                                             path=path, auth=auth)[0], expected)
 
     def test_new_service_after_restart_discovers_and_reopens_current_hospital_without_writes(self):
         before = self.storage.commit_count

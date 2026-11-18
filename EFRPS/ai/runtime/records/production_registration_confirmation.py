@@ -390,6 +390,28 @@ def _persisted_attempts(data: Mapping[str, Any]) -> tuple[int, int]:
     return attempts, limit
 
 
+def verified_enrollment_uid(verifier: IdentityVerifier, id_token: str) -> str:
+    """Validate the verified identity before accessing owner-bound records."""
+    if not isinstance(id_token, str) or not id_token.strip():
+        raise RegistrationConfirmationRejected(401, 'unauthenticated')
+    try:
+        identity = verifier.verify(id_token)
+    except ProductionAuthRejected as exc:
+        code = exc.code if exc.code in _AUTH_CODES else 'unauthenticated'
+        raise RegistrationConfirmationRejected(401, code) from None
+    except RegistrationConfirmationRejected:
+        raise
+    except Exception:
+        raise RegistrationConfirmationRejected(401, 'unauthenticated') from None
+    uid = getattr(identity, 'uid', None)
+    if not isinstance(uid, str) or not uid:
+        raise RegistrationConfirmationRejected(401, 'unauthenticated')
+    try:
+        return require_safe_patient_id(uid)
+    except PublicationValidationError:
+        raise RegistrationConfirmationRejected(401, 'unauthenticated') from None
+
+
 class RegistrationConfirmationService:
     """Begin, status, confirm, and exact-generation deactivate handlers."""
 
@@ -987,24 +1009,7 @@ class RegistrationConfirmationService:
         return stored
 
     def _verified_uid(self, id_token: str) -> str:
-        if not isinstance(id_token, str) or not id_token.strip():
-            raise RegistrationConfirmationRejected(401, 'unauthenticated')
-        try:
-            identity = self.verifier.verify(id_token)
-        except ProductionAuthRejected as exc:
-            code = exc.code if exc.code in _AUTH_CODES else 'unauthenticated'
-            raise RegistrationConfirmationRejected(401, code) from None
-        except RegistrationConfirmationRejected:
-            raise
-        except Exception:
-            raise RegistrationConfirmationRejected(401, 'unauthenticated') from None
-        uid = getattr(identity, 'uid', None)
-        if not isinstance(uid, str) or not uid:
-            raise RegistrationConfirmationRejected(401, 'unauthenticated')
-        try:
-            return require_safe_patient_id(uid)
-        except PublicationValidationError:
-            raise RegistrationConfirmationRejected(401, 'unauthenticated') from None
+        return verified_enrollment_uid(self.verifier, id_token)
 
     def _require_binding(self, payload: Mapping[str, Any]) -> None:
         if payload.get('projectId') != self.project_id:
