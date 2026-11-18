@@ -1,5 +1,29 @@
 # BLE sensor preview — easy Windows steps
 
+## Operator saved-code / charger rehearsal — 2026-11-18
+
+User reported revision 4 ready with pairing=persistent, then supplied successful
+20-second preview summaries for both commands:
+
+- Initial `--save-pair-code`: encrypted save/board_auth_pending, followed by
+  preview_completed; capture stem `mpu6500-ble-20261118-182349-99781060`.
+- After instructions to disconnect laptop USB and power from the Samsung charger,
+  `--use-saved-pair-code` printed loaded/windows_user_protected with no code prompt,
+  followed by preview_completed; stem `mpu6500-ble-20261118-182622-bc528059`.
+
+Both pasted summaries report 4,010 samples, 200.0698872212683 Hz, timing_ok=True,
+zero abnormal intervals and zero near-range samples, model_ready=False. This is
+user-reported physical preview evidence. The agent has not independently observed
+the power-source switch, inspected these external files or read the saved code.
+Matching statistics alone do not establish independently measured charger power
+or full wearable/model readiness. Existing automated evidence is reused below;
+this documentation checkpoint does not rerun suites or rebuild firmware/APK.
+
+Next boundary: start CMD 4 with the same scoped mount evidence, --fake-delivery
+and --use-saved-pair-code; prepare a fresh Patient session. Listening alone is not
+Patient readiness. Charger-powered Patient streaming/model publication and fresh
+locked-phone incident location/Hospital dispatch remain unverified manual steps.
+
 ## Persistent charger pairing — 2026-11-18
 
 Revision 4 replaces per-boot RAM codes with one random per-device code in NVS

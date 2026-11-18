@@ -9,6 +9,13 @@ With a provisioned board, append `--use-saved-pair-code` to the existing fake
 worker command below. Ordinary power cycling keeps its code; fresh preparation
 after disconnect is still required. No APK changes for pairing. The location
 recovery APK/manual check below is still a separate pending phone boundary.
+User has now supplied successful initial-save and post-charger-instructions
+saved-code preview summaries: both 4,010 samples / 200.0698872212683 Hz,
+timing_ok=True, zero abnormal/near-range samples. The second command loaded the
+saved code without prompting. This is operator-reported preview evidence only;
+power switching was not independently observed. Next is the fake Patient worker
+with --use-saved-pair-code, then fresh preparation; no Patient readiness, physical
+model event or locked-phone location pass is claimed from preview alone.
 No person fall. Agent has NOT installed the APK, started services, read keys,
 opened Bluetooth or performed the phone/model test.
 
