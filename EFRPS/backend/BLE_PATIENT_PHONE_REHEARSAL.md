@@ -46,7 +46,24 @@ The rehearsed incident was present and its saved dispatch time matched the
 Hospital run. This data check did not use a phone token. The focused offline
 recent history, emergency access and registration confirmation suites passed
 50 tests, including read-only launcher routing, wrong-owner refusal and no
-storage writes. Phone sign-in and rendering remain operator checks.
+storage writes. The operator verified the phone flow separately below.
+
+### Operator phone verification — 2026-11-19
+
+The operator confirmed CMD 5 reached the read-only listener ready state and
+opened the saved incident in Caretaker. They reported that its incident ID,
+assigned Hospital and dispatch time matched the Patient and Hospital views.
+This completes the three-role history comparison for BLE run
+`adaf5ec8509f494b856d87ac26103023`. The saved dispatch timestamp was previously
+verified in the emulator as `2026-11-18T18:52:57.641596Z`. No new incident
+was needed for this phone check. The evidence is the operator's report plus
+the preceding emulator reads. This checkpoint changes documentation only.
+
+The next physical check is charger power loss during a fresh fake BLE session.
+Keep the box still, verify it is streaming, unplug only ESP32 power and
+inspect whether the run stops without publishing an incident. Restore power
+and explicitly prepare a fresh run with the saved code. Verify streaming
+resumes under a new run ID, then stop the demo session.
 
 Open a separate CMD for the read-only listener and run:
 
@@ -84,12 +101,9 @@ showed the monitoring session expired and the current location health
 unavailable, while the incident location remained captured.
 
 This run verifies the recovery, fresh locked-phone incident location and
-acknowledgement-to-dispatch path. Preparing UI, Patient/Caretaker history
-display and long-duration wearable reliability were not checked in this run.
-Next, compare the existing incident in Patient and Caretaker Recent Emergencies
-for the same ID, Hospital and dispatch time. No new fall test is needed for
-that history check. No source changes, builds or automated tests for this
-evidence-only checkpoint.
+acknowledgement-to-dispatch path. The subsequent Patient/Caretaker/Hospital
+comparison is recorded above. The optional Preparing action and long-duration
+wearable reliability remain outside this check.
 
 ## Recovery from a failed preparation record after publication
 
