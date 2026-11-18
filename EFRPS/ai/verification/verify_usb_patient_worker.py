@@ -7,7 +7,11 @@ import unittest
 from unittest.mock import Mock, patch
 
 from ai.runtime import EFRPSPatientDecisionEngine
+from ai.runtime.model_output_bridge import ModelOutputBridge
+from ai.runtime.stream_preprocessing import StreamingPatientPipeline
+from ai.runtime.tflite_runner import PreparedWindowPipeline
 from ai.runtime.mounted_imu_stream import PREFIX, load_mount
+from ai.runtime.records.caretaker_emergency_alert_push import parse_operational_utc
 from ai.runtime.mpu6500_calibration import HEADER
 from ai.runtime.sensor_recordings import CATALOG_FALL_TRAIN, load_catalogued_sisfall_sample
 from ai.runtime.usb_serial_reader import USBSerialReader
@@ -110,6 +114,86 @@ class USBWorkerRehearsal(unittest.TestCase):
             configuration={'source': self.configuration_source})
         reader.transport_kind = self.transport_kind
         return reader, wire
+
+    def test_dismiss_then_timeout_keeps_stream_and_publishes_only_the_second_event(self):
+        base = fixture.SessionPreparationTests()
+        base.setUp()
+        self.addCleanup(base.doCleanups)
+        storage, clock = base.storage, base.clock
+        mount = _RecordedFixtureMount(load_mount(PROFILE))
+        source = load_catalogued_sisfall_sample(CATALOG_FALL_TRAIN)
+        reader, _ = USBWorkerRehearsal.make_reader(self, source, mount, clock)
+        engine = EFRPSPatientDecisionEngine(P)
+        pipeline = StreamingPatientPipeline(PreparedWindowPipeline(ModelOutputBridge(engine)))
+        next_detection = False
+
+        def detect(timestamp, _sample):
+            nonlocal next_detection
+            if next_detection:
+                next_detection = False
+                pipeline.prepared.bridge.patient.create_possible_fall_event(
+                    event_id='PFE_0001', started_at=timestamp, peak_probability=0.9, positive_window_count=1)
+
+        pipeline.process = detect
+        worker = USBPatientSessionWorker(storage, uid=P, mount=mount, clock=clock,
+            state_root=base.f.root, reader_factory=lambda _run: reader,
+            pipeline_factory=lambda _uid: (engine, pipeline),
+            push_factory=lambda: (base.fcm, base.fcm.post), email_factory=lambda: lambda *_args: None)
+        self.addCleanup(worker.close)
+        run = base.call()[1]['result']['runId']
+        for _ in range(12):
+            worker.tick()
+            if base.job()['status'] != 'preparing':
+                break
+        self.assertEqual(base.job()['status'], 'ready')
+        self.assertEqual(base.call('monitoring_ready', runId=run, location=fixture.fixture.FIX)[0], 200)
+        def offer():
+            nonlocal next_detection
+            next_detection = True
+            for _ in range(20):
+                worker.tick()
+                prompt = storage.get(usb_path(run)).data.get('fallConfirmation')
+                if prompt is not None or base.job()['status'] == 'failed':
+                    break
+            self.assertIsNotNone(prompt, worker.last_error)
+            return prompt
+
+        offer()
+        prompt = base.call('view', runId=run)[1]['result']['fallConfirmation']
+        self.assertEqual(prompt['remainingMs'], 20000)
+        self.assertEqual(base.call('respond_to_fall', runId=run, confirmationId=prompt['id'],
+                                   decision='IM_OK')[0], 200)
+        worker.tick()
+        self.assertEqual(storage.get(usb_path(run)).data['state'], 'streaming')
+        self.assertIsNone(storage.get(usb_path(run)).data['fallConfirmation'])
+        self.assertIsNone(storage.get(f'hospitalDemoRuns/{run}'))
+        self.assertEqual(storage.list_documents(f'patients/{P}/fallEvents'), [])
+
+        # Inject the next model detection on the same prepared stream.
+        ready_at = parse_operational_utc(storage.get(usb_path(run)).data['monitoring']['readyAt'], field='readyAt')
+        clock.advance(ready_at + timedelta(seconds=179) - clock.now())
+        second = offer()
+        self.assertNotEqual(second['id'], prompt['id'])
+        self.assertEqual(base.call('respond_to_fall', runId=run, confirmationId=prompt['id'],
+                                   decision='IM_OK')[0], 409)
+        deadline = parse_operational_utc(second['deadlineAt'], field='deadlineAt')
+        clock.advance(deadline - clock.now() - timedelta(seconds=1))
+        worker.tick()
+        self.assertIsNone(storage.get(f'hospitalDemoRuns/{run}'))
+        self.assertEqual(base.fcm.payloads, [])
+        self.assertEqual(base.call('prepare_next_session', runId=run)[0], 409)
+        clock.advance(deadline - clock.now())
+        self.assertEqual(base.call('respond_to_fall', runId=run, confirmationId=second['id'],
+                                   decision='IM_OK')[0], 409)
+        for _ in range(40):
+            worker.tick()
+            if storage.get(usb_path(run)).data['state'] != 'streaming':
+                break
+        self.assertEqual(storage.get(usb_path(run)).data['state'], 'released', worker.last_error)
+        incident = reserved_incident(run)
+        final = storage.get(f'patients/{P}/fallEvents/{incident}').data
+        self.assertEqual(final['status'], 'EMERGENCY_NO_RESPONSE')
+        self.assertEqual(storage.get(f'patientUSBInputEvidence/{run}').data['response'], 'NO_RESPONSE')
 
     def test_one_integrated_worker_rehearsal(self):
         # Import/warm the genuine frozen TFLite model once, with network denied.
@@ -222,6 +306,24 @@ class USBWorkerRehearsal(unittest.TestCase):
             live._heartbeat(storage.get(f'patientSessionPreparations/{P}'))
         storage.fail_before_commit = concurrent_heartbeat
         self.assertEqual(base.call('monitoring_ready', runId=run, location=fixture.fixture.FIX)[0], 200)
+        for _ in range(1000):
+            live.tick()
+            result = base.call('view', runId=run)
+            prompt = result[1].get('result', {}).get('fallConfirmation')
+            if prompt is not None or base.job()['status'] == 'failed':
+                break
+        self.assertIsNotNone(prompt, live.last_error)
+        self.assertGreater(prompt['remainingMs'], 0)
+        self.assertLessEqual(prompt['remainingMs'], 20000)
+        self.assertIsNone(storage.get(f'hospitalDemoRuns/{run}'))
+        self.assertEqual(base.fcm.payloads, [])
+        self.assertEqual(messages, [])
+        self.assertEqual(base.call('respond_to_fall', runId=run,
+                                   confirmationId='0' * 32, decision='IM_OK')[0], 409)
+        self.assertEqual(base.call('respond_to_fall', runId=run,
+                                   confirmationId=prompt['id'], decision='CALL_FOR_HELP')[0], 200)
+        self.assertEqual(base.call('respond_to_fall', runId=run,
+                                   confirmationId=prompt['id'], decision='IM_OK')[0], 409)
         from ai.verification import usb_patient_session_worker as worker_module
         original_prepare = worker_module.prepare_shared_run
         publication_checks = []
@@ -250,6 +352,7 @@ class USBWorkerRehearsal(unittest.TestCase):
         self.assertEqual(proof['transport'], self.transport_kind)
         self.assertTrue(proof['quality']['timing_ok'])
         self.assertEqual(proof['runtimeEventId'], 'PFE_0001')
+        self.assertEqual(proof['response'], 'CALL_FOR_HELP')
         self.assertEqual(proof['configuration']['source'], self.configuration_source)
         self.assertEqual(len(storage.list_documents(f'patients/{P}/fallEvents')), 1)
         self.assertTrue(real_wire.closed)
@@ -258,7 +361,7 @@ class USBWorkerRehearsal(unittest.TestCase):
         factory.assert_called_once_with(P)
         # Incident current location is fetched after the event; start fix is not reused.
         self.assertIsNone(storage.get(f'hospitalDemoRuns/{run}').data['assignedHospital'])
-        self.assertEqual(base.call('monitoring_location', runId=run, location=fixture.fixture.FIX)[0], 200)
+        self.assertEqual(base.call('monitoring_location_foreground', runId=run, location=fixture.fixture.FIX)[0], 200)
         live.tick(); live.tick()
         self.assertEqual([item['fallDocumentId'] for item in base.fcm.payloads], [incident])
         self.assertEqual(messages, [('family@example.invalid', incident)])

@@ -58,7 +58,7 @@ def _unanswered_routing_finished(state):
 def _unlocated_routing_finished(state):
     """No route was possible; caller must also require the armed window expired."""
     return (state.get('patientLocation', {}).get('status') in ('unavailable', 'permission_denied')
-            and state.get('monitoring', {}).get('locationSource') in ('timeout', 'locked_phone')
+            and state.get('monitoring', {}).get('locationSource') in ('timeout', 'locked_phone', 'foreground_phone')
             and state.get('dispatch') in (None, {})
             and all(state.get(key) is None for key in
                     ('assignedHospital', 'acknowledgedAt', 'preparingAt', 'dispatchedAt')))

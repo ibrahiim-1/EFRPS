@@ -8,6 +8,7 @@ from collections.abc import Callable
 from datetime import datetime, timedelta
 
 from .caretaker_emergency_alerts import format_alert_created_at
+from .caretaker_emergency_alert_push import parse_operational_utc
 from .completed_emergency import read_completed_emergency
 from .fall_response import require_safe_document_id
 from .hospital_demo_directory import HospitalDemoDirectory, HospitalDemoRefused, valid_coordinates
@@ -135,7 +136,7 @@ class HospitalDemoWorkflow:
             state['monitoring'] = {'status': 'waiting'}
         self.storage.commit([WriteOp(self.path, state, require_absent=True)])
 
-    def trigger_monitoring_fall(self) -> str:
+    def trigger_monitoring_fall(self, *, confirmed_detection_at=None) -> str:
         for _ in range(5):
             stored = self.storage.get(self.path)
             current = stored.data if stored is not None else {}
@@ -143,13 +144,16 @@ class HospitalDemoWorkflow:
             if monitoring.get('status') == 'triggered':
                 return current['fallDocumentId']
             now = self.clock()
-            if monitoring.get('status') != 'ready' or (
-                monitoring['readyAt'] <= format_alert_created_at(now - MONITORING_WINDOW)
-            ):
+            if monitoring.get('status') != 'ready':
+                raise HospitalDemoRefused('monitoring_not_ready', 409)
+            ready_at = parse_operational_utc(monitoring['readyAt'], field='readyAt')
+            detection = now if confirmed_detection_at is None else confirmed_detection_at
+            if not ready_at <= detection < ready_at + MONITORING_WINDOW or detection > now:
                 raise HospitalDemoRefused('monitoring_not_ready', 409)
             updated = {**current, 'monitoring': {
                 **monitoring, 'status': 'triggered',
                 'deadline': format_alert_created_at(now + LOCKED_LOCATION_WINDOW),
+                **({'confirmedSensorFall': True} if confirmed_detection_at is not None else {}),
             }}
             try:
                 self.storage.commit([WriteOp(self.path, updated, expected_version=stored.version)])
@@ -244,7 +248,8 @@ class HospitalDemoWorkflow:
     ) -> dict:
         if action == 'assign':
             raise HospitalDemoRefused('manual_assignment_removed', 403)
-        location_actions = ('location', 'monitoring_location', 'monitoring_ready', 'monitoring_health')
+        location_actions = ('location', 'monitoring_location', 'monitoring_location_foreground',
+                            'monitoring_ready', 'monitoring_health')
         response_actions = ('acknowledge', 'prepare', 'unable_to_respond', 'ambulance_dispatched')
         if action not in ('view', *response_actions, *location_actions):
             raise HospitalDemoRefused('invalid_request')
@@ -327,17 +332,23 @@ class HospitalDemoWorkflow:
                     'healthCheckedAt': format_alert_created_at(now),
                 }
             elif submitted is not None:
-                if (monitoring is not None) != (action == 'monitoring_location'):
+                foreground = action == 'monitoring_location_foreground'
+                if (monitoring is not None) != (action != 'location'):
+                    raise HospitalDemoRefused('wrong_location_flow', 409)
+                confirmed = monitoring is not None and monitoring.get('confirmedSensorFall') is True
+                if foreground and not confirmed:
                     raise HospitalDemoRefused('wrong_location_flow', 409)
                 if monitoring is not None and (
                     monitoring['status'] != 'triggered'
-                    or format_alert_created_at(now - MONITORING_WINDOW) >= monitoring['readyAt']
+                    or (format_alert_created_at(now) >= monitoring['deadline'] if confirmed else
+                        format_alert_created_at(now - MONITORING_WINDOW) >= monitoring['readyAt'])
                 ):
                     raise HospitalDemoRefused('monitoring_location_not_expected', 409)
                 if patient_location['status'] != 'captured' and assigned is None:
                     updated['patientLocation'] = submitted
                     if monitoring is not None:
-                        updated['monitoring'] = {**monitoring, 'locationSource': 'locked_phone'}
+                        updated['monitoring'] = {**monitoring,
+                            'locationSource': 'foreground_phone' if foreground else 'locked_phone'}
                     if submitted['status'] == 'captured':
                         updated['locationReceivedAt'] = format_alert_created_at(now)
                         candidates = closest_demo_hospitals(
@@ -427,7 +438,12 @@ class HospitalDemoWorkflow:
                 result['monitoringSessionExpired'] = (
                     'readyAt' in saved_monitoring
                     and saved_monitoring['readyAt'] <= format_alert_created_at(now - MONITORING_WINDOW)
+                    and not (saved_monitoring.get('confirmedSensorFall') is True
+                             and saved_location and saved_location['status'] == 'pending'
+                             and format_alert_created_at(now) < saved_monitoring['deadline'])
                 )
+                if actor == PATIENT and saved_monitoring.get('confirmedSensorFall') is True:
+                    result['confirmedSensorFall'] = True
             if registrations is not None:
                 result['hospitalOptions'] = [
                     {'id': hospital_id, 'name': item['name'], 'eligible': hospital_id in eligible}

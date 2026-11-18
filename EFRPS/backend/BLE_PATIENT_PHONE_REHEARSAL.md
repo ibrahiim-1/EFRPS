@@ -25,6 +25,55 @@ Built from the presentation entry/normal debug flags with existing locked tools;
 prior named presentation APK preserved. Package com.example.efrps_mobile,
 versionCode 1/versionName 1.0.0. APKs stay outside Git.
 
+## Patient fall confirmation — 2026-11-19
+
+The Physical BLE and USB Patient workers now open a 20-second response
+window when the model detects a possible fall. The Patient dashboard shows
+a countdown with **I am okay** and **Call for emergency**. The Android
+monitoring service plays a looping alarm and repeating vibration while the
+prompt is pending. It silences them when the prompt clears, at the deadline,
+or when the service stops. Phone alert timing depends on when it receives
+the detection and actual sound/vibration depend on device settings.
+
+- **I am okay** clears the prompt and keeps the sensor stream running. The
+  worker resets the detection window for the next event. No Hospital case
+  or Caretaker/family alert is published for the dismissal.
+- **Call for emergency** processes an authenticated, run-bound response and
+  uses the existing fake-delivery emergency flow.
+- **No response** is selected by the worker at the backend deadline. It
+  publishes EMERGENCY_NO_RESPONSE through the same fall processor. The phone
+  cannot submit this decision directly. A prompt opened before the monitoring
+  window ends can finish even if its 20 seconds extend past that window.
+
+Responses are tied to a unique prompt and stored atomically. A new run cannot
+replace an active prompt. A confirmed sensor fall requests fresh incident
+location on the active phone, while preserving the existing locked-phone
+location path. Recorded/scripted demo modes still use their existing paths.
+The current local demo requires an active worker and a valid stream to
+finish publication. This does not cover worker or sensor failure mid-prompt.
+
+Verification: 19 offline Python tests passed. These include real frozen
+SisFall inference over synthetic BLE GATT with explicit Call for emergency,
+fake push/email and Hospital flow. A separate synthetic USB test verifies
+dismissal keeps the run streaming and a later detection resolves only at the
+deadline, including detection near the end of the armed window. Two targeted
+Flutter widget tests passed. The Android presentation APK built successfully.
+Physical alarm, vibration, countdown and all three phone branches remain to
+be verified on the operator's device. No emulator session was triggered by
+these checks and no provider sent a message.
+
+APK: `frontend/build/app/outputs/flutter-apk/app-presentation-fall-confirmation-debug.apk`
+(166612083 bytes, SHA-256
+`e81bc23dbe1a3392f8293c0a2056ea7c0e55f5ba7daba64b9471ad53a66e264d`).
+Install over the existing presentation app. Restart CMD 3 backend and CMD 4
+BLE worker so both load the new confirmation logic. Keep CMD 4 on
+`--fake-delivery` and `--use-saved-pair-code`. Prepare a fresh fake BLE run,
+start monitoring with Location ON, and perform controlled box motion on a
+table. First verify **I am okay** silences the phone and clears the prompt
+while streaming continues. Then check Call for emergency and timeout on
+separate detections. See Android [alarm audio](https://developer.android.com/reference/android/media/AudioAttributes#USAGE_ALARM)
+and [vibration waveform](https://developer.android.com/reference/android/os/VibrationEffect).
+
 ## Caretaker history on the fake-delivery setup — 2026-11-19
 
 The operator reported the same incident ID in Patient and Hospital and

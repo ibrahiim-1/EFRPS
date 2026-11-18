@@ -404,6 +404,7 @@ class _DashboardClient extends _PreparationClient {
   bool expired = false;
   bool exhausted = false;
   bool unlocated = false;
+  bool possibleFall = false;
   String response = 'dispatched';
   Completer<HospitalAccessReply>? viewPending;
   @override
@@ -412,6 +413,10 @@ class _DashboardClient extends _PreparationClient {
     final incident = <String, dynamic>{
       ...super.reply(session: false).result,
       'monitoringStatus': monitoring,
+      if (possibleFall) ...{
+        'emergencyReason': 'AWAITING_SENSOR_EVENT',
+        'fallConfirmation': {'id': 'f' * 32, 'remainingMs': 20000},
+      },
       'monitoringLocationStatus': locationAvailable
           ? 'available'
           : 'unavailable',
@@ -457,6 +462,11 @@ class _DashboardClient extends _PreparationClient {
     required Map<String, Object?> body,
     HospitalAccessContext? expected,
   }) async {
+    if (body['action'] == 'respond_to_fall') {
+      calls.add(body);
+      possibleFall = false;
+      return reply(session: false);
+    }
     if (body['action'] == 'view' && viewPending != null) {
       calls.add(body);
       return viewPending!.future;
@@ -1039,6 +1049,40 @@ class _HistoryClient extends _PatientClient {
 }
 
 void main() {
+  testWidgets(
+    'Patient fall prompt submits I am okay for the displayed confirmation',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final h = _Harness(AccountRole.patient);
+      final client = _DashboardClient()..possibleFall = true;
+      addTearDown(h.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AuthenticatedPatientMonitoringPage(
+            scope: PatientMonitoringSession.borrow(h.scope),
+            client: client,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Possible fall detected'), findsOneWidget);
+      expect(find.text('Call for emergency'), findsOneWidget);
+      await tester.ensureVisible(find.text('I am okay'));
+      await tester.tap(find.text('I am okay'));
+      await tester.pumpAndSettle();
+      expect(
+        client.calls.singleWhere((body) => body['action'] == 'respond_to_fall'),
+        containsPair('confirmationId', 'f' * 32),
+      );
+      expect(
+        client.calls.singleWhere((body) => body['action'] == 'respond_to_fall'),
+        containsPair('decision', 'IM_OK'),
+      );
+      expect(find.text('Possible fall detected'), findsNothing);
+      expect(find.text('Monitoring ready'), findsOneWidget);
+    },
+  );
+
   testWidgets('expired unlocated incident offers explicit recovery only', (
     tester,
   ) async {

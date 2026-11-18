@@ -54,7 +54,7 @@ class SharedDemoRefused(RuntimeError):
 def prepare_shared_run(
     storage, *, uid, recipient=None, clock, state_root, run_id,
     engine_for_patient=None, locked_monitoring=False, patient_uid=None,
-    expected_binding='operator', app_prepared=False, expected_link=None,
+    expected_binding='operator', app_prepared=False, expected_link=None, confirmation=None,
 ):
     saved_contact_only = patient_uid is not None and recipient is None
     if patient_uid is not None:
@@ -70,7 +70,7 @@ def prepare_shared_run(
         recipient = require_email_address(recipient)
     manifest = phone.prepare_fixture(
         storage, uid=uid, clock=clock, state_root=state_root, run_id=run_id,
-        engine_for_patient=engine_for_patient, patient_uid=patient_uid,
+        engine_for_patient=engine_for_patient, patient_uid=patient_uid, confirmation=confirmation,
     )
     patient = manifest['patientId']
     if not saved_contact_only:

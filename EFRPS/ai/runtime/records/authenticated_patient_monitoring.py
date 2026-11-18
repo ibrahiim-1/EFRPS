@@ -72,11 +72,12 @@ class AuthenticatedPatientMonitoring:
             fields = {'session': {'action'}, 'prepare_session': {'action'}, 'preparation_status': {'action'},
                       'prepare_next_session': {'action', 'runId'},
                       'view': {'action', 'runId'},
+                      'respond_to_fall': {'action', 'runId', 'confirmationId', 'decision'},
                       'recent': {'action'}, 'read_history': {'action', 'fallDocumentId'},
                       'family_contact': {'action'},
                       'save_family_contact': {'action', 'email', 'enabled', 'revision'}, **{
                 action: {'action', 'runId', 'location'} for action in
-                ('location', 'monitoring_ready', 'monitoring_health', 'monitoring_location')
+                ('location', 'monitoring_ready', 'monitoring_health', 'monitoring_location', 'monitoring_location_foreground')
             }}
             if not isinstance(action, str) or set(body) != fields.get(action):
                 raise HospitalDemoRefused('invalid_request')
@@ -139,8 +140,10 @@ class AuthenticatedPatientMonitoring:
                     guarded = _GuardedStorage(self.storage, guards)
                     try:
                         incident = pending_usb_view(guarded, uid=uid, run=run, link=link,
-                            action=action, location=body.get('location'), now=self.clock(), source=job.data['eventSource'])
-                        guarded.check()
+                            action=action, location=body.get('location'), now=self.clock(), source=job.data['eventSource'],
+                            confirmation_id=body.get('confirmationId'), decision=body.get('decision'))
+                        if action != 'respond_to_fall':
+                            guarded.check()
                         break
                     except (PreconditionFailed, HospitalDemoRefused):
                         # Worker heartbeats also CAS-write unchanged authority
@@ -162,6 +165,8 @@ class AuthenticatedPatientMonitoring:
                 return _reply(uid, {'patientId': uid, 'caretakerUid': caretaker, 'linkId': link,
                     'caretakerName': name if isinstance(name, str) and 0 < len(name) <= 100 else caretaker,
                     'runId': run, 'incident': incident, 'workerDelivery': 'fake', 'eventSource': job.data['eventSource']})
+            if action == 'respond_to_fall':
+                raise HospitalDemoRefused('fall_confirmation_closed', 409)
             workflow = stored_run_workflow(guarded, run, clock=self.clock)
             current = guarded.get(workflow.path)
             if (current is None or workflow.patient_id != uid or current.data.get('patientAccountUid') != uid

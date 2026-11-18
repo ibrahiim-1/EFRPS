@@ -34,11 +34,13 @@ internal class DemoHospitalMonitoringService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private val network = Executors.newSingleThreadExecutor()
     private val fix by lazy { DemoLocationFix(this) }
+    private val fallAlarm by lazy { DemoFallAlarm(this, handler) }
     private var runId: String? = null
     private var ownerUid: String? = null
     private val authorityLost = AtomicBoolean(false)
     private var announced = false
     private var pendingLocation: Map<String, Any>? = null
+    private var confirmedSensorFall = false
     private var pendingHealth: Map<String, Any>? = null
     private var lastHealthStatus: String? = null
     private var nextProbeAt = 0L
@@ -73,14 +75,14 @@ internal class DemoHospitalMonitoringService : Service() {
             ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
             wakeLock = getSystemService(PowerManager::class.java)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "efrps:demoMonitoring")
-                .apply { acquire(SESSION_MS) }
+                .apply { acquire(MAX_SESSION_MS) }
         } catch (_: SecurityException) {
             stopSelf()
             return START_NOT_STICKY
         }
         runId = requested
         ownerUid = intent?.getStringExtra("ownerUid")
-        handler.postDelayed({ stopSelf() }, SESSION_MS)
+        handler.postDelayed({ stopSelf() }, if (ownerUid == null) SESSION_MS else MAX_SESSION_MS)
         poll()
         return START_NOT_STICKY
     }
@@ -98,9 +100,11 @@ internal class DemoHospitalMonitoringService : Service() {
         ))
         .build()
 
-    private fun showHealth(status: String) {
-        val text = if (status == "captured") {
-            "Location available. Waiting for a locked-screen demo fall"
+    private fun showHealth(status: String, confirming: Boolean = false) {
+        val text = if (confirming) {
+            "Possible fall detected. Open Patient dashboard to respond."
+        } else if (status == "captured") {
+            "Location available. Monitoring for a fall"
         } else {
             "Location unavailable. Hospital alerts paused; caretaker and family alerts remain enabled"
         }
@@ -119,10 +123,11 @@ internal class DemoHospitalMonitoringService : Service() {
             pendingHealth = mapOf("status" to "unavailable")
             showHealth("unavailable")
         }
-        val result = pendingLocation.takeIf { locked() }
+        val isLocked = locked()
+        val result = pendingLocation.takeIf { isLocked || confirmedSensorFall }
         val health = pendingHealth
         val action = when {
-            result != null -> "monitoring_location"
+            result != null -> if (isLocked) "monitoring_location" else "monitoring_location_foreground"
             health != null && !announced && health["status"] == "captured" -> "monitoring_ready"
             health != null -> "monitoring_health"
             else -> "view"
@@ -148,6 +153,15 @@ internal class DemoHospitalMonitoringService : Service() {
                         stopSelf()
                         return@post
                     }
+                    val prompt = response.optJSONObject("fallConfirmation")
+                    val promptId = prompt?.optString("id")?.takeIf { ownerUid != null && DEMO_RUN_ID.matches(it) }
+                    val remaining = prompt?.optLong("remainingMs", 0) ?: 0
+                    fallAlarm.update(promptId, remaining - (SystemClock.elapsedRealtime() - now))
+                    if (promptId != null && remaining > 0) {
+                        showHealth(lastHealthStatus ?: "unavailable", confirming = true)
+                    } else if (notificationText?.startsWith("Possible fall") == true) {
+                        showHealth(if (lastHealthStatus == "available") "captured" else "unavailable")
+                    }
                     if (posted != null && health != null && result == null) {
                         if (pendingHealth === health) pendingHealth = null
                         lastHealthStatus = if (health["status"] == "captured") "available" else "unavailable"
@@ -161,13 +175,14 @@ internal class DemoHospitalMonitoringService : Service() {
                         "ready" -> announced = true
                         "triggered" -> {
                             announced = true
+                            confirmedSensorFall = ownerUid != null && response.optBoolean("confirmedSensorFall")
                             if (incidentObservedAt == 0L) incidentObservedAt = SystemClock.elapsedRealtimeNanos()
-                            if (pendingLocation == null && !fix.inProgress && locked() &&
+                            if (pendingLocation == null && !fix.inProgress && (locked() || confirmedSensorFall) &&
                                 SystemClock.elapsedRealtime() >= nextIncidentFixAt
                             ) {
                                 fix.request(minElapsedRealtimeNanos = incidentObservedAt) { location ->
                                     if (runId != id) return@request
-                                    if (locked()) {
+                                    if (locked() || confirmedSensorFall) {
                                         pendingLocation = location
                                         pendingHealth = location
                                         showHealth(location["status"] as String)
@@ -189,7 +204,6 @@ internal class DemoHospitalMonitoringService : Service() {
                             showHealth(location["status"] as String)
                             schedulePoll()
                         }
-                        return@post
                     }
                 }
                 schedulePoll()
@@ -266,6 +280,7 @@ internal class DemoHospitalMonitoringService : Service() {
     override fun onDestroy() {
         runId = null
         handler.removeCallbacksAndMessages(null)
+        fallAlarm.silence()
         fix.cancel()
         wakeLock?.let { if (it.isHeld) it.release() }
         network.shutdownNow()
@@ -274,6 +289,7 @@ internal class DemoHospitalMonitoringService : Service() {
 
     private companion object {
         const val SESSION_MS = 180_000L
+        const val MAX_SESSION_MS = SESSION_MS + 75_000L
         const val NOTIFICATION_ID = 7042
         const val CHANNEL = "efrps_demo_monitoring"
         const val STOP = "efrps.stop_demo_monitoring"

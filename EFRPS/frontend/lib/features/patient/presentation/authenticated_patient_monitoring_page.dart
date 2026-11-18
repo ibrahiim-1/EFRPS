@@ -360,6 +360,7 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
       );
     } on HospitalAccessFailure catch (error) {
       if (_current(generation, account.uid) &&
+          !(body['action'] == 'respond_to_fall' && error.status == 409) &&
           (error.status == 401 || error.status == 403 || error.status == 409)) {
         unawaited(_stop());
         setState(() {

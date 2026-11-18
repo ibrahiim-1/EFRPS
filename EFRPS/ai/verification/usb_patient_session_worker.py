@@ -15,10 +15,11 @@ from ai.runtime.records.authenticated_patient_monitoring import patient_link
 from ai.runtime.records.caretaker_emergency_alert_push import parse_operational_utc
 from ai.runtime.records.caretaker_emergency_alerts import format_alert_created_at
 from ai.runtime.records.fall_response import SystemUtcClock
+from ai.runtime.records.hospital_demo_directory import HospitalDemoRefused
 from ai.runtime.records.hospital_demo_workflow import stored_run_workflow, MONITORING_WINDOW
 from ai.runtime.records.patient_session_preparation import preparation_path, valid_job
-from ai.runtime.records.storage import WriteOp
-from ai.runtime.records.usb_monitoring_session import USB_SOURCE, usb_path, reserved_incident
+from ai.runtime.records.storage import PreconditionFailed, WriteOp
+from ai.runtime.records.usb_monitoring_session import FALL_CONFIRMATION_WINDOW, USB_SOURCE, usb_path, reserved_incident
 from ai.runtime.records.validation import require_safe_patient_id
 from ai.verification.check_mounted_imu_stream import preflight
 from ai.verification.shared_emergency_demo import AutomaticSharedDispatch, STATE_ROOT, _FakeFcm, prepare_shared_run
@@ -93,7 +94,7 @@ class USBPatientSessionWorker:
         engine, pipeline = self.pipeline_factory(self.uid)
         reader = self.reader_factory(run)
         self.active = {'run': run, 'reader': reader, 'engine': engine, 'pipeline': pipeline,
-                       'candidate': None}
+                       'candidate': None, 'confirmation': None}
         reader.open()
 
     def _heartbeat(self, observed, *, ready=False):
@@ -129,13 +130,14 @@ class USBPatientSessionWorker:
         caretaker, link, guards = self._authority(data)
         binding_path, binding = self._binding(run, link)
         engine = self.active['candidate']
+        confirmation = self.active['confirmation']
+        if not confirmation or confirmation['decision'] not in ('CALL_FOR_HELP', 'NO_RESPONSE'):
+            raise ValueError('usb_fall_confirmation_required')
         if (engine.patient_id != self.uid or len(engine.events) != 1
                 or engine.events[0].event_id != 'PFE_0001' or engine.events[0].status != 'POSSIBLE_FALL'):
             raise ValueError('usb_model_event_required')
         if pending.data.get('state') != 'streaming' or pending.data['monitoring']['status'] != 'ready':
             raise ValueError('usb_monitoring_not_ready')
-        if parse_operational_utc(pending.data['monitoring']['readyAt'], field='readyAt') <= self.clock.now() - MONITORING_WINDOW:
-            raise ValueError('usb_monitoring_expired')
         # Durable no-retry boundary before processor/journal work.
         _GuardedStorage(self.storage, {**guards, preparation_path(self.uid): job, binding_path: binding}).commit([
             WriteOp(self.run_path(run), {**pending.data, 'state': 'publishing'}, expected_version=pending.version)])
@@ -145,7 +147,8 @@ class USBPatientSessionWorker:
         })
         manifest = prepare_shared_run(guarded, uid=caretaker, patient_uid=self.uid, clock=self.clock,
             state_root=self.root, run_id=run, locked_monitoring=True, expected_link=link,
-            expected_binding=binding.data, app_prepared=True, engine_for_patient=lambda owner: engine)
+            expected_binding=binding.data, app_prepared=True, engine_for_patient=lambda owner: engine,
+            confirmation=confirmation)
         if manifest['fallDocumentId'] != reserved_incident(run):
             raise ValueError('usb_reserved_incident_mismatch')
         reader = self.active['reader']
@@ -158,10 +161,10 @@ class USBPatientSessionWorker:
                 'transport': getattr(reader, 'transport_kind', 'usb_serial'), 'session': reader.session,
                 'samples': reader.input.parser.count, 'packetsSha256': reader.hash.hexdigest(),
                 'quality': reader.quality, 'configuration': reader.configuration,
-                'response': 'scripted_call_for_help', 'delivery': 'fake'}, require_absent=True),
+                'response': confirmation['decision'], 'delivery': 'fake'}, require_absent=True),
             WriteOp(workflow.path, {**saved.data, 'monitoring': pending.data['monitoring']}, expected_version=saved.version),
         ])
-        workflow.trigger_monitoring_fall()
+        workflow.trigger_monitoring_fall(confirmed_detection_at=confirmation['detectedAt'])
         guarded.check()
         latest = self.storage.get(self.run_path(run))
         fresh_job = self.storage.get(preparation_path(self.uid))
@@ -174,12 +177,81 @@ class USBPatientSessionWorker:
             WriteOp(self.run_path(run), {**latest.data, 'state': 'released'}, expected_version=latest.version)])
         self.close()  # Completed event/history remains; never resume this acquisition.
 
+    def _offer_confirmation(self, job):
+        run = job.data['runId']
+        path = self.run_path(run)
+        detected = self.clock.now()
+        prompt = {'id': uuid.uuid4().hex, 'detectedAt': format_alert_created_at(detected),
+                  'deadlineAt': format_alert_created_at(detected + FALL_CONFIRMATION_WINDOW)}
+        for _ in range(3):
+            current_job = self.storage.get(preparation_path(self.uid))
+            if current_job is None or current_job.data != job.data:
+                raise ValueError('usb_session_changed')
+            _, link, guards = self._authority(current_job.data)
+            binding_path, binding = self._binding(run, link)
+            pending = self.storage.get(path)
+            monitoring = pending.data['monitoring']
+            if (pending.data['state'] != 'streaming' or monitoring['status'] != 'ready'
+                    or detected >= parse_operational_utc(monitoring['readyAt'], field='readyAt') + MONITORING_WINDOW
+                    or pending.data.get('fallConfirmation') is not None):
+                raise ValueError('usb_monitoring_not_ready')
+            try:
+                _GuardedStorage(self.storage, {**guards, binding_path: binding,
+                                              preparation_path(self.uid): current_job}).commit([
+                    WriteOp(path, {**pending.data, 'fallConfirmation': prompt}, expected_version=pending.version)])
+                return
+            except (PreconditionFailed, HospitalDemoRefused):
+                continue
+        raise ValueError('usb_fall_confirmation_conflict')
+
+    def _update_confirmation(self, pending):
+        if self.active['candidate'] is None or self.active['confirmation'] is not None:
+            return
+        prompt = pending.data['fallConfirmation']
+        decision = prompt.get('decision')
+        if decision == 'IM_OK':
+            path = self.run_path(self.active['run'])
+            try:
+                self.storage.commit([WriteOp(path, {**pending.data, 'fallConfirmation': None},
+                                             expected_version=pending.version)])
+            except PreconditionFailed:
+                return
+            # Keep the stream and warmed TFLite runners. Clear the dismissed
+            # window/aggregation so the next fall is a separate candidate.
+            pipeline = self.active['pipeline']
+            previous = pipeline.prepared.bridge
+            engine = EFRPSPatientDecisionEngine(self.uid)
+            pipeline.preprocessor.reset()
+            pipeline.prepared.bridge = ModelOutputBridge(engine, contract=previous.contract, mode=previous.mode)
+            self.active.update(engine=engine, candidate=None)
+        else:
+            deadline = parse_operational_utc(prompt['deadlineAt'], field='deadlineAt')
+            if decision is None and self.clock.now() >= deadline:
+                try:
+                    self.storage.commit([WriteOp(self.run_path(self.active['run']),
+                        {**pending.data, 'fallConfirmation': {**prompt, 'decision': 'NO_RESPONSE'}},
+                        expected_version=pending.version)])
+                except PreconditionFailed:
+                    return  # An in-flight patient response or health update won this version.
+                decision = 'NO_RESPONSE'
+            if decision in ('CALL_FOR_HELP', 'NO_RESPONSE'):
+                self.active['confirmation'] = {
+                    'decision': decision,
+                    'detectedAt': parse_operational_utc(prompt['detectedAt'], field='detectedAt'),
+                    'respondedAt': parse_operational_utc(prompt['respondedAt'], field='respondedAt')
+                    if decision == 'CALL_FOR_HELP' else None,
+                }
+
     def _pump(self, observed, pending):
         reader = self.active['reader']
         monitoring = pending.data['monitoring']
-        if (monitoring.get('readyAt') and parse_operational_utc(monitoring['readyAt'], field='readyAt')
+        self._update_confirmation(pending)
+        if (self.active['candidate'] is None and monitoring.get('readyAt')
+                and parse_operational_utc(monitoring['readyAt'], field='readyAt')
                 <= self.clock.now() - MONITORING_WINDOW):
             raise ValueError('usb_monitoring_expired')
+        if self.active['confirmation'] is not None and reader.input.parser.last_us - reader.input.parser.first_us >= 2000000:
+            reader.request_stop()
         for _ in range(self.pump_frames):
             frame = reader.poll()
             if reader.completed:
@@ -195,13 +267,18 @@ class USBPatientSessionWorker:
             elapsed_us = parser.last_us - parser.first_us
             if monitoring['status'] != 'ready' and elapsed_us >= PREPARATION_WINDOW.total_seconds() * 1000000:
                 raise ValueError('usb_preparation_expired')
-            if elapsed_us >= MAX_ACQUISITION_WINDOW.total_seconds() * 1000000:
+            max_window = MAX_ACQUISITION_WINDOW
+            if self.active['candidate'] is not None:
+                max_window += FALL_CONFIRMATION_WINDOW
+            if elapsed_us >= max_window.total_seconds() * 1000000:
                 raise ValueError('usb_session_duration_exceeded')
             if monitoring['status'] == 'ready' and self.active['candidate'] is None:
                 self.active['pipeline'].process(*frame)
                 if self.active['engine'].events:
                     self.active['candidate'] = EFRPSPatientDecisionEngine.from_state(self.active['engine'].export_state())
-            if self.active['candidate'] is not None and parser.last_us - parser.first_us >= 2000000:
+                    self._offer_confirmation(observed)
+                    break
+            if self.active['confirmation'] is not None and elapsed_us >= 2000000:
                 reader.request_stop()
         current = self.storage.get(preparation_path(self.uid))
         self._authority(current.data)

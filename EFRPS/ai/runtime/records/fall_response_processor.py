@@ -807,6 +807,7 @@ class FallResponseProcessor:
         fall_document_id: str,
         engine_state: Mapping[str, Any],
         response_window: timedelta | None = None,
+        armed_at: datetime | None = None,
     ) -> FallResponseWorkflow:
         patient_id = require_safe_patient_id(patient_id)
         fall_document_id = require_safe_document_id(
@@ -816,6 +817,9 @@ class FallResponseProcessor:
             self._require_active_profile(patient_id)
             self._resume_outstanding_unlocked(patient_id)
             window = require_response_window(response_window)
+            now = self.clock.now()
+            if armed_at is not None and (armed_at.tzinfo is None or armed_at > now):
+                raise PublicationValidationError('Invalid processor arm time.')
             path = fall_path(patient_id, fall_document_id)
             stored = self.storage.get(path)
             if stored is None:
@@ -863,7 +867,7 @@ class FallResponseProcessor:
                     'Patient engine version conflict while arming; retry.'
                 )
 
-            armed_at = self.clock.now()
+            armed_at = self.clock.now() if armed_at is None else armed_at
             deadline_at = armed_at + window
             workflow = FallResponseWorkflow(
                 version=WORKFLOW_VERSION,

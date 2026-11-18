@@ -26,7 +26,7 @@ from ai.runtime.records.caretaker_emergency_alert_push import (
     verify_matching_stored_alert,
 )
 from ai.runtime.records.emulator_storage import EmulatorFirestoreStorage
-from ai.runtime.records.fall_response import OUTCOME_APPLIED, SystemUtcClock
+from ai.runtime.records.fall_response import OUTCOME_APPLIED, OUTCOME_TIMEOUT_APPLIED, SystemUtcClock
 from ai.runtime.records.fall_response_processor import FallResponseProcessor, seed_patient_command
 from ai.runtime.records.fcm_emergency_alert_transport import dispatch_fcm_emergency_alerts
 from ai.runtime.records.fcm_http_v1 import (
@@ -83,7 +83,7 @@ def _synthetic_engine(patient, run_id):
 
 
 def prepare_fixture(storage, *, uid, clock, state_root=STATE_ROOT, run_id=None, engine_for_patient=None,
-                    patient_uid=None):
+                    patient_uid=None, confirmation=None):
     uid = require_caretaker_uid(uid)
     if patient_uid is None:
         _single_registration(storage, uid)
@@ -134,14 +134,22 @@ def prepare_fixture(storage, *, uid, clock, state_root=STATE_ROOT, run_id=None, 
         profile_lookup=lambda owner: (None if (doc := storage.get(f'users/{owner}')) is None else doc.data),
         clock=clock,
     )
+    from ai.runtime.records.usb_monitoring_session import FALL_CONFIRMATION_WINDOW
     processor.arm(patient_id=patient, fall_document_id=projected.document_id,
-                  engine_state=engine.export_state(), response_window=timedelta(seconds=30))
-    command = f'cmd_{run_id}'
-    seed_patient_command(storage, patient_id=patient, command_id=command,
-                         fall_document_id=projected.document_id, action='CALL_FOR_HELP',
-                         submitted_at=clock.now())
-    result = processor.process_command(patient_id=patient, command_id=command)
-    if result.outcome != OUTCOME_APPLIED:
+                  engine_state=engine.export_state(),
+                  response_window=FALL_CONFIRMATION_WINDOW if confirmation else timedelta(seconds=30),
+                  armed_at=confirmation['detectedAt'] if confirmation else None)
+    if confirmation and confirmation['decision'] == 'NO_RESPONSE':
+        result = processor.process_timeout(patient_id=patient, fall_document_id=projected.document_id)
+        expected_outcome = OUTCOME_TIMEOUT_APPLIED
+    else:
+        command = f'cmd_{run_id}'
+        seed_patient_command(storage, patient_id=patient, command_id=command,
+                             fall_document_id=projected.document_id, action='CALL_FOR_HELP',
+                             submitted_at=confirmation['respondedAt'] if confirmation else clock.now())
+        result = processor.process_command(patient_id=patient, command_id=command)
+        expected_outcome = OUTCOME_APPLIED
+    if result.outcome != expected_outcome:
         raise DemoRefused('demo_not_ready')
     manifest = {'schemaVersion': 1, 'runId': run_id, 'caretakerUid': uid,
                 'patientId': patient, 'linkId': link, 'fallDocumentId': projected.document_id,

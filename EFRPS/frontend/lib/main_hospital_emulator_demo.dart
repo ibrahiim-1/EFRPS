@@ -118,6 +118,43 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
   final _locationResults = <(String, String), Map<String, Object?>>{};
   int _requestVersion = 0;
   late final Timer _refresh;
+  Timer? _fallCountdown;
+  final Stopwatch _fallClock = Stopwatch();
+  int _fallDeadlineMs = 0;
+  String? _confirmationId;
+
+  int get _fallSeconds =>
+      ((_fallDeadlineMs - _fallClock.elapsedMilliseconds).clamp(0, 20000) /
+              1000)
+          .ceil();
+
+  void _updateFallCountdown(_FallPrompt? prompt, Duration requestElapsed) {
+    _fallCountdown?.cancel();
+    if (prompt == null) {
+      _confirmationId = null;
+      _fallClock.stop();
+      return;
+    }
+    final remaining = (prompt.remainingMs - requestElapsed.inMilliseconds)
+        .clamp(0, 20000);
+    if (_confirmationId != prompt.id) {
+      _confirmationId = prompt.id;
+      _fallClock
+        ..reset()
+        ..start();
+      _fallDeadlineMs = remaining;
+    } else if (_fallClock.elapsedMilliseconds + remaining < _fallDeadlineMs) {
+      _fallDeadlineMs = _fallClock.elapsedMilliseconds + remaining;
+    }
+    _fallCountdown = Timer.periodic(const Duration(milliseconds: 200), (timer) {
+      if (!mounted || _incident?.fallPrompt == null) {
+        timer.cancel();
+        return;
+      }
+      setState(() {});
+      if (_fallSeconds == 0) timer.cancel();
+    });
+  }
 
   @override
   void initState() {
@@ -134,6 +171,7 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
   @override
   void dispose() {
     _refresh.cancel();
+    _fallCountdown?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -231,12 +269,15 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
   Future<void> _request({
     String? actor,
     String action = 'view',
+    String? fallDecision,
     bool quiet = false,
   }) async {
     if (!widget.active || _busy || (quiet && _refreshing)) return;
     if (quiet && _handoffRecorded) return;
     final incident = _incident;
     final runId = incident?.runId;
+    final prompt = incident?.fallPrompt;
+    if (fallDecision != null && (prompt == null || _fallSeconds == 0)) return;
     if (action != 'view' && runId == null) return;
     if (action == 'location' && !_canRequestLocation) return;
     if (quiet) {
@@ -256,6 +297,7 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
     _Incident? result;
     String? error;
     bool handedOff = false;
+    final started = Stopwatch()..start();
     try {
       Map<String, Object?>? location;
       if (action == 'location' && incident != null) {
@@ -281,6 +323,10 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
         'actor': requestedActor,
         if (action != 'view') 'runId': runId,
         'location': ?location,
+        if (fallDecision != null) ...{
+          'decision': fallDecision,
+          'confirmationId': prompt!.id,
+        },
       });
       if (!response.redirected && response.statusCode == 200) {
         result = _Incident.decode(response.bodyBytes);
@@ -321,6 +367,7 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
     if (!mounted || version != _requestVersion) return;
     setState(() {
       _incident = result;
+      _updateFallCountdown(result?.fallPrompt, started.elapsed);
       if (result?.locationStatus != null) _showPatient = true;
       if (result != null) {
         final options = result.hospitalOptions;
@@ -418,6 +465,7 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
         const [
           'timeout',
           'locked_phone',
+          'foreground_phone',
         ].contains(incident.monitoringLocationSource);
     final unanswered =
         emergency &&
@@ -452,6 +500,38 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
       children: [
         if (widget.dashboardHeader != null) widget.dashboardHeader!,
         if (_busy) const LinearProgressIndicator(),
+        if (incident?.fallPrompt != null)
+          _dashboardPanel(
+            context,
+            title: 'Possible fall detected',
+            icon: Icons.warning_amber_rounded,
+            attention: true,
+            children: [
+              Text(
+                _fallSeconds > 0
+                    ? 'Are you okay? Respond in $_fallSeconds seconds.'
+                    : 'Time is up. Checking the emergency status…',
+              ),
+              OutlinedButton(
+                onPressed: _busy || _fallSeconds == 0
+                    ? null
+                    : () => _request(
+                        action: 'respond_to_fall',
+                        fallDecision: 'IM_OK',
+                      ),
+                child: const Text('I am okay'),
+              ),
+              FilledButton(
+                onPressed: _busy || _fallSeconds == 0
+                    ? null
+                    : () => _request(
+                        action: 'respond_to_fall',
+                        fallDecision: 'CALL_FOR_HELP',
+                      ),
+                child: const Text('Call for emergency'),
+              ),
+            ],
+          ),
         _dashboardPanel(
           context,
           title: title,
@@ -556,7 +636,7 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
             ],
           ),
         if (incident != null && incident.monitoringStatus != null) ...[
-          if (!emergency && !ended)
+          if (!emergency && !ended && incident.fallPrompt == null)
             FilledButton.icon(
               onPressed: _startingMonitoring
                   ? null
@@ -1050,6 +1130,25 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
   }
 }
 
+class _FallPrompt {
+  const _FallPrompt(this.id, this.remainingMs);
+
+  factory _FallPrompt.decode(Object? value) {
+    if (value is! Map ||
+        value['id'] is! String ||
+        !RegExp(r'^[0-9a-f]{32}$').hasMatch(value['id'] as String) ||
+        value['remainingMs'] is! int ||
+        (value['remainingMs'] as int) < 1 ||
+        (value['remainingMs'] as int) > 20000) {
+      throw const FormatException('Invalid fall confirmation');
+    }
+    return _FallPrompt(value['id'] as String, value['remainingMs'] as int);
+  }
+
+  final String id;
+  final int remainingMs;
+}
+
 class _Incident {
   const _Incident({
     required this.runId,
@@ -1072,6 +1171,7 @@ class _Incident {
     required this.monitoringSessionExpired,
     required this.patientLocation,
     required this.locationReceivedAt,
+    required this.fallPrompt,
   });
 
   static _Incident decode(List<int> bytes) {
@@ -1134,6 +1234,9 @@ class _Incident {
       monitoringSessionExpired: body['monitoringSessionExpired'] == true,
       patientLocation: body['patientLocation'] as Map<String, dynamic>?,
       locationReceivedAt: body['locationReceivedAt'] as String?,
+      fallPrompt: body['fallConfirmation'] == null
+          ? null
+          : _FallPrompt.decode(body['fallConfirmation']),
     );
   }
 
@@ -1157,6 +1260,7 @@ class _Incident {
   final bool monitoringSessionExpired;
   final Map<String, dynamic>? patientLocation;
   final String? locationReceivedAt;
+  final _FallPrompt? fallPrompt;
 }
 
 class _HospitalResponse {
