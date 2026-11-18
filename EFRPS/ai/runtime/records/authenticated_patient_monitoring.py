@@ -110,9 +110,22 @@ class AuthenticatedPatientMonitoring:
             guards[path] = binding
             guarded = _GuardedStorage(self.storage, guards)
             # Physical-source modes reserve monitoring without inventing a fall.
-            from .usb_monitoring_session import SENSOR_SOURCES, pending_usb_view
+            from .usb_monitoring_session import SENSOR_SOURCES, pending_usb_view, sensor_path
             job_path = f'patientSessionPreparations/{uid}'
             job = self.storage.get(job_path)
+            if job is not None and job.data.get('eventSource') in SENSOR_SOURCES:
+                # Publication spans several durable writes. A partially-created
+                # case is not yet a readable incident, nor a loss of authority.
+                sensor = self.storage.get(sensor_path(job.data['eventSource'], run))
+                if sensor is not None and sensor.data.get('state') == 'publishing':
+                    if (job.data.get('ownerUid') != uid or job.data.get('runId') != run or job.data.get('linkId') != link
+                            or job.data.get('caretakerUid') != caretaker or job.data.get('delivery') != 'fake'
+                            or sensor.data.get('ownerUid') != uid or sensor.data.get('runId') != run
+                            or sensor.data.get('linkId') != link
+                            or not worker_is_ready(self.storage, uid, run, link, self.clock())):
+                        raise HospitalDemoRefused('session_worker_unavailable', 409)
+                    guarded.check()
+                    raise HospitalDemoRefused('sensor_publication_pending', 503)
             if job is not None and job.data.get('eventSource') in SENSOR_SOURCES and self.storage.get(f'hospitalDemoRuns/{run}') is None:
                 if job.data.get('delivery') != 'fake' or job.data.get('caretakerUid') != caretaker:
                     raise HospitalDemoRefused('access_denied', 403)

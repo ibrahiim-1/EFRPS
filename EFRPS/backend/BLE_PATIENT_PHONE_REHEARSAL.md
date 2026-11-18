@@ -6,14 +6,85 @@ no actual notification or inbox mail is expected. Keep enclosure fixing unchange
 No person fall. Agent has NOT installed the APK, started services, read keys,
 opened Bluetooth or performed the phone/model test.
 
-Current recovery APK: frontend/build/app/outputs/flutter-apk/app-presentation-ble-recovery-debug.apk
+Previous recovery APK: frontend/build/app/outputs/flutter-apk/app-presentation-ble-recovery-debug.apk
 (166606289 bytes; SHA256
 4e67c479e2715ff1a311cd02dd2d85ecab78004d0ffe102b5cadbe63bc870e0e).
 Built from the presentation entry/normal debug flags with existing locked tools;
 prior named presentation APK preserved. Package com.example.efrps_mobile,
 versionCode 1/versionName 1.0.0. APKs stay outside Git.
 
-## Current recovery: separate preparation timer — 2026-11-17
+## Current recovery: incident location and publication handoff — 2026-11-18
+
+User confirmed Location = Allow only while using the app, Precise ON, and a
+locked phone with monitoring notification during the failed-location event.
+Two code defects were identified; the earlier physical run has no HTTP/provider
+trace, so their exact contribution to that particular timeout is not proven:
+
+- While a sensor worker is publishing, the old API could expose a missing or
+  partially-created incident as 409/403. The native service treats these codes
+  as lost authority and stops. The API now returns 503 sensor_publication_pending
+  for the exact authorized, fresh, fake sensor session while publishing, before
+  reading a partial case. Existing bounded native polling retries 503. Wrong
+  owner/run/link and stale workers still refuse; no incident/location is invented.
+- A one-shot Android current-location callback can return a pre-incident cached
+  fix. Rejecting that fix ended the old request immediately. Incident requests
+  now subscribe to provider updates for at most the existing 12 seconds, ignore
+  pre-incident/invalid fixes, and stop all listeners on success, timeout or cancel.
+  The monotonic incident boundary, 30-second freshness ceiling, permission checks
+  and locked-screen submission gate remain. Readiness retains its existing path.
+
+The expired location-unavailable incident also blocked subsequent preparation.
+The UI now offers explicit Prepare next demo session only once expired and
+unassigned/unacknowledged; the backend additionally requires no active routing.
+The old incident/history/attempts are preserved. Status polling never renews it.
+Fake delivery and all mount, bias, timing and model gates are unchanged.
+
+Focused evidence: ONE offline BLE policy/real-TFLite/shared-flow integration
+passed in 14.211 s, including polling before and after partial case creation,
+wrong-owner/run denials, exact packet quality, fake push/email and Hospital/history
+matching. One focused backend recovery test passed in 0.222 s; two targeted
+Flutter recovery widgets passed. Initial recovery tests exposed an absent dispatch
+field and a test tap before scrolling settled; corrected runs passed. Native
+location code compiled in the presentation APK. Fresh GPS callbacks and physical
+locked-phone recovery are still manual checks, not automated passes. No real
+notification/email, emulator mutation, radio or credential access by the agent.
+
+Android references: [foreground location service restrictions](https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start)
+and [LocationManager current fix/update APIs](https://developer.android.com/reference/android/location/LocationManager).
+The service starts from the visible Patient screen; no Always-allow permission
+or background auto-start is added by this fix.
+
+Operator steps (phone UI remains manual):
+
+1. Stop monitoring in the phone app before installing the new APK over the
+   existing app; do not uninstall or clear data.
+2. Restart CMD 3 with its existing authenticated_hospital command so the new
+   API/recovery code loads. Keep the saved emulator running. Keep the BLE worker
+   fake; if restarting it, enter only the current private board code in its prompt.
+3. Restore/check adb reverse tcp:18275 tcp:18275 after any phone cable reconnect.
+4. Patient -> Refresh dashboard -> Prepare next demo session once -> ready ->
+   Start monitoring with Location ON -> lock. Use a fresh run, not the expired
+   incident. Move the enclosed box as previously described, without a person fall.
+5. Verify locationStatus=captured and Hospital assignment before acknowledgement;
+   then acknowledge the assigned Hospital within its 60-second offer and save
+   Preparing/Dispatched. Fake accepted attempts are not real message receipts.
+
+Final APK: `frontend/build/app/outputs/flutter-apk/app-presentation-ble-location-recovery-debug.apk`
+(166607298 bytes, SHA256
+`f279a38ed2ee56f0293b67de97894f7fb8336db077903ace25eeba151e1dfae9`).
+Final presentation build passed in 12.4 s after the recovery UI change; the
+earlier native-only build passed in 36.3 s and is not the final install target.
+Prior named APKs are preserved. Package/version remains com.example.efrps_mobile,
+1/1.0.0. APKs are ignored and not committed. Install in CMD 2 from EFRPS:
+
+```cmd
+"C:\Users\muham\AppData\Local\Android\Sdk\platform-tools\adb.exe" -s R5CRC06R39Y install -r "frontend\build\app\outputs\flutter-apk\app-presentation-ble-location-recovery-debug.apk"
+```
+
+After Success, restart CMD 3 using the exact existing authenticated backend
+command below (Ctrl+C, rerun). The unchanged worker command remains --fake-delivery.
+
+## Previous recovery: separate preparation timer — 2026-11-17
 
 ### Physical BLE model publication; Hospital location boundary — 2026-11-17
 
@@ -163,7 +234,7 @@ R5CRC06R39Y ke saamne device ho; unauthorized ho to phone par allow karo.
 Device listed na ho to installation run mat karo. Phir:
 
 ```cmd
-"%EFRPS_ADB%" -s R5CRC06R39Y install -r "frontend\build\app\outputs\flutter-apk\app-presentation-ble-recovery-debug.apk"
+"%EFRPS_ADB%" -s R5CRC06R39Y install -r "frontend\build\app\outputs\flutter-apk\app-presentation-ble-location-recovery-debug.apk"
 ```
 
 Expected Success. App khol kar Demo menu check karo; session/backend checks

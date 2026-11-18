@@ -403,6 +403,7 @@ class _DashboardClient extends _PreparationClient {
   bool locationAvailable = true;
   bool expired = false;
   bool exhausted = false;
+  bool unlocated = false;
   String response = 'dispatched';
   Completer<HospitalAccessReply>? viewPending;
   @override
@@ -429,6 +430,15 @@ class _DashboardClient extends _PreparationClient {
       ],
       if (exhausted) ...{
         'dispatchStatus': 'no_hospital_accepted',
+        'assignedHospital': null,
+        'acknowledgedAt': null,
+        'preparingAt': null,
+        'dispatchedAt': null,
+      },
+      if (unlocated) ...{
+        'locationStatus': 'unavailable',
+        'monitoringLocationSource': 'timeout',
+        'dispatchStatus': 'waiting_for_location',
         'assignedHospital': null,
         'acknowledgedAt': null,
         'preparingAt': null,
@@ -1029,6 +1039,52 @@ class _HistoryClient extends _PatientClient {
 }
 
 void main() {
+  testWidgets('expired unlocated incident offers explicit recovery only', (
+    tester,
+  ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final h = _Harness(AccountRole.patient);
+    final client = _DashboardClient()
+      ..monitoring = 'triggered'
+      ..unlocated = true;
+    addTearDown(h.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AuthenticatedPatientMonitoringPage(
+          scope: PatientMonitoringSession.borrow(h.scope),
+          client: client,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Prepare next demo session'), findsNothing);
+    client.expired = true;
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Session ended without incident location'),
+      findsOneWidget,
+    );
+    expect(
+      client.calls.where((body) => body['action'] == 'prepare_next_session'),
+      isEmpty,
+    );
+    await tester.scrollUntilVisible(
+      find.text('Prepare next demo session'),
+      150,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Prepare next demo session'));
+    await tester.pumpAndSettle();
+    expect(
+      client.calls
+          .where((body) => body['action'] == 'prepare_next_session')
+          .single,
+      {'action': 'prepare_next_session', 'runId': _run},
+    );
+  });
+
   testWidgets(
     'expired unanswered demo offers explicit next session without closing the old emergency',
     (tester) async {

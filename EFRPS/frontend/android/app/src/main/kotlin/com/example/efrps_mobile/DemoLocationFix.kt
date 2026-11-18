@@ -6,7 +6,9 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.location.Location
+import android.location.LocationListener
 import android.location.LocationManager
+import android.os.Bundle
 import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
@@ -51,6 +53,36 @@ internal class DemoLocationFix(private val context: Context) {
             val signal = CancellationSignal()
             activeFixes.add(signal)
             try {
+                if (minElapsedRealtimeNanos > 0L) {
+                    // A one-shot getCurrentLocation may immediately return a
+                    // cached pre-incident fix. Keep listening for a NEW fix
+                    // within the same 12-second bound instead of ending early.
+                    val listener = object : LocationListener {
+                        override fun onLocationChanged(fix: Location) {
+                            if (!activeFixes.contains(signal)) return
+                            val ageNanos = SystemClock.elapsedRealtimeNanos() - fix.elapsedRealtimeNanos
+                            if (fix.hasAccuracy() && fix.accuracy.isFinite() && fix.accuracy >= 0 &&
+                                ageNanos in 0..30_000_000_000L &&
+                                fix.elapsedRealtimeNanos >= minElapsedRealtimeNanos &&
+                                fix.latitude.isFinite() && fix.latitude in -90.0..90.0 &&
+                                fix.longitude.isFinite() && fix.longitude in -180.0..180.0
+                            ) finish("captured", fix)
+                        }
+                        override fun onProviderDisabled(provider: String) {
+                            if (activeFixes.remove(signal)) {
+                                signal.cancel()
+                                remaining--
+                                if (remaining == 0) finish("unavailable")
+                            }
+                        }
+                        override fun onProviderEnabled(provider: String) {}
+                        @Deprecated("Legacy Android callback")
+                        override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+                    }
+                    signal.setOnCancelListener { runCatching { manager.removeUpdates(listener) } }
+                    manager.requestLocationUpdates(provider, 1_000L, 0f, listener, Looper.getMainLooper())
+                    continue
+                }
                 LocationManagerCompat.getCurrentLocation(manager, provider, signal, mainExecutor) { fix ->
                     if (activeFixes.remove(signal)) {
                         remaining--
@@ -68,9 +100,11 @@ internal class DemoLocationFix(private val context: Context) {
                 }
             } catch (_: IllegalArgumentException) {
                 activeFixes.remove(signal)
+                signal.cancel()
                 remaining--
             } catch (_: SecurityException) {
                 activeFixes.remove(signal)
+                signal.cancel()
                 remaining--
             }
         }
@@ -93,7 +127,8 @@ internal class DemoLocationFix(private val context: Context) {
     fun cancel() {
         onResult = null
         handler.removeCallbacks(timeout)
-        activeFixes.forEach { it.cancel() }
+        val cancelled = activeFixes.toList()
         activeFixes.clear()
+        cancelled.forEach { it.cancel() }
     }
 }

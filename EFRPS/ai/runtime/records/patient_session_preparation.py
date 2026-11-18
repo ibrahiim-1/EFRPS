@@ -55,6 +55,15 @@ def _unanswered_routing_finished(state):
     return all(candidate in excluded for candidate in dispatch['candidates'])
 
 
+def _unlocated_routing_finished(state):
+    """No route was possible; caller must also require the armed window expired."""
+    return (state.get('patientLocation', {}).get('status') in ('unavailable', 'permission_denied')
+            and state.get('monitoring', {}).get('locationSource') in ('timeout', 'locked_phone')
+            and state.get('dispatch') in (None, {})
+            and all(state.get(key) is None for key in
+                    ('assignedHospital', 'acknowledgedAt', 'preparingAt', 'dispatchedAt')))
+
+
 class PatientSessionPreparation:
     def __init__(self, storage, *, clock):
         self.storage, self.clock = storage, clock
@@ -94,7 +103,8 @@ class PatientSessionPreparation:
                     monitoring = old.data.get('monitoring', {})
                     expired = (monitoring.get('status') in ('ready', 'triggered') and parse_operational_utc(
                         monitoring.get('readyAt'), field='readyAt') <= self.clock() - timedelta(minutes=3))
-                    ended = expired and (monitoring['status'] == 'ready' or _unanswered_routing_finished(old.data))
+                    ended = expired and (monitoring['status'] == 'ready' or
+                        _unanswered_routing_finished(old.data) or _unlocated_routing_finished(old.data))
                     if not ended and old.data.get('dispatchedAt') is None:
                         raise HospitalDemoRefused('current_session_not_finished', 409)
                     renewal = [WriteOp(old_path, {'monitoring': monitoring, 'dispatchedAt': old.data.get('dispatchedAt')},

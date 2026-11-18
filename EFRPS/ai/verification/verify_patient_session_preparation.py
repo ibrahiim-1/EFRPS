@@ -147,6 +147,33 @@ class SessionPreparationTests(unittest.TestCase):
         self.assertEqual(self.call('read_history', fallDocumentId=incident)[1]['result']['fallDocumentId'], incident)
         self.assertEqual(len(self.storage.list_documents(f'patients/{P}/fallEvents')), 2)
 
+    def test_expired_unlocated_renewal_preserves_case_and_requires_no_active_route(self):
+        run = self.call()[1]['result']['runId']
+        self.worker.tick()
+        self.assertEqual(self.call('monitoring_ready', runId=run, location=fixture.FIX)[0], 200)
+        workflow = fixture.stored_run_workflow(self.storage, run, clock=self.clock.now)
+        workflow.trigger_monitoring_fall()
+        self.clock.advance(timedelta(seconds=46))
+        self.worker.tick()
+        self.assertEqual(self.call('prepare_next_session', runId=run)[0], 409)
+        self.clock.advance(timedelta(seconds=135))
+        self.worker.tick()
+        path = f'hospitalDemoRuns/{run}'
+        original = self.storage.get(path).data
+        self.assertEqual(original['patientLocation']['status'], 'unavailable')
+        for change in ({'assignedHospital': 'hreg-active'}, {'acknowledgedAt': self.clock.now().isoformat()},
+                       {'dispatch': {'deadline': self.clock.now().isoformat()}},
+                       {'patientLocation': {'status': 'pending'}}):
+            self.f.put(path, {**original, **change})
+            self.assertEqual(self.call('prepare_next_session', runId=run)[0], 409)
+        self.f.put(path, original)
+        before = self.storage.snapshot()
+        self.assertEqual(self.call()[1]['result']['runId'], run)
+        self.assertEqual(self.call('prepare_next_session', runId=run)[0], 200)
+        self.assertNotEqual(self.job()['runId'], run)
+        for key, data in before.items():
+            if key != preparation_path(P): self.assertEqual(self.storage.snapshot()[key], data)
+
     def test_unanswered_renewal_refuses_active_offers_responses_unexpired_wrong_owner_link_and_races(self):
         run, _ = self.exhausted_run()
         path = f'hospitalDemoRuns/{run}'

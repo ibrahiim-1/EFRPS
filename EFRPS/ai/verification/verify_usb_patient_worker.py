@@ -222,9 +222,25 @@ class USBWorkerRehearsal(unittest.TestCase):
             live._heartbeat(storage.get(f'patientSessionPreparations/{P}'))
         storage.fail_before_commit = concurrent_heartbeat
         self.assertEqual(base.call('monitoring_ready', runId=run, location=fixture.fixture.FIX)[0], 200)
-        for _ in range(1000):
-            live.tick()
-            if storage.get(self.run_path(run)).data['state'] == 'released' or base.job()['status'] == 'failed': break
+        from ai.verification import usb_patient_session_worker as worker_module
+        original_prepare = worker_module.prepare_shared_run
+        publication_checks = []
+        def during_publication(*args, **kwargs):
+            # Native service must keep polling across both halves of publication,
+            # never interpret a transient 409/403 as permanently revoked access.
+            for phase in ('before_case', 'after_case'):
+                if phase == 'after_case': result = original_prepare(*args, **kwargs)
+                reply = base.call('view', runId=run)
+                self.assertEqual(reply, (503, {'error': 'sensor_publication_pending'}))
+                self.assertEqual(base.call('view', runId='f'*32)[0], 409)
+                self.assertEqual(base.call('view', uid=C, runId=run)[0], 403)
+                publication_checks.append(phase)
+            return result
+        with patch.object(worker_module, 'prepare_shared_run', side_effect=during_publication):
+            for _ in range(1000):
+                live.tick()
+                if storage.get(self.run_path(run)).data['state'] == 'released' or base.job()['status'] == 'failed': break
+        self.assertEqual(publication_checks, ['before_case', 'after_case'])
         self.assertEqual(base.job()['status'], 'ready', live.last_error)
         self.assertEqual(storage.get(self.run_path(run)).data['state'], 'released', live.last_error)
         proof = storage.get(f'{self.evidence_collection}/{run}').data

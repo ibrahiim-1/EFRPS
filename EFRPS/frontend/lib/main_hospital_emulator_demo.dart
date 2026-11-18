@@ -409,10 +409,20 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
         (incident.monitoringStatus == 'triggered' ||
             incident.monitoringStatus == null);
     final ended = incident?.monitoringSessionExpired == true && !emergency;
+    final unlocated =
+        incident != null &&
+        const [
+          'unavailable',
+          'permission_denied',
+        ].contains(incident.locationStatus) &&
+        const [
+          'timeout',
+          'locked_phone',
+        ].contains(incident.monitoringLocationSource);
     final unanswered =
         emergency &&
         incident.monitoringSessionExpired &&
-        incident.noHospitalAccepted &&
+        (incident.noHospitalAccepted || unlocated) &&
         incident.assignedHospital == null &&
         incident.acknowledgedAt == null &&
         incident.preparingAt == null &&
@@ -423,7 +433,9 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
     final title = incident == null
         ? (_busy ? 'Checking monitoring' : 'Monitoring unavailable')
         : unanswered
-        ? 'Session ended without Hospital acceptance'
+        ? (unlocated
+              ? 'Session ended without incident location'
+              : 'Session ended without Hospital acceptance')
         : emergency
         ? 'Emergency response active'
         : ended
@@ -456,7 +468,9 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
               incident == null
                   ? (_message ?? 'Checking current monitoring status.')
                   : unanswered
-                  ? 'No Hospital accepted this demo incident. You can prepare a new session; this incident stays in history.'
+                  ? (unlocated
+                        ? 'Current incident location was unavailable. You can prepare a new session; this incident stays in history.'
+                        : 'No Hospital accepted this demo incident. You can prepare a new session; this incident stays in history.')
                   : emergency
                   ? 'Your emergency is being tracked below.'
                   : ended
