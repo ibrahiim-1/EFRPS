@@ -59,12 +59,6 @@ verified in the emulator as `2026-11-18T18:52:57.641596Z`. No new incident
 was needed for this phone check. The evidence is the operator's report plus
 the preceding emulator reads. This checkpoint changes documentation only.
 
-The next physical check is charger power loss during a fresh fake BLE session.
-Keep the box still, verify it is streaming, unplug only ESP32 power and
-inspect whether the run stops without publishing an incident. Restore power
-and explicitly prepare a fresh run with the saved code. Verify streaming
-resumes under a new run ID, then stop the demo session.
-
 Open a separate CMD for the read-only listener and run:
 
 ```cmd
@@ -79,6 +73,22 @@ With the phone connected to the laptop, open Caretaker alerts, tap Load recent
 emergencies, and review the existing incident. Compare its ID, Hospital and
 dispatch time with Patient and Hospital. This uses the installed APK and the
 existing incident.
+
+## ESP32 charger power-cut recovery — 2026-11-19
+
+The operator reported that cutting ESP32 charger power during a streaming fake
+BLE session changed the original run to `sessionState=failed` with
+`incidentPublished=False`. After charger power was restored, a fresh preparation
+reached streaming under a different run ID without another pairing-code prompt.
+This verifies the observed fail-and-reprepare behavior with saved pairing in the
+demo setup. Run IDs and raw outputs were not supplied. The checkpoint records
+the operator's report and changes documentation only.
+
+Next, consolidate the confirmed startup order into a presentation checklist:
+saved Firestore, Patient/Hospital backend, saved-code fake BLE worker, read-only
+Caretaker backend, and both phone port mappings. Rehearse that startup order once
+and reopen the existing incident across the three roles. This will check that the
+demo can be set up reliably from its saved state.
 
 ## Physical BLE demo retest — 2026-11-18
 

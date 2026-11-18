@@ -19,10 +19,10 @@ Matching statistics alone do not establish independently measured charger power
 or full wearable/model readiness. Existing automated evidence is reused below;
 this documentation checkpoint does not rerun suites or rebuild firmware/APK.
 
-Next boundary: start CMD 4 with the same scoped mount evidence, --fake-delivery
-and --use-saved-pair-code; prepare a fresh Patient session. Listening alone is not
-Patient readiness. Charger-powered Patient streaming/model publication and fresh
-locked-phone incident location/Hospital dispatch remain unverified manual steps.
+The later [phone rehearsal](BLE_PATIENT_PHONE_REHEARSAL.md) records the
+charger-powered Patient flow and the operator-reported power-cut result. The
+original run failed without publishing an incident, and after power returned a
+new run streamed without another pairing-code prompt.
 
 ## Persistent charger pairing — 2026-11-18
 
