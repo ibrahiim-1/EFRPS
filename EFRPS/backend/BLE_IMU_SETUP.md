@@ -1,5 +1,81 @@
 # BLE sensor preview — easy Windows steps
 
+## Persistent charger pairing — 2026-11-18
+
+Revision 4 replaces per-boot RAM codes with one random per-device code in NVS
+(`efrps-ble` / `pair-v1`). It loads without rewriting on subsequent cold boots;
+failed/corrupt storage refuses BLE startup instead of silently changing identity.
+No code is printed automatically. USB-only `SHOW_PAIR` reveals it locally when
+disconnected and acquisition is idle. `ROTATE_PAIR` explicitly replaces it in
+that same idle state and requires saving the new code on the laptop. These
+commands use the Serial Monitor at 460800 baud / New Line. No source-code secret.
+
+Both preview and Patient worker accept mutually exclusive `--save-pair-code`
+and `--use-saved-pair-code`. Save prompts privately, validates format, and
+atomically saves/replaces only a Windows current-user DPAPI-encrypted,
+address-bound record at `%LOCALAPPDATA%\EFRPS\ble-pairing\<address-without-colons>.dpapi`.
+Save is explicit and reports board_auth_pending: correct board authorization is
+only established by subsequent successful BLE capture. Load never prompts or
+falls back to a code on missing/corrupt/mismatched records. Default without flags
+still prompts for a RAM-only laptop code. Check-setup and the model mount gate run
+before any saved-code access. No pairing data enters reports/proofs or Git.
+
+This retains the existing application token over trusted-proximity GATT; it is
+NOT encrypted BLE bonding or a production anti-replay security upgrade. NVS here
+is not encrypted flash. Anyone able to read firmware flash/local serial or sniff
+the existing unencrypted link is outside this bench security boundary. Do not
+reuse the code for any account. Current-user DPAPI protects the laptop copy at
+rest, not from processes already running as that user. Charger removes only the
+power cable to the laptop; model/backend still run there. Fresh session required
+after loss of power/connection; no automatic monitoring resume is added.
+
+Operator sequence (one step at a time):
+
+1. Stop phone monitoring and CMD 4 worker. Keep emulator/backend state. In Arduino
+   open the repository BLE sketch below, COM13 / ESP32C3 Dev Module / USB CDC On
+   Boot Enabled / Core Debug Level None. Upload revision 4 with normal NVS-preserving
+   settings (Erase All Flash disabled). No new APK is required for pairing.
+2. Serial Monitor 460800 / New Line: expect `BLE_READY revision=4 ... pairing=persistent`.
+   Send `SHOW_PAIR`, privately copy the code. Do not post it or a screenshot.
+3. From CMD in EFRPS, run this ONE initial still preview and enter that code at
+   the hidden prompt (actual code never goes in the command):
+
+   ```cmd
+   "C:\Users\muham\AppData\Local\Programs\Python\Python311\python.exe" -m ai.verification.stream_mpu6500_ble --address "14:63:93:93:D2:5E" --calibration "C:\Users\muham\AppData\Local\EFRPS\imu-captures\mpu6500-20261113-103736-975c0e78.calibration.json" --seconds 20 --save-pair-code
+   ```
+
+4. Only after preview_completed/timing_ok=True, disconnect ESP32 from laptop and
+   power its USB-C port from the genuine 5V-capable charger. Keep the enclosure
+   supported safely. Normal power cycling preserves NVS. A full flash erase,
+   rotation, different board/address or Windows user requires reprovisioning.
+5. Start the existing CMD 4 fake worker with the same patient/calibration/mount
+   evidence arguments and append `--use-saved-pair-code`. Expected
+   `ble_pairing=loaded windows_user_protected` then the fake-only listening line,
+   without a prompt. Prepare a fresh Patient session to establish the actual
+   charger-powered BLE connection. Missing file => reconnect USB, SHOW_PAIR,
+   and explicitly save again. Do not bypass mount evidence or change delivery.
+
+Automated milestone evidence: ONE integrated check passed in 16.884 s. Actual
+production C++ persistence policy executed with synthetic NVS via installed
+NDK/Node WASM (create, cold reload without rewrite, corruption/refusal, rotation,
+open/write/read failures). Actual Windows current-user DPAPI protected synthetic
+codes in a temporary test directory (save/load with no prompt, address binding,
+tamper refusal, failed-save preservation, explicit replacement). Each fresh
+reader in the existing synthetic GATT/real frozen TFLite/shared-flow rehearsal
+loaded that saved code: 408 packets, PFE_0001, fake push/email once, matching
+Hospital/history, disconnect/renewal and mount/device/bias/scope refusal passed.
+In-memory backend/fake auth and synthetic transport: no actual board, code,
+BLE radio, phone UI, live emulator mutation or real provider sends were used.
+Physical NVS cold boot, charger compatibility and radio capture remain manual.
+No unchanged suites or APK rebuild. Revision 4 firmware compiled successfully
+with the already installed ESP32 core 3.3.12 / ESP32C3 Dev Module / CDC enabled:
+662,815 program bytes, 19,808 global bytes. Initial sandbox compile saw a
+redirected empty Arduino directory and failed before compiling; using the
+installed environment passed without installing dependencies or uploading.
+
+References: [Espressif Preferences/NVS](https://docs.espressif.com/projects/arduino-esp32/en/latest/api/preferences.html),
+[Microsoft current-user DPAPI](https://learn.microsoft.com/en-us/windows/win32/seccrypto/example-c-program-using-cryptprotectdata).
+
 ## Evidence-bound BLE bench model policy implemented — 2026-11-16
 
 The physical combined result below now has a separate reviewed BLE bench policy
@@ -178,13 +254,14 @@ Upload ke baad Serial Monitor: 460800 baud, New Line. Agar output na aaye,
 RST ek baar dabao. Expected:
 
 ```text
-BLE_READY revision=3 name=EFRPS-IMU preview_only model_ready=False
-PAIR_CODE <current per-boot private code>
+BLE_READY revision=4 name=EFRPS-IMU preview_only model_ready=False pairing=persistent
+BLE_PAIRING stored usb_SHOW_PAIR_to_provision
 ```
 
-Code privately copy karo; screenshot/chat mein share mat karo. Wi-Fi wala
-purana code nahi chalega. Ab Serial Monitor khula/minimized rakho, cable lagi
-rehne do; readings BLE se aayengi, COM13 sample reader use nahi karta.
+`SHOW_PAIR` send karke code privately copy karo; screenshot/chat mein share mat
+karo. Wi-Fi wala purana code nahi chalega. Pehli provisioning USB par karo;
+saved-code/charger sequence upar hai. Readings BLE se aayengi, COM13 sample
+reader use nahi karta.
 Koi SSID/PASS/CONNECT command ya router setting required nahi.
 
 ## 2. Laptop Bluetooth aur Python package

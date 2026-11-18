@@ -108,7 +108,7 @@ class BLEWorkerRehearsal(shared.USBWorkerRehearsal):
 
     def make_reader(self, source, mount, clock):
         wire = RecordedGatt(source, mount, clock)
-        reader = BLEModelReader(device='fake_device', pair_code=CODE, mount=mount, bias=shared.BIAS,
+        reader = BLEModelReader(device='fake_device', pair_code=self.reader_pair_code(), mount=mount, bias=shared.BIAS,
             origin=lambda: clock.now().replace(tzinfo=None), client_factory=wire.client,
             monotonic=lambda: clock.now().timestamp(),
             configuration={'fixture': 'synthetic_fixed_bias_recorded_chip_i16'},
@@ -117,6 +117,9 @@ class BLEWorkerRehearsal(shared.USBWorkerRehearsal):
         wire.consumer_count = lambda: 0 if reader.input is None else reader.input.parser.count
         return reader, wire
 
+    def reader_pair_code(self):
+        return CODE
+
     def test_one_integrated_worker_rehearsal(self):
         mount = load_mount(shared.PROFILE)
         denied = Mock(side_effect=AssertionError('Gate must precede SDK/model/provider/backend'))
@@ -124,7 +127,7 @@ class BLEWorkerRehearsal(shared.USBWorkerRehearsal):
             BLEModelReader(device='fake', pair_code=CODE, mount=mount, bias=shared.BIAS,
                            origin=None, client_factory=denied, device_factory=denied)
         with patch('ai.verification.ble_patient_session_worker.preflight', return_value=(None, mount, {})), patch(
-                'ai.verification.ble_patient_session_worker.getpass.getpass', denied):
+                'ai.verification.ble_patient_session_worker.select_pair_code', denied):
             with self.assertRaisesRegex(ValueError, 'physical_mount_not_verified'):
                 main(['--fake-delivery', '--patient-uid', shared.P, '--address', '00:11:22:33:44:55',
                       '--calibration', 'synthetic.json', '--check-setup'])

@@ -20,6 +20,8 @@ __pycache__/
 .venv/
 venv/
 .env
+# Local encrypted BLE pairing files (normally under LOCALAPPDATA, never Git).
+*.dpapi
 # Local emulator populated-records state / manifests (synthetic only)
 ai/evaluation/RecordPublication/populated_emulator_state/
 ai/evaluation/RecordPublication/populated_emulator_state_rev2_manual/

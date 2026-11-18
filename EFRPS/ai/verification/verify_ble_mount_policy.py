@@ -64,6 +64,8 @@ def fixture_policy(root):
 class BenchPolicyRehearsal(parent.BLEWorkerRehearsal):
     def configure_fixture(self, base):
         super().configure_fixture(base)
+        from ai.verification.ble_saved_pairing_probe import verify_saved_pairing
+        verify_saved_pairing(self, base.f.root)
         self.paths=fixture_policy(Path(base.f.root))
         def load(address='14:63:93:93:D2:5E'):
             return verified_preflight(*self.paths[:3],address,policy_path=self.paths[3])
@@ -109,11 +111,11 @@ class BenchPolicyRehearsal(parent.BLEWorkerRehearsal):
             return verified_preflight(calibration,mount,evidence,address,policy_path=self.paths[3])
         output=io.StringIO()
         with patch.object(policy_module,'verified_preflight',side_effect=authorized_preflight), patch(
-                'ai.verification.ble_patient_session_worker.getpass.getpass',denied), patch(
+                'ai.verification.ble_patient_session_worker.select_pair_code',denied), patch(
                 'sys.stdout',output):
             parent.main(['--fake-delivery','--patient-uid',parent.shared.P,'--address','14:63:93:93:D2:5E',
                          '--calibration',str(self.paths[0]),'--mount',str(self.paths[1]),
-                         '--mount-evidence',str(self.paths[2]),'--check-setup'])
+                         '--mount-evidence',str(self.paths[2]),'--check-setup','--use-saved-pair-code'])
         self.assertIn('scope=bench_ble_fake_only',output.getvalue())
         # Changed evidence cannot pass the durable publication boundary either.
         worker=parent.BLEPatientSessionWorker.__new__(parent.BLEPatientSessionWorker)
@@ -128,6 +130,10 @@ class BenchPolicyRehearsal(parent.BLEWorkerRehearsal):
 
     def make_mount(self, original):
         return self.verified
+
+    def reader_pair_code(self):
+        # Every fresh reader in the shared-flow/disconnect rehearsal uses saved DPAPI code.
+        return self.saved_pairing_store.load('14:63:93:93:D2:5E')
 
     def make_reader(self, source, mount, clock):
         reader,wire=super().make_reader(source,mount,clock)

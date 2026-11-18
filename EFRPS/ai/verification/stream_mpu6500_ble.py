@@ -3,7 +3,6 @@ import argparse
 import asyncio
 import csv
 from datetime import datetime, timezone
-import getpass
 import json
 import os
 from pathlib import Path
@@ -11,6 +10,7 @@ import re
 import time
 
 from ai.runtime.ble_imu_reader import BLEFirmwareError, BLEPreviewReader, SERVICE
+from ai.runtime.ble_pairing import PAIRING_ERRORS, add_pairing_arguments, select_pair_code
 from ai.runtime.mounted_imu_stream import PREFIX, PREVIEW_HEADER
 from ai.runtime.mpu6500_calibration import HEADER
 from ai.verification.check_mounted_imu_stream import preflight
@@ -70,7 +70,7 @@ async def capture(args, device, bias, mount, identity, code, *, clock=None):
                 chip.write(PREFIX.replace('_STREAM_V1 ', '_BLE_V1 ') + reader.session + '\n' + ','.join(HEADER) + '\n')
                 writer = csv.writer(preview); writer.writerow(PREVIEW_HEADER)
                 print(f'ble_stream_started session={reader.session} duration_seconds={args.seconds}', flush=True)
-                print('PREVIEW only; support the assembly safely. Leave USB power and Serial Monitor open.', flush=True)
+                print('PREVIEW only; support the assembly safely. Keep board power connected (USB or charger).', flush=True)
                 started = clock()
                 while reader.state != 'completed':
                     if clock() - started >= args.seconds: await reader.request_stop()
@@ -136,12 +136,13 @@ async def run(args):
         print('One 50-second capture. Begin UPRIGHT: USB UP, component face TOWARD YOU.')
         print('Read these instructions BEFORE entering the private pairing code:')
         for at, message in CUES: print(f'[{at:02d}s] {message}')
-    code = getpass.getpass('Board BLE pairing code (hidden; do not share): ').strip()
+    code = select_pair_code(args)
     return await capture(args, devices[0], bias, mount, identity, code)
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
+    add_pairing_arguments(parser)
     parser.add_argument('--scan', action='store_true', help='Explicit 8-second EFRPS service-filtered scan')
     parser.add_argument('--address', help='Exact Windows BLE address printed by --scan')
     parser.add_argument('--calibration', type=Path)
@@ -159,7 +160,7 @@ def main(argv=None):
     except Exception as exc:
         setup_reasons = {'bleak_missing_install_requirements_ble', 'calibration_required',
                          'explicit_windows_ble_address_required_use_scan', 'ble_selected_board_not_found_turn_bluetooth_on',
-                         'invalid_ble_pair_code'}
+                         *PAIRING_ERRORS}
         print('FAIL ' + (str(exc) if isinstance(exc, ValueError) and str(exc) in setup_reasons else 'ble_setup_failed_check_bluetooth_calibration_and_permissions'))
         return 2
 

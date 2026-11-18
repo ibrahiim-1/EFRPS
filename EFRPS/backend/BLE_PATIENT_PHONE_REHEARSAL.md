@@ -3,6 +3,12 @@
 Prepared 2026-11-16. Patient uses real Firebase login; role/link/session/incident
 authority is saved Firestore emulator data. Emergency push/email are FAKE only:
 no actual notification or inbox mail is expected. Keep enclosure fixing unchanged.
+Charger power / persistent pairing revision 4 is now implemented; follow
+[one-time USB provisioning and saved worker code](BLE_IMU_SETUP.md#persistent-charger-pairing--2026-11-18).
+With a provisioned board, append `--use-saved-pair-code` to the existing fake
+worker command below. Ordinary power cycling keeps its code; fresh preparation
+after disconnect is still required. No APK changes for pairing. The location
+recovery APK/manual check below is still a separate pending phone boundary.
 No person fall. Agent has NOT installed the APK, started services, read keys,
 opened Bluetooth or performed the phone/model test.
 

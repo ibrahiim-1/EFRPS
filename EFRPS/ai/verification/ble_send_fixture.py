@@ -12,6 +12,7 @@ const fs = require('fs'), assert = require('assert/strict');
 (async () => {
  const {instance} = await WebAssembly.instantiate(fs.readFileSync(process.argv[1]), {});
  const q = instance.exports;
+ assert.equal(q.pairing_policy(),0); // Actual production NVS policy with synthetic storage.
  function run(mode) {
   const result=q.simulate(mode);
   return {result, count:q.count(), high:q.high_water(), retries:q.retry_count(),

@@ -1,6 +1,5 @@
 """Operator-bound, mount-gated BLE Patient session worker. Emulator + FAKE only."""
 import argparse
-import getpass
 import json
 import os
 from pathlib import Path
@@ -8,6 +7,7 @@ import re
 from threading import Event
 
 from ai.runtime.ble_model_reader import BLEModelReader
+from ai.runtime.ble_pairing import PAIRING_ERRORS, add_pairing_arguments, select_pair_code
 from ai.runtime.records.fall_response import SystemUtcClock
 from ai.runtime.records.usb_monitoring_session import BLE_SOURCE, sensor_path
 from ai.verification.check_mounted_imu_stream import preflight
@@ -43,6 +43,7 @@ class BLEPatientSessionWorker(USBPatientSessionWorker):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
+    add_pairing_arguments(parser)
     parser.add_argument('--fake-delivery', action='store_true', required=True)
     parser.add_argument('--patient-uid', required=True)
     parser.add_argument('--address', required=True, help='Explicit Windows BLE address from preview scan')
@@ -73,8 +74,7 @@ def main(argv=None):
     host = require_firestore_host(os.environ.get('FIRESTORE_EMULATOR_HOST', ''))
     clock, fake = SystemUtcClock(), _FakeFcm()
     # Prompt before claiming a job: human input must not consume a readiness lease.
-    # Code is RAM-only; board reset requires restarting this CLI with its new code.
-    code = getpass.getpass('Current BLE board code (hidden; do not share): ').strip()
+    code = select_pair_code(args)
     def reader_factory(_run):
         return BLEModelReader(device=None, pair_code=code, mount=mount, bias=bias.values,
                               origin=lambda: clock.now().replace(tzinfo=None), configuration=configuration,
@@ -97,5 +97,6 @@ if __name__ == '__main__':
     try: main()
     except (ValueError, OSError) as exc:
         message = str(exc) if isinstance(exc, ValueError) and str(exc) in {
-            'physical_mount_not_verified_preview_only', 'explicit_windows_ble_address_required'} else 'ble_worker_setup_refused'
+            'physical_mount_not_verified_preview_only', 'explicit_windows_ble_address_required',
+            *PAIRING_ERRORS} else 'ble_worker_setup_refused'
         raise SystemExit('FAIL ' + message) from None

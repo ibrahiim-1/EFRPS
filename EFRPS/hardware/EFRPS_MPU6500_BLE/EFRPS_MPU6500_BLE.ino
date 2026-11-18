@@ -1,5 +1,6 @@
-// Trusted-proximity BLE PREVIEW only. No Wi-Fi, model, cloud or persistent credentials.
+// Trusted-proximity BLE PREVIEW only. Per-device NVS code; no Wi-Fi/model/cloud.
 #include <Wire.h>
+#include <Preferences.h>
 #include <BLEDevice.h>
 #include <BLEServer.h>
 #include <BLE2902.h>
@@ -8,6 +9,7 @@
 #include <atomic>
 #include "BlePacket.h"
 #include "BleSendPolicy.h"
+#include "BlePairing.h"
 #if !defined(CONFIG_NIMBLE_ENABLED)
 #error This preview uses the installed ESP32-C3 NimBLE stack.
 #endif
@@ -38,6 +40,36 @@ std::atomic<uint32_t> count(0), heartbeat(0), highWater(0);
 std::atomic<uint32_t> notifyStatus(0), notifyCode(0);
 std::atomic<bool> sending(false), requestParameters(false), subscribed(false);
 BleSendPolicy sendPolicy;
+bool pairingReady = false;
+
+void printPairCode() {
+  Serial.print("PAIR_CODE "); for (uint8_t b : pairCode) Serial.printf("%02x", b); Serial.println();
+}
+void pairingSerial() {
+  // Explicit local USB provisioning only, never while connected/acquiring.
+  static char line[20]; static unsigned used = 0; static bool overflow = false;
+  for (unsigned budget = 0; budget < 32 && Serial.available(); ++budget) {
+    const char c = Serial.read();
+    if (c == '\r') continue;
+    if (c == '\n') {
+      line[used] = '\0';
+      if (!overflow && !connected && !acquiring && !startRequest) {
+        if (strcmp(line, "SHOW_PAIR") == 0) printPairCode();
+        else if (strcmp(line, "ROTATE_PAIR") == 0) {
+          Preferences store;
+          if (bleLoadPairing(store, pairCode, esp_fill_random, true)) {
+            Serial.println("BLE_PAIRING rotated laptop_resave_required"); printPairCode();
+          } else {
+            pairingReady = false; BLEDevice::getAdvertising()->stop();
+            Serial.println("BLE_PAIRING_FAILED storage reboot_required");
+          }
+        } else if (used) Serial.println("BLE_PAIRING_COMMAND_REFUSED");
+      } else if (used) Serial.println("BLE_PAIRING_COMMAND_REFUSED busy_or_invalid");
+      used = 0; overflow = false;
+    } else if (used < sizeof(line)-1) line[used++] = c;
+    else overflow = true;
+  }
+}
 
 bool readRegisters(uint8_t reg, uint8_t *out, uint8_t n) {
   Wire.beginTransmission(IMU); Wire.write(reg);
@@ -145,8 +177,10 @@ void setup() {
   samplesQueue = xQueueCreate(128, sizeof(BlePacket));
   commandsQueue = xQueueCreate(4, sizeof(Command));
   if (!samplesQueue || !commandsQueue) { Serial.println("BLE_INIT_FAILED queue"); return; }
-  esp_fill_random(pairCode, 16);
   BLEDevice::init("EFRPS-IMU"); BLEDevice::setMTU(23); // Each sample fits even the minimum ATT MTU.
+  Preferences store;
+  pairingReady = bleLoadPairing(store, pairCode, esp_fill_random);
+  if (!pairingReady) { Serial.println("BLE_PAIRING_FAILED storage"); return; }
   server = BLEDevice::createServer(); server->setCallbacks(new ServerCallbacks());
   server->advertiseOnDisconnect(false); // Restart only after acquisition has stopped/queues cleared.
   BLEService *service = server->createService(BLEUUID(SERVICE), 20);
@@ -162,11 +196,12 @@ void setup() {
   auto advertising = BLEDevice::getAdvertising(); advertising->addServiceUUID(SERVICE);
   advertising->setScanResponse(true); advertising->setMinPreferred(6); advertising->setMaxPreferred(12);
   BLEDevice::startAdvertising();
-  Serial.println("BLE_READY revision=3 name=EFRPS-IMU preview_only model_ready=False");
-  Serial.print("PAIR_CODE "); for (uint8_t b : pairCode) Serial.printf("%02x", b); Serial.println();
+  Serial.println("BLE_READY revision=4 name=EFRPS-IMU preview_only model_ready=False pairing=persistent");
+  Serial.println("BLE_PAIRING stored usb_SHOW_PAIR_to_provision");
 }
 void loop() {
-  if (!server || !samplesQueue || !commandsQueue) { delay(100); return; }
+  if (!pairingReady || !server || !samplesQueue || !commandsQueue) { delay(100); return; }
+  pairingSerial();
   if (lost && !acquiring && !startRequest) {
     lost = false; authorized = used = false; failure = 0; count = highWater = 0;
     notifyStatus = notifyCode = 0;
