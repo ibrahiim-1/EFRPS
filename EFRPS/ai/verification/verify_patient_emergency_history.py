@@ -1,11 +1,14 @@
 """Focused owner/history/restart and read-only response checks; no live providers."""
 
 import unittest
+from datetime import timedelta
 from unittest.mock import patch
 
 from ai.runtime.records.authenticated_patient_monitoring import AuthenticatedPatientMonitoring
 from ai.runtime.records.emulator_storage import EmulatorFirestoreStorage
 from ai.runtime.records.hospital_demo_workflow import stored_run_workflow
+from ai.runtime.records.fall_response import fall_path, workflow_projection_path
+from ai.runtime.records.usb_monitoring_session import BLE_SOURCE, reserved_incident, sensor_path
 from ai.verification import verify_authenticated_patient_monitoring as fixtures
 
 
@@ -24,6 +27,35 @@ class PatientHistoryTests(unittest.TestCase):
 
     def request(self, action='recent', uid=None, **fields):
         return self.service.handle(uid or self.uid, {'action': action, **fields})
+
+    def test_sensor_risk_uses_verified_hardware_falls_across_runs_and_ages_them_out(self):
+        self.assertIsNone(self.request('sensor_risk')[1]['result']['score'])
+        self.assertEqual(self.request('sensor_risk', uid=fixtures.CARETAKER)[0], 403)
+        self.assertEqual(self.request('sensor_risk', patientId='other-patient')[0], 400)
+        fall = self.storage.get(fall_path(self.uid, self.fall)).data
+        workflow = self.storage.get(workflow_projection_path(self.uid, self.fall)).data
+        resolved = self.fixture.clock.now().replace(tzinfo=None).isoformat(timespec='microseconds')
+        uid = self.uid
+        for run, expected in (('a' * 32, 60), ('b' * 32, 80)):
+            incident = reserved_incident(run)
+            self.fixture.put(fall_path(uid, incident), {**fall, 'resolvedAt': resolved})
+            self.fixture.put(workflow_projection_path(uid, incident),
+                             {**workflow, 'fallDocumentId': incident, 'clinicalResolvedAt': resolved})
+            self.fixture.put(f'patients/{uid}/hospitalIncidentRuns/{incident}',
+                             {'patientId': uid, 'runId': run, 'fallDocumentId': incident})
+            self.fixture.put(sensor_path(BLE_SOURCE, run), {
+                'ownerUid': uid, 'runId': run, 'linkId': 'rel-test', 'state': 'released'})
+            self.fixture.put(f'patientBLEInputEvidence/{run}', {
+                'schemaVersion': 1, 'ownerUid': uid, 'runId': run, 'linkId': 'rel-test',
+                'eventSource': BLE_SOURCE, 'fallDocumentId': incident, 'delivery': 'fake',
+                'quality': {'timing_ok': True}})
+            before = self.storage.commit_count
+            status, response = self.request('sensor_risk')
+            self.assertEqual(status, 200)
+            self.assertEqual(response['result']['score'], expected)
+            self.assertEqual(self.storage.commit_count, before)
+        self.fixture.clock.advance(timedelta(days=8))
+        self.assertIsNone(self.request('sensor_risk')[1]['result']['score'])
 
     def test_old_case_reopens_after_new_run_binding_and_relink_without_mutations(self):
         self.fixture.put(f'patientMonitoringBindings/{self.uid}', {'schemaVersion': 1, 'ownerUid': self.uid,

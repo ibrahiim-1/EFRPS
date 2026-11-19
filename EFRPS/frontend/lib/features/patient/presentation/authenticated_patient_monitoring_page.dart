@@ -14,6 +14,7 @@ import '../../auth/presentation/login_screen.dart';
 import 'patient_monitoring_session.dart';
 import 'patient_emergency_history_page.dart';
 import 'patient_family_contact_page.dart';
+import 'patient_sensor_risk_card.dart';
 import 'account_links_page.dart';
 
 /// Uses the Patient session; backend chooses the exact patient/link/run.
@@ -442,7 +443,25 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
     _historyOpen = section == 'history';
   });
 
-  Widget _actions(BuildContext context) => Padding(
+  Widget _actions(BuildContext context) {
+    final uid = _ready?.identity.uid;
+    final generation = _generation;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (uid != null && _current(generation, uid))
+          PatientSensorRiskCard(
+            key: ValueKey('patient-sensor-risk-$uid-$generation'),
+            uid: uid,
+            client: _client,
+            isCurrent: () => _current(generation, uid),
+          ),
+        _actionButtons(context),
+      ],
+    );
+  }
+
+  Widget _actionButtons(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 12),
     child: Wrap(
       spacing: 8,

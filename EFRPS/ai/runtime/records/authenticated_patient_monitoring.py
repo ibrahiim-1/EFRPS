@@ -15,6 +15,7 @@ from .production_auth_verifier import ProductionAuthRejected, PRODUCTION_AUTH_PR
 from .validation import require_safe_patient_id
 from .patient_emergency_history import PatientEmergencyHistory
 from .patient_family_contact import PatientFamilyContact
+from .patient_sensor_risk import read_patient_sensor_risk
 from .patient_session_preparation import PatientSessionPreparation, worker_is_ready
 from .storage import PreconditionFailed
 
@@ -74,7 +75,7 @@ class AuthenticatedPatientMonitoring:
                       'view': {'action', 'runId'},
                       'respond_to_fall': {'action', 'runId', 'confirmationId', 'decision'},
                       'recent': {'action'}, 'read_history': {'action', 'fallDocumentId'},
-                      'family_contact': {'action'},
+                      'family_contact': {'action'}, 'sensor_risk': {'action'},
                       'save_family_contact': {'action', 'email', 'enabled', 'revision'}, **{
                 action: {'action', 'runId', 'location'} for action in
                 ('location', 'monitoring_ready', 'monitoring_health', 'monitoring_location', 'monitoring_location_foreground')
@@ -90,6 +91,8 @@ class AuthenticatedPatientMonitoring:
                 history = PatientEmergencyHistory(self.storage)
                 result = history.recent(uid) if action == 'recent' else history.read(uid, body['fallDocumentId'])
                 return _reply(uid, result)
+            if action == 'sensor_risk':
+                return _reply(uid, read_patient_sensor_risk(self.storage, uid, now=self.clock()))
             caretaker, link, guards = patient_link(self.storage, uid)
             if action in ('prepare_session', 'preparation_status', 'prepare_next_session'):
                 if action == 'prepare_next_session' and (

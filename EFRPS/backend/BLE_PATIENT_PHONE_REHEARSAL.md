@@ -62,11 +62,9 @@ No emulator session was triggered by these automated checks and no provider
 sent a message.
 
 On 2026-11-20, the operator reported that **I am okay** and **Call for
-emergency** passed on the phone. The operator did not provide separate
-results for alarm/vibration timing or the full no-input timeout path.
-The offline timeout test is recorded above. The remaining phone check is to
-leave the prompt untouched, observe the alarm and vibration until the
-deadline, and verify a single incident with NO_RESPONSE and fake delivery.
+emergency** passed on the phone. The operator subsequently reported that the
+no-input timeout test also passed. Exact alarm/vibration timing, run IDs and
+raw timeout output were not supplied. The offline timeout check is above.
 
 APK: `frontend/build/app/outputs/flutter-apk/app-presentation-fall-confirmation-debug.apk`
 (166612083 bytes, SHA-256
@@ -79,6 +77,36 @@ table. First verify **I am okay** silences the phone and clears the prompt
 while streaming continues. Then check Call for emergency and timeout on
 separate detections. See Android [alarm audio](https://developer.android.com/reference/android/media/AudioAttributes#USAGE_ALARM)
 and [vibration waveform](https://developer.android.com/reference/android/os/VibrationEffect).
+
+## Patient fall risk from confirmed sensor history — 2026-11-20
+
+The presentation Patient dashboard now has **Check risk score**. This
+read-only request reuses the existing rule-based risk engine and the
+authenticated Patient identity. It combines completed BLE/USB demo falls
+across distinct runs in the last seven days. The read examines at most 20
+recent completed records and identifies the cap in the UI. It checks the
+patient/incident/run binding and released sensor evidence, so old replay
+fixtures without physical input evidence do not contribute. If qualifying
+records are absent, the card reports insufficient data.
+
+This first slice displays 0–100 points and the risk band from confirmed demo
+falls. The card identifies that coverage. It does not estimate a probability
+of a future fall. Live activity, mobility baseline, shuffling and dismissed
+alerts are still separate inputs to integrate. The next engineering task is
+to validate the live activity mapping and persist activity coverage across
+sessions; the paired UCI activity gate remains in place.
+
+Fourteen focused Python tests, the existing risk-engine example and two
+Flutter widget tests passed. A read-only local emulator check found three
+qualifying demo events in the seven-day window. The Android presentation APK
+built successfully. The phone card is still an operator check.
+
+APK: `frontend/build/app/outputs/flutter-apk/app-presentation-sensor-risk-debug.apk`
+(166614999 bytes, SHA-256
+`f2c9eb0f4e122e0d8c9bb848fefaf98b84a3b7bda4f7905b953c1b38eb47f8ea`).
+Install over the existing app, restart CMD 3 to load the risk read endpoint,
+then open the Patient dashboard and tap Check risk score. Existing demo
+history suffices for this check.
 
 ## Remaining scope against planning requirements — 2026-11-20
 
@@ -113,8 +141,8 @@ injury fields. Treat those as scope items to reconcile with the supervisor.
 The [non-functional requirements](../documents/Phase%200%20-%20Planning/Non-Functional%20Requirements.docx)
 list a three-second emergency start target, which should be reconciled with
 the new 20-second patient response window and measured from confirmation or
-timeout if that interpretation is approved. Finish the pending phone timeout
-check first, then prioritize live activity and risk history integration.
+timeout if that interpretation is approved. See the reported timeout result
+and the partial risk history milestone above.
 
 ## Caretaker history on the fake-delivery setup — 2026-11-19
 
