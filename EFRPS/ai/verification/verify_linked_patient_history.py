@@ -1,5 +1,6 @@
 """Focused exact-link history authorization; real processor, fake identity/storage."""
 
+from datetime import timedelta
 import unittest
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -48,6 +49,35 @@ class LinkedHistoryTests(unittest.TestCase):
         status, reply = self.fixture.request(action='request_unlink', linkId=self.link)
         self.assertEqual(status, 200)
         return reply['result']['patientState']['requestId']
+
+    def test_wearable_history_accumulates_once_scores_mobility_and_scopes_caretaker(self):
+        from ai.runtime.records.wearable_activity import activity_writes
+        now = self.clock.now()
+        end = now.replace(tzinfo=None)
+        for offset in (3, 2, 1, 0):
+            stop = end - timedelta(days=offset)
+            start = stop - timedelta(hours=4)
+            rows = [(start, stop, 'WALKING' if offset else 'SITTING')]
+            ops = activity_writes(self.storage, P, self.link, rows)
+            self.storage.commit(ops)
+            self.assertEqual(activity_writes(self.storage, P, self.link, rows), [])
+        self.storage.commit(activity_writes(self.storage, P, self.link, dismissal=now))
+        patient = self.patient_api.handle(P, {'action': 'activity_risk'})[1]['result']
+        self.assertEqual((patient['score'], patient['validBaselineDays'], patient['dismissed24h']), (23, 3, 1))
+        self.assertEqual(patient['history'][-1]['seconds'], {'SITTING': 14400})
+        self.assertEqual(patient['history'][-1]['score'], patient['score'])
+        self.assertIsNone(patient['history'][0]['score'])
+        action = 'patient_activity_risk'
+        status, linked = self.request(action=action)
+        self.assertEqual(status, 200)
+        self.assertEqual(linked['result'], {**patient, 'linkId': self.link})
+        self.assertEqual(self.request(uid=OTHER, action=action)[0], 403)
+        previous = self.link
+        self.fixture.request(C, 'approve_unlink', requestId=self.unlink())
+        self.assertEqual(self.request(action=action)[0], 403)
+        self.link = 'rel_' + self.fixture.approve()
+        self.assertNotEqual(previous, self.link)
+        self.assertIsNone(self.request(action=action)[1]['result']['score'])
 
     def test_exact_link_reopens_incident_and_latest_hospital_response_without_any_write(self):
         before = self.storage.snapshot()

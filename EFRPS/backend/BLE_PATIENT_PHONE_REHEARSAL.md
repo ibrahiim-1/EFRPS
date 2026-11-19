@@ -115,10 +115,10 @@ The [functional requirements](../documents/Phase%200%20-%20Planning/Functional%2
 and [decision log](../documents/Phase%200%20-%20Planning/PROJECT%20DECISION%20LOG.docx)
 specify more than the verified emergency demo:
 
-- FR-03 / F11–F13: activity/risk components and record screens exist. The live
-  BLE run does not deliver a verified ongoing activity/risk history. Paired live
-  activity is still gated on the recorded UCI axis mapping. The decision log
-  leaves the proposal's TinyBERT replacement pending approval.
+- FR-03 / F11–F13: the project owner selected the existing rule-based risk
+  engine in place of TinyBERT. SisFall TFLite detects possible falls. The BLE
+  demo now accumulates HAR70+ activity and calculates risk across sessions.
+  Physical activity-label verification and paired UCI calibration remain open.
 - FR-04 / F10, F20: emergency location fixes are verified. Continuous location
   updates to an authorized Caretaker map are still a separate feature.
 - FR-08 / F15, F25: incident history exists. The audit found no automatic
@@ -633,3 +633,36 @@ After that correction, the user-run snapshot above shows fresh streaming BLE
 and monitoring ready. A physical model event/publication, sustained operation
 and worn-device reliability remain PENDING. Mocked watchdog/model results are
 distinct from this manual readiness boundary.
+
+
+## FR-03 wearable activity and risk history, 2026-11-20
+
+During armed BLE monitoring the worker sends the verified body-frame stream to
+the existing SisFall and HAR70+ TFLite models. Five HAR70+ window votes and two
+consistent smoothed outputs confirm an activity. Daily UTC totals credit the
+interval between consecutive confirmed observations. Warm-up, response pauses
+and disconnected time do not accrue activity. The worker saves owner and
+original-link totals atomically. An interrupted session retains committed totals.
+
+The Patient and linked Caretaker dashboard cards refresh every 15 seconds while
+active and show the last recorded activity with its timestamp. Their seven-day
+history reconstructs a daily risk estimate using the available confirmed sensor
+falls, BLE dismissals and measured mobility. The incident lookup examines at
+most 20 recent completed records. Caretaker estimates cover the active original
+link. A valid mobility day requires four waking hours, and comparison requires
+three valid prior days in the preceding week. Persistent shuffling scoring
+still needs the UCI phone-frame Y/Z calibration. HAR70+ can label a shuffling
+activity independently. Estimates are demo scores in points.
+
+Fifteen focused Python tests passed with fake identities/storage, including
+the real TFLite / simulated BLE emergency flow, repeated activity ingestion,
+cross-day mobility scores, patient/link isolation and unlink. Two Flutter
+widget checks passed, including timer refresh and the fall response prompt.
+A separate offline run rechecked the bench mount evidence and processed a
+previously saved 4,010-frame body-preview capture with both trained models.
+It credited 10.24 seconds with the HAR70+ label WALKING_DOWNSTAIRS. The actual
+activity during that recording is unknown.
+
+Next, compare the displayed labels with known timed activities in one observed
+wearable session. The updated phone UI and fresh wireless acquisition still
+need an operator check when the next APK is installed.

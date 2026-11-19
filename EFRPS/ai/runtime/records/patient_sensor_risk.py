@@ -1,9 +1,11 @@
 """Owner-only demo risk estimate from completed hardware fall history."""
 
 import re
-from datetime import timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
 from types import SimpleNamespace
 
+from ..fall_events import STATUS_DISMISSED
+from .wearable_activity import activity_days, mobility_inputs
 from ..risk_engine import EFRPSRiskEngine
 from .caretaker_emergency_alerts import format_alert_created_at
 from .completed_emergency import read_completed_emergency
@@ -15,7 +17,7 @@ from .usb_monitoring_session import BLE_SOURCE, USB_SOURCE, reserved_incident, s
 from .validation import require_safe_patient_id
 
 
-def read_patient_sensor_risk(storage, uid, *, now):
+def read_patient_sensor_risk(storage, uid, *, now, activity=False, link=None):
     uid = require_safe_patient_id(uid)
     profile_path = f'users/{uid}'
     profile = storage.get(profile_path)
@@ -24,7 +26,7 @@ def read_patient_sensor_risk(storage, uid, *, now):
 
     candidates = storage.patient_emergency_candidates(uid)
     events = []
-    cutoff = now - timedelta(days=7)
+    cutoff = now - timedelta(days=14 if activity else 7)
     for fall_id, candidate in candidates:
         require_safe_document_id(fall_id, field='fallDocumentId')
         if candidate.data.get('patientId') != uid or candidate.data.get('fallDocumentId') != fall_id:
@@ -54,6 +56,7 @@ def read_patient_sensor_risk(storage, uid, *, now):
                     and evidence.get('schemaVersion') == 1 and evidence.get('runId') == run
                     and evidence.get('ownerUid') == uid and evidence.get('eventSource') == source
                     and evidence.get('linkId') == sensor.data.get('linkId')
+                    and (link is None or link == evidence.get('linkId'))
                     and evidence.get('fallDocumentId') == fall_id and evidence.get('delivery') == 'fake'
                     and isinstance(quality, dict) and quality.get('timing_ok') is True):
                 verified_sensor = True
@@ -68,20 +71,44 @@ def read_patient_sensor_risk(storage, uid, *, now):
         if latest is not None and latest.version == candidate.version:
             events.append(SimpleNamespace(status=emergency.reason, resolved_at=resolved))
 
+    days = activity_days(storage, uid, now, link) if activity else {}
+    dismissals = [SimpleNamespace(status=STATUS_DISMISSED, resolved_at=datetime.fromisoformat(stamp))
+                  for day in days.values() for stamp in day['dismissals']]
+    engine = EFRPSRiskEngine()
+
+    def estimate(at):
+        mobility = mobility_inputs(days, at.date())
+        recent = [e for e in events if at - timedelta(days=7) <= e.resolved_at <= at]
+        dismissed = [e for e in dismissals if at - timedelta(hours=24) <= e.resolved_at <= at]
+        covered = mobility['current_active_ratio'] is not None and (mobility['baseline_active_ratio'] or 0) > 0
+        risk = engine.calculate(events=recent + dismissed, now=at, persistent_shuffling_observations=0,
+                                locomotion_observations=0, **mobility) if recent or dismissed or covered else None
+        return dict(score=risk['final_score'] if risk else None, level=risk['risk_level'] if risk else None,
+                    verifiedFalls=len(recent), dismissed24h=len(dismissed), validBaselineDays=mobility['valid_baseline_days'])
+
+    current = estimate(now)
+    extra = {}
+    if activity:
+        history = []
+        for offset in range(6, -1, -1):
+            day = now.date() - timedelta(days=offset)
+            at = now if not offset else datetime.combine(day, time.max, tzinfo=timezone.utc)
+            observed = days.get(day, {})
+            history.append(dict(day=day.isoformat(), seconds=observed.get('seconds', {}), score=estimate(at)['score']))
+        latest = next((d for d in days.values() if d.get('observedAt')), {})
+        extra = dict(history=history, lastActivity=latest.get('lastActivity'),
+                     observedAt=latest.get('observedAt'), dismissed24h=current['dismissed24h'],
+                     validBaselineDays=current['validBaselineDays'])
     latest_profile = storage.get(profile_path)
     if latest_profile is None or latest_profile.version != profile.version:
         raise HospitalDemoRefused('access_denied', 403)
-    risk = EFRPSRiskEngine().calculate(
-        events=events, now=now, persistent_shuffling_observations=0, locomotion_observations=0,
-        current_active_ratio=None, baseline_active_ratio=None, valid_baseline_days=0,
-    ) if events else None
     return {
         'patientId': uid,
         'calculatedAt': format_alert_created_at(now),
         'windowDays': 7,
-        'verifiedFalls': len(events),
+        'verifiedFalls': current['verifiedFalls'],
         'historyLimited': len(candidates) >= 20,
-        'coverage': 'confirmed_sensor_falls_only',
-        'score': risk['final_score'] if risk else None,
-        'level': risk['risk_level'] if risk else None,
+        'coverage': 'ble_activity_history' if activity else 'confirmed_sensor_falls_only',
+        'score': current['score'],
+        'level': current['level'], **extra,
     }

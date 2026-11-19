@@ -463,7 +463,7 @@ class _DashboardClient extends _PreparationClient {
     required Map<String, Object?> body,
     HospitalAccessContext? expected,
   }) async {
-    if (body['action'] == 'sensor_risk' && sensorRisk != null) {
+    if (body['action'] == 'activity_risk' && sensorRisk != null) {
       calls.add(body);
       return HospitalAccessReply(
         context: const HospitalAccessContext(
@@ -1069,7 +1069,14 @@ void main() {
         ..sensorRisk = {
           'patientId': _uid,
           'windowDays': 7,
-          'coverage': 'confirmed_sensor_falls_only',
+          'coverage': 'ble_activity_history',
+          'history': [
+            {'day': '2026-11-20', 'seconds': {'SITTING': 22}, 'score': 80},
+          ],
+          'lastActivity': 'SITTING',
+          'observedAt': '2026-11-20T12:00:00',
+          'dismissed24h': 0,
+          'validBaselineDays': 0,
           'historyLimited': false,
           'verifiedFalls': 2,
           'score': 80,
@@ -1095,20 +1102,16 @@ void main() {
       await tester.tap(button);
       await tester.pumpAndSettle();
       expect(find.text('80/100 · High'), findsOneWidget);
-      expect(
-        find.textContaining('Activity and mobility data are still needed'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('Last wearable activity'), findsOneWidget);
       client.sensorRisk!.addAll({
         'score': null,
         'level': null,
         'verifiedFalls': 0,
       });
-      await tester.ensureVisible(button);
-      await tester.tap(button);
+      await tester.pump(const Duration(seconds: 15));
       await tester.pumpAndSettle();
       expect(
-        find.text('Not enough verified fall history to show a score.'),
+        find.text('Insufficient observations for a risk score.'),
         findsOneWidget,
       );
       expect(find.text('0/100 · Low'), findsNothing);

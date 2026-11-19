@@ -75,7 +75,7 @@ class AuthenticatedPatientMonitoring:
                       'view': {'action', 'runId'},
                       'respond_to_fall': {'action', 'runId', 'confirmationId', 'decision'},
                       'recent': {'action'}, 'read_history': {'action', 'fallDocumentId'},
-                      'family_contact': {'action'}, 'sensor_risk': {'action'},
+                      'family_contact': {'action'}, 'sensor_risk': {'action'}, 'activity_risk': {'action'},
                       'save_family_contact': {'action', 'email', 'enabled', 'revision'}, **{
                 action: {'action', 'runId', 'location'} for action in
                 ('location', 'monitoring_ready', 'monitoring_health', 'monitoring_location', 'monitoring_location_foreground')
@@ -91,8 +91,8 @@ class AuthenticatedPatientMonitoring:
                 history = PatientEmergencyHistory(self.storage)
                 result = history.recent(uid) if action == 'recent' else history.read(uid, body['fallDocumentId'])
                 return _reply(uid, result)
-            if action == 'sensor_risk':
-                return _reply(uid, read_patient_sensor_risk(self.storage, uid, now=self.clock()))
+            if action in ('sensor_risk', 'activity_risk'):
+                return _reply(uid, read_patient_sensor_risk(self.storage, uid, now=self.clock(), activity=action == 'activity_risk'))
             caretaker, link, guards = patient_link(self.storage, uid)
             if action in ('prepare_session', 'preparation_status', 'prepare_next_session'):
                 if action == 'prepare_next_session' and (

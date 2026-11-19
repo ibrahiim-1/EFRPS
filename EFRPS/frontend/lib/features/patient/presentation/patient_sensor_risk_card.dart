@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/accounts/account_profile_schema.dart';
@@ -9,9 +11,12 @@ class PatientSensorRiskCard extends StatefulWidget {
     required this.uid,
     required this.client,
     required this.isCurrent,
+    this.caretakerUid,
+    this.linkId,
   });
 
   final String uid;
+  final String? caretakerUid, linkId;
   final HospitalAccessClient client;
   final bool Function() isCurrent;
 
@@ -27,63 +32,101 @@ class _PatientSensorRiskCardState extends State<PatientSensorRiskCard> {
   String? _level;
   bool _historyLimited = false;
 
+  late final Timer _timer;
+  List<String> _history = [];
+  String? _activity;
+  int _dismissals = 0, _baseline = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    _timer = Timer.periodic(const Duration(seconds: 15), (_) => _load());
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
+
   Future<void> _load() async {
     if (_loading || !widget.isCurrent()) return;
-    setState(() {
-      _loading = true;
-      _unavailable = false;
-      _score = _confirmedFalls = null;
-      _level = null;
-      _historyLimited = false;
-    });
+    setState(() => _loading = true);
+    final actor = widget.caretakerUid ?? widget.uid;
+    final role = widget.caretakerUid == null
+        ? AccountRole.patient
+        : AccountRole.caretaker;
     try {
-      final expected = HospitalAccessContext(
-        uid: widget.uid,
-        role: AccountRole.patient,
-      );
       final reply = await widget.client.request(
-        uid: widget.uid,
-        body: const {'action': 'sensor_risk'},
-        expected: expected,
+        uid: actor,
+        body: role == AccountRole.patient
+            ? const {'action': 'activity_risk'}
+            : {
+                'action': 'patient_activity_risk',
+                'patientUid': widget.uid,
+                'linkId': widget.linkId,
+              },
+        expected: HospitalAccessContext(uid: actor, role: role),
       );
       if (!mounted || !widget.isCurrent()) return;
       final data = reply.result;
       final score = data['score'];
-      final count = data['verifiedFalls'];
       final level = data['level'];
-      final limited = data['historyLimited'];
-      if (reply.context.uid != widget.uid ||
-          reply.context.role != AccountRole.patient ||
+      if (reply.context.uid != actor ||
+          reply.context.role != role ||
           reply.context.hospitalId != null ||
           data['patientId'] != widget.uid ||
+          data['linkId'] != widget.linkId ||
           data['windowDays'] != 7 ||
-          data['coverage'] != 'confirmed_sensor_falls_only' ||
-          limited is! bool ||
-          count is! int ||
-          count < 0 ||
-          count > 20 ||
-          (count == 0
-              ? score != null || level != null
+          data['coverage'] != 'ble_activity_history' ||
+          (score == null
+              ? level != null
               : score is! int ||
                     score < 0 ||
                     score > 100 ||
                     !const ['LOW', 'MODERATE', 'HIGH'].contains(level))) {
-        throw const FormatException('Invalid fall risk summary');
+        throw const FormatException('Invalid activity or risk summary');
       }
+      final rows = <String>[];
+      for (final day in data['history'] as List) {
+        final totals = (day['seconds'] as Map).entries
+            .map(
+              (e) =>
+                  "${e.key.toString().toLowerCase().replaceAll('_', ' ')} ${(e.value as num).round()} s",
+            )
+            .join(', ');
+        rows.add(
+          "${day['day']} · ${totals.isEmpty ? 'No activity recorded' : totals} · ${day['score'] ?? '—'}/100",
+        );
+      }
+      final label = data['lastActivity'] as String?;
+      final stamp = data['observedAt'] as String?;
       setState(() {
-        _loading = false;
+        _activity = label == null
+            ? null
+            : "${label.toLowerCase().replaceAll('_', ' ')} · ${stamp?.split('.').first} UTC";
+        _unavailable = false;
+        _history = rows;
         _score = score as int?;
-        _confirmedFalls = count;
+        _confirmedFalls = data['verifiedFalls'] as int;
         _level = level as String?;
-        _historyLimited = limited;
+        _historyLimited = data['historyLimited'] as bool;
+        _dismissals = data['dismissed24h'] as int;
+        _baseline = data['validBaselineDays'] as int;
       });
     } catch (_) {
       if (mounted && widget.isCurrent()) {
         setState(() {
-          _loading = false;
           _unavailable = true;
+          _score = _confirmedFalls = null;
+          _history = [];
+          _activity = null;
+          _historyLimited = false;
         });
       }
+    } finally {
+      if (mounted) setState(() => _loading = false);
     }
   }
 
@@ -107,8 +150,8 @@ class _PatientSensorRiskCardState extends State<PatientSensorRiskCard> {
             if (_loading) const LinearProgressIndicator(),
             if (_unavailable)
               const Text('Risk history is unavailable. Try again.'),
-            if (_confirmedFalls == 0)
-              const Text('Not enough verified fall history to show a score.'),
+            if (_confirmedFalls != null && _score == null)
+              const Text('Insufficient observations for a risk score.'),
             if (_score != null) Text('$_score/100 · $level'),
             if (_confirmedFalls != null)
               Text(
@@ -118,9 +161,23 @@ class _PatientSensorRiskCardState extends State<PatientSensorRiskCard> {
               const Text(
                 'The estimate covers only the latest 20 emergency records.',
               ),
-            const Text(
-              'Demo estimate from confirmed sensor falls. Activity and mobility data are still needed.',
-            ),
+            if (_confirmedFalls != null) ...[
+              Text(
+                'Last wearable activity: ${_activity ?? "Waiting for confirmed activity"}',
+              ),
+              Text(
+                'Dismissed alerts (24 h): $_dismissals · Valid baseline days: $_baseline',
+              ),
+              const Text(
+                'Rule-based demo estimate. Persistent shuffling assessment awaits sensor mapping.',
+              ),
+              ExpansionTile(
+                title: const Text('7-day activity and risk history'),
+                children: [
+                  for (final row in _history) ListTile(title: Text(row)),
+                ],
+              ),
+            ],
             OutlinedButton(
               onPressed: _loading ? null : _load,
               child: const Text('Check risk score'),

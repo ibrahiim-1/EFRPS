@@ -10,6 +10,7 @@ from .fall_response import require_safe_document_id
 from .production_auth_verifier import ProductionAuthRejected, PRODUCTION_AUTH_PROJECT_ID
 from .storage import PreconditionFailed, WriteOp
 from .validation import require_safe_patient_id
+from .patient_sensor_risk import read_patient_sensor_risk
 from .linked_patient_history import LinkedPatientHistory
 from .caretaker_search_directory import CaretakerSearchDirectory, directory_row
 
@@ -348,6 +349,10 @@ class AuthenticatedAccountLinks:
         caretaker, current_link, guards = patient_link(self.storage, patient)
         if caretaker != uid or current_link != requested_link or guards[f'users/{uid}'].version != profile.version:
             raise HospitalDemoRefused('access_denied', 403)
+        if body['action'] == 'patient_activity_risk':
+            result = read_patient_sensor_risk(self.storage, patient, now=self.clock(), activity=True, link=current_link)
+            self._stable(guards)
+            return {**result, 'linkId': current_link}
         history = LinkedPatientHistory(self.storage, caretaker=uid, link=current_link)
         result = (history.recent(patient) if body['action'] == 'patient_recent' else
                   history.read(patient, body['fallDocumentId']))
@@ -365,6 +370,7 @@ class AuthenticatedAccountLinks:
                       'accept': {'action', 'requestId'}, 'reject': {'action', 'requestId'},
                       'request_unlink': {'action', 'linkId'},
                       'approve_unlink': {'action', 'requestId'}, 'reject_unlink': {'action', 'requestId'},
+                      'patient_activity_risk': {'action', 'patientUid', 'linkId'},
                       'patient_recent': {'action', 'patientUid', 'linkId'},
                       'patient_history': {'action', 'patientUid', 'linkId', 'fallDocumentId'},
                       'search_caretakers': {'action', 'query'},
@@ -382,7 +388,7 @@ class AuthenticatedAccountLinks:
                 result = CaretakerSearchDirectory(self.storage, clock=self.clock).search(uid, profile, body['query'])
                 return 200, {'schemaVersion': 1, 'projectId': PRODUCTION_AUTH_PROJECT_ID, 'ownerUid': uid,
                              'role': role, 'hospitalId': None, 'result': result}
-            if action in ('patient_recent', 'patient_history'):
+            if action in ('patient_recent', 'patient_history', 'patient_activity_risk'):
                 result = self._patient_history(uid, profile, body)
                 return 200, {'schemaVersion': 1, 'projectId': PRODUCTION_AUTH_PROJECT_ID, 'ownerUid': uid,
                              'role': role, 'hospitalId': None, 'result': result}

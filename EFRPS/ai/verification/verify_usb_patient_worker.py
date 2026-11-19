@@ -22,7 +22,7 @@ from ai.runtime.records.hospital_demo_directory import HospitalDemoDirectory
 from ai.runtime.records.usb_monitoring_session import usb_path, reserved_incident
 from ai.verification import verify_patient_session_preparation as fixture
 from ai.verification.verify_usb_model_shared_rehearsal import _RecordedFixtureMount, BIAS, PROFILE
-from ai.verification.usb_patient_session_worker import USBPatientSessionWorker, model_pipeline
+from ai.verification.usb_patient_session_worker import USBPatientSessionWorker
 
 P, C = fixture.P, fixture.C
 
@@ -199,7 +199,7 @@ class USBWorkerRehearsal(unittest.TestCase):
         # Import/warm the genuine frozen TFLite model once, with network denied.
         with (patch.object(socket.socket, 'connect', side_effect=AssertionError('Offline rehearsal')),
               patch.object(socket.socket, 'connect_ex', side_effect=AssertionError('Offline rehearsal'))):
-            real_engine, real_pipeline = model_pipeline(P)
+            real_engine, real_pipeline = self.worker_class.default_pipeline(P)
         base = fixture.SessionPreparationTests()
         base.setUp(); self.addCleanup(base.doCleanups)
         self.configure_fixture(base)

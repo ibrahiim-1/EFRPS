@@ -9,6 +9,7 @@ import '../../../core/push/io_push_bridge_transport.dart';
 import '../../../core/push/push_bridge_transport.dart';
 import '../../authenticated_enrollment_demo/demo_account_session.dart';
 import 'patient_emergency_history_page.dart';
+import 'patient_sensor_risk_card.dart';
 
 class AccountLinksPage extends StatefulWidget {
   const AccountLinksPage({
@@ -457,7 +458,7 @@ class _LinksState extends State<AccountLinksPage> with WidgetsBindingObserver {
           else if (data != null) ...[
             if ((data['linkedPatients'] as List).isEmpty)
               const Text('No active linked Patients.'),
-            for (final row in data['linkedPatients'] as List)
+            for (final row in data['linkedPatients'] as List) ...[
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.person_outline),
@@ -475,6 +476,21 @@ class _LinksState extends State<AccountLinksPage> with WidgetsBindingObserver {
                         row['linkId'] as String,
                       ),
               ),
+              PatientSensorRiskCard(
+                key: ValueKey(
+                  'activity-${account!.identity.uid}-${row['linkId']}',
+                ),
+                uid: row['patientUid'] as String,
+                caretakerUid: account.identity.uid,
+                linkId: row['linkId'] as String,
+                client: _client,
+                isCurrent: () =>
+                    mounted &&
+                    widget.active &&
+                    _foreground &&
+                    _ready?.identity.uid == account.identity.uid,
+              ),
+            ],
             const Text(
               'Select a Patient to review their emergencies. Access is checked again.',
             ),

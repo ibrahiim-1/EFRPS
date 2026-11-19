@@ -6,20 +6,59 @@ from pathlib import Path
 import re
 from threading import Event
 
+from ai.runtime.records.wearable_activity import WearableActivity, activity_writes
+from ai.runtime.stream_preprocessing import StreamingPatientPipeline
 from ai.runtime.ble_model_reader import BLEModelReader
 from ai.runtime.ble_pairing import PAIRING_ERRORS, add_pairing_arguments, select_pair_code
 from ai.runtime.records.fall_response import SystemUtcClock
 from ai.runtime.records.usb_monitoring_session import BLE_SOURCE, sensor_path
 from ai.verification.check_mounted_imu_stream import preflight
 from ai.verification.shared_emergency_demo import STATE_ROOT, _FakeFcm
-from ai.verification.usb_patient_session_worker import USBPatientSessionWorker, PREPARATION_WINDOW, MONITORING_WINDOW
+from ai.verification.usb_patient_session_worker import USBPatientSessionWorker, PREPARATION_WINDOW, MONITORING_WINDOW, model_pipeline
+
+
+class BLEActivityPipeline(StreamingPatientPipeline):
+    def __init__(self, prepared):
+        super().__init__(prepared)
+        self.activity = WearableActivity()
+        self.har = prepared._runner('har70plus')
+
+    def disconnect(self):
+        super().disconnect()
+        self.activity.reset()
+
+    def process(self, timestamp, sample):
+        result = super().process(timestamp, sample)
+        if result['stream_reset']:
+            self.activity.reset()
+        for window in result['windows']:
+            if window.model == 'har70plus':
+                self.activity.observe(window.timestamp, self.har.predict(window.tensor))
+        return result
+
+
+def ble_pipeline(uid):
+    return model_pipeline(uid, stream_type=BLEActivityPipeline)
 
 
 class BLEPatientSessionWorker(USBPatientSessionWorker):
     source = BLE_SOURCE
+    default_pipeline = staticmethod(ble_pipeline)
     run_path = staticmethod(lambda run: sensor_path(BLE_SOURCE, run))
     evidence_collection = 'patientBLEInputEvidence'
     pump_frames = 1024  # Drain received bursts between synchronous authority/backend work.
+
+    def _activity_writes(self, link, *, dismissal=None):
+        activity = getattr((self.active or {}).get('pipeline'), 'activity', None)
+        if activity is None or not (activity.pending or dismissal):
+            return []
+        self.mount.require_model_ready()
+        return activity_writes(self.storage, self.uid, link, activity.pending, dismissal)
+
+    def _activity_saved(self):
+        activity = getattr((self.active or {}).get('pipeline'), 'activity', None)
+        if activity:
+            activity.pending.clear()
 
     def _record_failure(self, exc):
         super()._record_failure(exc)

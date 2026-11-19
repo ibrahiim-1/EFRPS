@@ -31,11 +31,11 @@ PREPARATION_WINDOW = timedelta(minutes=10)
 MAX_ACQUISITION_WINDOW = PREPARATION_WINDOW + MONITORING_WINDOW
 
 
-def model_pipeline(uid):
+def model_pipeline(uid, *, stream_type=StreamingPatientPipeline):
     engine = EFRPSPatientDecisionEngine(uid)
     prepared = PreparedWindowPipeline(ModelOutputBridge(engine, mode='live'))
     prepared._runner('sisfall')  # Load/Flex warm-up BEFORE opening a heartbeat-bound device.
-    return engine, StreamingPatientPipeline(prepared)
+    return engine, stream_type(prepared)
 
 
 class USBPatientSessionWorker:
@@ -43,18 +43,20 @@ class USBPatientSessionWorker:
     run_path = staticmethod(usb_path)
     evidence_collection = 'patientUSBInputEvidence'
     pump_frames = 64
+    default_pipeline = staticmethod(model_pipeline)
 
     def _record_failure(self, exc):
         self.last_error = type(exc).__name__  # Never log raw packets/credentials.
 
     def __init__(self, storage, *, uid, mount, reader_factory, clock, state_root,
-                 push_factory, email_factory, pipeline_factory=model_pipeline, delivery='fake'):
+                 push_factory, email_factory, pipeline_factory=None, delivery='fake'):
         if delivery != 'fake':
             raise ValueError('usb_worker_requires_fake_delivery')
         mount.require_model_ready()  # No lease, provider factory, model or port before this gate.
         self.storage, self.uid, self.mount = storage, require_safe_patient_id(uid), mount
         self.clock, self.root, self.reader_factory = clock, state_root, reader_factory
-        self.push_factory, self.email_factory, self.pipeline_factory = push_factory, email_factory, pipeline_factory
+        self.push_factory, self.email_factory = push_factory, email_factory
+        self.pipeline_factory = pipeline_factory or self.default_pipeline
         self.worker_id, self.active, self.dispatchers = uuid.uuid4().hex, None, {}
         self.last_error = None
 
@@ -97,6 +99,12 @@ class USBPatientSessionWorker:
                        'candidate': None, 'confirmation': None}
         reader.open()
 
+    def _activity_writes(self, link, *, dismissal=None):
+        return []
+
+    def _activity_saved(self):
+        pass
+
     def _heartbeat(self, observed, *, ready=False):
         data = valid_job(self.uid, observed)
         _, link, guards = self._authority(data)
@@ -106,7 +114,8 @@ class USBPatientSessionWorker:
         stamp = format_alert_created_at(self.clock.now())
         _GuardedStorage(self.storage, {**guards, binding_path: binding}).commit([WriteOp(
             preparation_path(self.uid), {**data, 'status': 'ready' if ready else data['status'],
-                                        'workerCheckedAt': stamp}, expected_version=observed.version)])
+                                        'workerCheckedAt': stamp}, expected_version=observed.version), *self._activity_writes(link)])
+        self._activity_saved()
 
     def _fail(self, observed):
         self.close()
@@ -198,22 +207,31 @@ class USBPatientSessionWorker:
             try:
                 _GuardedStorage(self.storage, {**guards, binding_path: binding,
                                               preparation_path(self.uid): current_job}).commit([
-                    WriteOp(path, {**pending.data, 'fallConfirmation': prompt}, expected_version=pending.version)])
+                    WriteOp(path, {**pending.data, 'fallConfirmation': prompt}, expected_version=pending.version),
+                    *self._activity_writes(link)])
+                self._activity_saved()
                 return
             except (PreconditionFailed, HospitalDemoRefused):
                 continue
         raise ValueError('usb_fall_confirmation_conflict')
 
-    def _update_confirmation(self, pending):
+    def _update_confirmation(self, pending, job):
         if self.active['candidate'] is None or self.active['confirmation'] is not None:
             return
         prompt = pending.data['fallConfirmation']
         decision = prompt.get('decision')
         if decision == 'IM_OK':
             path = self.run_path(self.active['run'])
+            _, link, guards = self._authority(job.data)
+            binding_path, binding = self._binding(self.active['run'], link)
+            guarded = _GuardedStorage(self.storage, {**guards, binding_path: binding,
+                                                    preparation_path(self.uid): job})
             try:
-                self.storage.commit([WriteOp(path, {**pending.data, 'fallConfirmation': None},
-                                             expected_version=pending.version)])
+                guarded.commit([WriteOp(path, {**pending.data, 'fallConfirmation': None},
+                                             expected_version=pending.version),
+                    *self._activity_writes(pending.data['linkId'], dismissal=parse_operational_utc(
+                        prompt['respondedAt'], field='respondedAt'))])
+                self._activity_saved()
             except PreconditionFailed:
                 return
             # Keep the stream and warmed TFLite runners. Clear the dismissed
@@ -221,7 +239,7 @@ class USBPatientSessionWorker:
             pipeline = self.active['pipeline']
             previous = pipeline.prepared.bridge
             engine = EFRPSPatientDecisionEngine(self.uid)
-            pipeline.preprocessor.reset()
+            pipeline.disconnect()
             pipeline.prepared.bridge = ModelOutputBridge(engine, contract=previous.contract, mode=previous.mode)
             self.active.update(engine=engine, candidate=None)
         else:
@@ -245,7 +263,7 @@ class USBPatientSessionWorker:
     def _pump(self, observed, pending):
         reader = self.active['reader']
         monitoring = pending.data['monitoring']
-        self._update_confirmation(pending)
+        self._update_confirmation(pending, observed)
         if (self.active['candidate'] is None and monitoring.get('readyAt')
                 and parse_operational_utc(monitoring['readyAt'], field='readyAt')
                 <= self.clock.now() - MONITORING_WINDOW):
