@@ -58,9 +58,15 @@ fake push/email and Hospital flow. A separate synthetic USB test verifies
 dismissal keeps the run streaming and a later detection resolves only at the
 deadline, including detection near the end of the armed window. Two targeted
 Flutter widget tests passed. The Android presentation APK built successfully.
-Physical alarm, vibration, countdown and all three phone branches remain to
-be verified on the operator's device. No emulator session was triggered by
-these checks and no provider sent a message.
+No emulator session was triggered by these automated checks and no provider
+sent a message.
+
+On 2026-11-20, the operator reported that **I am okay** and **Call for
+emergency** passed on the phone. The operator did not provide separate
+results for alarm/vibration timing or the full no-input timeout path.
+The offline timeout test is recorded above. The remaining phone check is to
+leave the prompt untouched, observe the alarm and vibration until the
+deadline, and verify a single incident with NO_RESPONSE and fake delivery.
 
 APK: `frontend/build/app/outputs/flutter-apk/app-presentation-fall-confirmation-debug.apk`
 (166612083 bytes, SHA-256
@@ -73,6 +79,42 @@ table. First verify **I am okay** silences the phone and clears the prompt
 while streaming continues. Then check Call for emergency and timeout on
 separate detections. See Android [alarm audio](https://developer.android.com/reference/android/media/AudioAttributes#USAGE_ALARM)
 and [vibration waveform](https://developer.android.com/reference/android/os/VibrationEffect).
+
+## Remaining scope against planning requirements — 2026-11-20
+
+The [functional requirements](../documents/Phase%200%20-%20Planning/Functional%20Requirements.docx),
+[priority matrix](../documents/Phase%200%20-%20Planning/Feature%20Priority%20Matrix.docx)
+and [decision log](../documents/Phase%200%20-%20Planning/PROJECT%20DECISION%20LOG.docx)
+specify more than the verified emergency demo:
+
+- FR-03 / F11–F13: activity/risk components and record screens exist. The live
+  BLE run does not deliver a verified ongoing activity/risk history. Paired live
+  activity is still gated on the recorded UCI axis mapping. The decision log
+  leaves the proposal's TinyBERT replacement pending approval.
+- FR-04 / F10, F20: emergency location fixes are verified. Continuous location
+  updates to an authorized Caretaker map are still a separate feature.
+- FR-08 / F15, F25: incident history exists. The audit found no automatic
+  incident PDF generation or authorized PDF download in the current app.
+- FR-06.5 / F23: the workflow reaches ambulance dispatch. Patient Received
+  and Case Closed are missing from the supported Hospital actions.
+- FR-02: the current demo is manually armed and bounded. Automatic monitoring
+  after login and the full device/permission preflight have not been shown in
+  this setup.
+- FR-05, FR-07 and F18: registered Hospital routing and escalation exist.
+  Caretaker push and family email use fake delivery in this demo. Public
+  Hospital/clinic discovery via Places is a separate proposal item. The
+  decision log specifies routing to the nearest registered Hospital.
+- FR-10: Hospital approval and availability are implemented. Full Admin user
+  management and system statistics were not verified in this audit.
+
+The [revised proposal](../documents/Proposal/EFRPS_v2_Revised_Proposal.docx)
+also calls for report delivery and estimated fall height, impact and probable
+injury fields. Treat those as scope items to reconcile with the supervisor.
+The [non-functional requirements](../documents/Phase%200%20-%20Planning/Non-Functional%20Requirements.docx)
+list a three-second emergency start target, which should be reconciled with
+the new 20-second patient response window and measured from confirmation or
+timeout if that interpretation is approved. Finish the pending phone timeout
+check first, then prioritize live activity and risk history integration.
 
 ## Caretaker history on the fake-delivery setup — 2026-11-19
 
