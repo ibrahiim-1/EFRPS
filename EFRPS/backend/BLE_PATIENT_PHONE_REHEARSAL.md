@@ -663,6 +663,28 @@ previously saved 4,010-frame body-preview capture with both trained models.
 It credited 10.24 seconds with the HAR70+ label WALKING_DOWNSTAIRS. The actual
 activity during that recording is unknown.
 
-Next, compare the displayed labels with known timed activities in one observed
-wearable session. The updated phone UI and fresh wireless acquisition still
-need an operator check when the next APK is installed.
+### FR-03 phone bench check, 2026-11-20
+
+The presentation debug APK built from `5592c64` and was saved locally as
+`app-presentation-fr03-debug.apk` (SHA-256
+`cc70d082851eb661094052447fea7dbab85723c3789ed23509b99db426815eab`).
+The operator reported installing it and confirmed the authenticated backend,
+saved BLE pairing, and fake-delivery worker startup. The phone showed an active
+Caretaker link and the operator reported starting Patient monitoring. The
+wearable stayed stationary on the table with charger power, as reported by the
+operator.
+
+The Patient and linked Caretaker screenshots match. Both show the last wearable
+update at `2026-11-20T13:41:46Z`, 170 seconds of `WALKING_DOWNSTAIRS` on November
+20, and the same seven-day risk history. The current demo score is 80/100 with
+three confirmed sensor falls, zero dismissed alerts in the past 24 hours, and
+zero valid mobility baseline days. This confirms that the activity record and
+risk history reached both dashboards. The operator's stationary condition
+conflicts with the movement label, so HAR70+ classification failed this bench
+case. The 170 seconds are classified recording time. No timed worn activities
+were performed in this run.
+
+Next, compare the accelerometer values and HAR70+ input from a known stationary
+capture with the mount axis and normalization contract. Then check timed sitting,
+standing, and normal walking with secure portable power. The physical cause of
+the stationary misclassification and worn-activity accuracy remain unverified.
