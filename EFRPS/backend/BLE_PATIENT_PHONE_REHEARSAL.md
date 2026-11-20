@@ -705,7 +705,21 @@ shows that orientation changes the prediction for stationary signals. The
 offline rotation is a diagnostic, and the two posture labels here come from
 bench data.
 
-Next, capture 20 seconds with the charger-powered box supported upright, USB up
-and component face toward the operator. Confirm it no longer produces a
-locomotion label in that pose. Timed sitting, standing, and normal walking with
-secure portable power are still needed to verify activity recognition in use.
+### Physical upright bench check, 2026-11-20
+
+The operator supported the charger-powered box upright with its USB port up.
+The 20-second BLE preview completed with 4,007 samples at 200.05 Hz, zero
+abnormal intervals, and zero near-range samples. Offline replay through the
+bench-gated raw BLE decoder matched the saved preview values within 1e-12.
+The mounted acceleration mean was `[0.0445, -1.0487, 0.0359]` g, with gravity
+mainly along body negative Y as in the approved upright reference.
+
+The frozen HAR70+ model labeled all 14 windows `SITTING` with top softmax
+scores of about 0.897 to 0.900. The earlier orientation yielded
+`WALKING_DOWNSTAIRS` for all 14 windows. The upright capture passes the bench
+check for avoiding a locomotion label while the box is steady. `SITTING` here
+is an offline model output for a box on the bench. The capture preview did
+not write activity history or send alerts.
+
+Timed sitting, standing, and normal walking with secure portable power are
+still needed to verify activity recognition at the lower-back mount in use.
