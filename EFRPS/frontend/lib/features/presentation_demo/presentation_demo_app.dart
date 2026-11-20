@@ -101,29 +101,67 @@ class _PresentationDemoAppState extends State<PresentationDemoApp>
     super.dispose();
   }
 
-  Widget _menu() => ListView(
-    padding: const EdgeInsets.all(24),
-    children: [
-      const Text(
-        'EFRPS presentation demo',
-        style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
-      ),
-      const SizedBox(height: 12),
-      const Text(
-        'Patient, Caretaker and Hospital/Admin use real Firebase login. '
-        'Each area keeps its own login so Caretaker alerts can stay signed in. '
-        'Incidents, roles and caretaker links use local demo data. Hardware is paused.',
-      ),
-      const SizedBox(height: 20),
-      for (var index = 1; index < _labels.length; index++)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: FilledButton(
-            onPressed: () => _select(index),
-            child: Text(_labels[index]),
+  Widget _menu(BuildContext context) => Center(
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: AppTheme.dashboardMaxWidth),
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
+        children: [
+          Text(
+            'EFRPS',
+            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+              fontWeight: FontWeight.w800,
+              color: AppColors.teal,
+            ),
           ),
-        ),
-    ],
+          const SizedBox(height: 4),
+          const Text(
+            'Elderly Fall Risk Prediction System',
+            style: TextStyle(color: AppColors.muted),
+          ),
+          const SizedBox(height: 28),
+          Text(
+            'Choose a workspace',
+            style: Theme.of(
+              context,
+            ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 12),
+          for (final (index, icon, description) in const [
+            (
+              1,
+              Icons.health_and_safety_outlined,
+              'Wearable status, activity and risk history',
+            ),
+            (2, Icons.people_outline, 'Linked patients and emergency alerts'),
+            (
+              3,
+              Icons.local_hospital_outlined,
+              'Assigned cases and hospital registrations',
+            ),
+          ])
+            Card(
+              child: ListTile(
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 10,
+                ),
+                leading: Icon(icon, color: AppColors.teal),
+                trailing: const Icon(
+                  Icons.chevron_right,
+                  color: AppColors.teal,
+                ),
+                title: Text(
+                  _labels[index],
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                subtitle: Text(description),
+                onTap: () => _select(index),
+              ),
+            ),
+        ],
+      ),
+    ),
   );
 
   @override
@@ -174,7 +212,7 @@ class _PresentationDemoAppState extends State<PresentationDemoApp>
               child: IndexedStack(
                 index: _selected,
                 children: [
-                  _menu(),
+                  _menu(context),
                   if (_visited.contains(1))
                     widget.patientSession != null
                         ? AuthenticatedPatientMonitoringPage(

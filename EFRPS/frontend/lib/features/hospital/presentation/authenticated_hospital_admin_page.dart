@@ -209,7 +209,7 @@ class _AuthenticatedHospitalAdminPageState
                     style: Theme.of(context).textTheme.headlineSmall,
                   ),
                   if (_ready != null) Text(_ready!.profile.displayName),
-                  const Text('Real login · local demo data · hardware paused'),
+                  const SizedBox(height: 4),
                 ],
               ),
             ),

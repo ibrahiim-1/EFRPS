@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/hospital_registration/hospital_registration_models.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../auth/presentation/hospital_registration_screen.dart';
 
 /// Registration and review for the loopback Hospital/Admin emulator demo.
@@ -24,6 +25,7 @@ class _HospitalEmulatorDirectoryPageState
   List<Map<String, dynamic>> _registrations = const [];
   bool _busy = false;
   String? _error;
+  String _statusFilter = 'pending';
 
   @override
   void initState() {
@@ -167,140 +169,150 @@ class _HospitalEmulatorDirectoryPageState
     final status = registration['status'] as String;
     final active = registration['active'] == true;
     return Card(
-      color: status == 'pending'
-          ? Theme.of(context).colorScheme.secondaryContainer
-          : null,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ListTile(
+            title: Text(
               registration['name'] as String,
-              style: Theme.of(context).textTheme.titleLarge,
+              style: const TextStyle(fontWeight: FontWeight.w700),
             ),
-            Text(
+            subtitle: Text(
               status == 'pending'
                   ? 'Pending review'
                   : status == 'approved'
                   ? (active ? 'Approved and active' : 'Approved and inactive')
                   : 'Rejected',
-              style: Theme.of(context).textTheme.titleMedium,
             ),
-            Text(registration['address'] as String),
-            if (status == 'pending')
-              Wrap(
-                spacing: 8,
-                children: [
-                  FilledButton(
-                    onPressed: _busy
-                        ? null
-                        : () => _update(
-                            action: 'review',
-                            id: id,
-                            value: 'approved',
-                          ),
-                    child: const Text('Approve'),
-                  ),
-                  OutlinedButton(
-                    onPressed: _busy
-                        ? null
-                        : () => _update(
-                            action: 'review',
-                            id: id,
-                            value: 'rejected',
-                          ),
-                    child: const Text('Reject'),
-                  ),
-                ],
+          ),
+          ExpansionTile(
+            key: ValueKey('registration-details-$id-$status'),
+            title: Text(
+              status == 'pending' ? 'Open request' : 'Registration details',
+            ),
+            expandedCrossAxisAlignment: CrossAxisAlignment.start,
+            childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            children: [
+              Text(registration['address'] as String),
+              if (registration['email'] case final String email) Text(email),
+              if (registration['contact'] case final String contact)
+                Text(contact),
+              SelectableText('Hospital ID: $id'),
+              SelectableText(
+                'Coordinates: ${registration['latitude']}, ${registration['longitude']}',
               ),
-            if (status == 'approved')
-              OutlinedButton(
-                onPressed: _busy
-                    ? null
-                    : () => _update(
-                        action: 'availability',
-                        id: id,
-                        value: active ? 'inactive' : 'active',
+              if (status == 'pending') ...[
+                const SizedBox(height: 8),
+                const Text(
+                  'Approval makes this hospital eligible for demo dispatch.',
+                ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    FilledButton(
+                      onPressed: _busy
+                          ? null
+                          : () => _update(
+                              action: 'review',
+                              id: id,
+                              value: 'approved',
+                            ),
+                      child: const Text('Approve'),
+                    ),
+                    OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.statusDisconnectedTitle,
                       ),
-                child: Text(active ? 'Deactivate' : 'Activate'),
-              ),
-            ExpansionTile(
-              key: ValueKey('registration-details-$id'),
-              title: const Text('Registration details'),
-              expandedCrossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SelectableText('Hospital ID: $id'),
-                SelectableText(
-                  'Coordinates: ${registration['latitude']}, ${registration['longitude']}',
+                      onPressed: _busy
+                          ? null
+                          : () => _update(
+                              action: 'review',
+                              id: id,
+                              value: 'rejected',
+                            ),
+                      child: const Text('Reject'),
+                    ),
+                  ],
                 ),
               ],
-            ),
-          ],
-        ),
+              if (status == 'approved')
+                OutlinedButton(
+                  onPressed: _busy
+                      ? null
+                      : () => _update(
+                          action: 'availability',
+                          id: id,
+                          value: active ? 'inactive' : 'active',
+                        ),
+                  child: Text(active ? 'Deactivate' : 'Activate'),
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(
-        widget.readable ? 'Hospital registrations' : 'Demo hospital directory',
-      ),
-    ),
-    body: ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        const Text(
-          'Use fictional registrations. Approval makes a hospital available for demo dispatch.',
+  Widget build(BuildContext context) {
+    final visible = widget.readable
+        ? _registrations.where((row) => row['status'] == _statusFilter)
+        : _registrations;
+    final pending = _registrations
+        .where((row) => row['status'] == 'pending')
+        .length;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          widget.readable ? 'Hospital requests' : 'Demo hospital directory',
         ),
-        if (widget.readable &&
-            _error == null &&
-            (!_busy || _registrations.isNotEmpty)) ...[
-          Text(
-            '${_registrations.where((row) => row['status'] == 'pending').length} pending review',
-            style: Theme.of(context).textTheme.titleLarge,
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          if (widget.readable)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Wrap(
+                spacing: 8,
+                children: [
+                  for (final (status, label) in [
+                    ('pending', 'Pending ($pending)'),
+                    ('approved', 'Approved'),
+                    ('rejected', 'Rejected'),
+                  ])
+                    ChoiceChip(
+                      label: Text(label),
+                      selected: _statusFilter == status,
+                      onSelected: (_) => setState(() => _statusFilter = status),
+                    ),
+                ],
+              ),
+            ),
+          if (_busy) const LinearProgressIndicator(),
+          if (_error case final error?) Text(error),
+          if (!_busy && _error == null && visible.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text(
+                widget.readable
+                    ? 'No $_statusFilter hospital requests.'
+                    : 'No hospital registrations yet.',
+              ),
+            ),
+          for (final registration in visible) _registrationCard(registration),
+          FilledButton(
+            onPressed: _busy ? null : _register,
+            child: const Text('Register a hospital'),
           ),
-          Text(
-            '${_registrations.where((row) => row['status'] == 'approved' && row['active'] == true).length} approved and active in this list',
+          const SizedBox(height: 8),
+          OutlinedButton(
+            onPressed: _busy ? null : () => _update(),
+            child: const Text('Reload registrations'),
           ),
         ],
-        FilledButton(
-          onPressed: _busy ? null : _register,
-          child: const Text('Register a hospital'),
-        ),
-        OutlinedButton(
-          onPressed: _busy ? null : () => _update(),
-          child: const Text('Reload registrations'),
-        ),
-        if (_busy) const LinearProgressIndicator(),
-        if (_error case final error?) Text(error),
-        if (!_busy && _error == null && _registrations.isEmpty)
-          const Text('No hospital registrations yet.'),
-        if (widget.readable) ...[
-          if (_registrations.any((row) => row['status'] == 'pending'))
-            Text(
-              'Needs approval',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-          for (final registration in _registrations.where(
-            (row) => row['status'] == 'pending',
-          ))
-            _registrationCard(registration),
-          if (_registrations.any((row) => row['status'] != 'pending'))
-            Text(
-              'Reviewed registrations',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-          for (final registration in _registrations.where(
-            (row) => row['status'] != 'pending',
-          ))
-            _registrationCard(registration),
-        ] else
-          for (final registration in _registrations)
-            _registrationCard(registration),
-      ],
-    ),
-  );
+      ),
+    );
+  }
 }

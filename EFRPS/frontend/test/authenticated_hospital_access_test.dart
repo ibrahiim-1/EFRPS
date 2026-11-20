@@ -990,6 +990,8 @@ Future<void> _openFamily(
     ),
   );
   await tester.pumpAndSettle();
+  await tester.ensureVisible(find.text('Family email contact'));
+  await tester.pumpAndSettle();
   await tester.tap(find.text('Family email contact'));
   await tester.pumpAndSettle();
 }
@@ -1071,7 +1073,11 @@ void main() {
           'windowDays': 7,
           'coverage': 'ble_activity_history',
           'history': [
-            {'day': '2026-11-20', 'seconds': {'SITTING': 22}, 'score': 80},
+            {
+              'day': '2026-11-20',
+              'seconds': {'SITTING': 22},
+              'score': 80,
+            },
           ],
           'lastActivity': 'SITTING',
           'observedAt': '2026-11-20T12:00:00',
@@ -1309,12 +1315,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(client.calls.last, {'action': 'view_case', 'runId': 'c' * 32});
       await tester.scrollUntilVisible(
-        find.text('Response actions'),
+        find.text('Acknowledge emergency'),
         150,
         scrollable: find.byType(Scrollable).last,
       );
       await tester.pumpAndSettle();
-      expect(find.text('Response actions'), findsOneWidget);
+      expect(find.text('Acknowledge emergency'), findsOneWidget);
       expect(find.textContaining('Incident:'), findsNothing);
       client.responsePending = Completer<void>();
       await tester.ensureVisible(find.text('Acknowledge incident'));
@@ -1360,7 +1366,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Ambulance Dispatched'), findsOneWidget);
-      expect(find.text('Response actions'), findsNothing);
+      expect(find.text('Acknowledge emergency'), findsNothing);
       for (final action in ['acknowledge', 'prepare', 'ambulance_dispatched']) {
         expect(client.calls.where((body) => body['action'] == action).single, {
           'action': action,
@@ -1417,30 +1423,33 @@ void main() {
       expect(find.text('Registration approvals'), findsOneWidget);
       await tester.tap(find.text('Manage hospital registrations'));
       await tester.pumpAndSettle();
-      expect(find.text('1 pending review'), findsOneWidget);
+      expect(find.text('Pending (1)'), findsOneWidget);
       expect(find.textContaining('Hospital ID:'), findsNothing);
       expect(find.text('Needs Approval'), findsOneWidget);
       expect(
         find.text('Already Approved'),
         findsNothing,
       ); // Approved row follows the pending group.
+      await tester.tap(find.text('Open request'));
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Approve'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Approve'));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
-        find.text('0 pending review'),
+        find.text('Pending (0)'),
         -150,
         scrollable: find.byType(Scrollable).last,
       );
       await tester.pumpAndSettle();
-      expect(find.text('0 pending review'), findsOneWidget);
+      expect(find.text('Pending (0)'), findsOneWidget);
+      await tester.tap(find.text('Approved'));
+      await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         find.text('Needs Approval'),
         150,
         scrollable: find.byType(Scrollable).last,
       );
-      await tester.pumpAndSettle();
       final reviewed = find
           .ancestor(
             of: find.text('Needs Approval'),
@@ -1454,6 +1463,13 @@ void main() {
         ),
         findsOneWidget,
       );
+      await tester.tap(
+        find.descendant(
+          of: reviewed,
+          matching: find.text('Registration details'),
+        ),
+      );
+      await tester.pumpAndSettle();
       final deactivate = find.descendant(
         of: reviewed,
         matching: find.text('Deactivate'),
@@ -1462,7 +1478,13 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(deactivate);
       await tester.pumpAndSettle();
-      expect(find.text('Approved and inactive'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: reviewed,
+          matching: find.text('Approved and inactive'),
+        ),
+        findsOneWidget,
+      );
       expect(client.calls.where((body) => body['action'] == 'review').single, {
         'action': 'review',
         'hospital': 'hreg-pending',
@@ -1477,7 +1499,7 @@ void main() {
       client.directoryFail = true;
       await tester.scrollUntilVisible(
         find.text('Reload registrations'),
-        -150,
+        150,
         scrollable: find.byType(Scrollable).last,
       );
       await tester.pumpAndSettle();
@@ -1545,7 +1567,27 @@ void main() {
         find.textContaining('Linked Patients are unavailable.'),
         findsOneWidget,
       );
-      expect(client.calls.every((body) => body['action'] == 'overview'), true);
+      expect(
+        client.calls.every(
+          (body) => const {
+            'overview',
+            'patient_activity_risk',
+          }.contains(body['action']),
+        ),
+        true,
+      );
+      final riskReads = client.calls.where(
+        (body) => body['action'] == 'patient_activity_risk',
+      );
+      expect(riskReads, isNotEmpty);
+      expect(
+        riskReads.every(
+          (body) =>
+              body['patientUid'] == 'patient-target' &&
+              body['linkId'] == 'rel_${_AccountLinkClient.requestId}',
+        ),
+        true,
+      );
       expect(tester.takeException(), isNull);
     },
   );
@@ -1588,10 +1630,15 @@ void main() {
             find.text('Assigned hospital: Selected History Hospital'),
             findsOneWidget,
           );
+          await tester.tap(find.byTooltip('Back to recent emergencies'));
+          await tester.pumpAndSettle();
           await tester.tap(find.byTooltip('Close Patient history'));
           await tester.pumpAndSettle();
           expect(find.text('Linked Patients'), findsOneWidget);
-          expect(reads.length, 1); // Returning does not auto-select again.
+          expect(
+            reads.length,
+            2,
+          ); // The list refreshes once on Back, then closes.
         } else {
           expect(reads, isEmpty);
           expect(find.text('Saved emergency'), findsNothing);
@@ -1738,6 +1785,7 @@ void main() {
         120,
         scrollable: find.byType(Scrollable).last,
       );
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Details'));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
@@ -1943,10 +1991,16 @@ void main() {
         await tester.pump(const Duration(seconds: 3));
         await tester.pumpAndSettle();
       }
-      expect(client.calls.length, 4);
+      expect(
+        client.calls.where((body) => body['action'] == 'session').length,
+        4,
+      );
       await tester.pump(const Duration(seconds: 12));
       await tester.pumpAndSettle();
-      expect(client.calls.length, 4);
+      expect(
+        client.calls.where((body) => body['action'] == 'session').length,
+        4,
+      );
       expect(
         find.textContaining('Use a status check after restoring'),
         findsOneWidget,
@@ -2081,7 +2135,10 @@ void main() {
       }
       await tester.pump(const Duration(seconds: 12));
       await tester.pumpAndSettle();
-      expect(client.calls.length, 1);
+      expect(
+        client.calls.where((body) => body['action'] == 'session').length,
+        1,
+      );
       expect(find.text('Start monitoring'), findsNothing);
     }
   });
@@ -2367,6 +2424,8 @@ void main() {
           'fallDocumentId': _LinkedHistoryClient.historyFall,
         },
       );
+      await tester.tap(find.byTooltip('Back to recent emergencies'));
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Close Patient history'));
       await tester.pumpAndSettle();
       expect(find.text('Linked Patients'), findsOneWidget);
@@ -2394,7 +2453,7 @@ void main() {
         await tester.pump(const Duration(seconds: 5));
         final visible = detail
             ? 'Assigned hospital: Selected History Hospital'
-            : 'Incident: ${_LinkedHistoryClient.historyFall}';
+            : 'Open saved emergency';
         expect(find.text(visible), findsOneWidget);
         expect(find.byType(LinearProgressIndicator), findsNothing);
         client.wrongHistoryLink = true;
@@ -2974,6 +3033,8 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Recent emergencies'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Recent emergencies'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Open saved emergency'));
@@ -3020,6 +3081,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Recent emergencies'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Recent emergencies'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Open saved emergency'));
@@ -3054,6 +3117,8 @@ void main() {
         ),
       ),
     );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Recent emergencies'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Recent emergencies'));
     await tester.pumpAndSettle();
@@ -3464,6 +3529,8 @@ void main() {
       await tester.ensureVisible(button);
       await tester.tap(button);
       await tester.pumpAndSettle();
+      await tester.tap(find.text('Open request'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Approve'));
       await tester.pumpAndSettle();
       expect(
@@ -3541,6 +3608,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Manage hospital registrations'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open request'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Approve'));
     await tester.pumpAndSettle();

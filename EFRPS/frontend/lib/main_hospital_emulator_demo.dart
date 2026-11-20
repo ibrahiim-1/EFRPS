@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'core/push/io_push_bridge_transport.dart';
 import 'core/push/push_bridge_transport.dart';
 import 'core/theme/app_theme.dart';
+import 'core/theme/summary_panel.dart';
 import 'features/admin/presentation/hospital_emulator_directory_page.dart';
 import 'features/hospital/data/hospital_response_status.dart';
 
@@ -87,7 +88,9 @@ class HospitalEmulatorDemoPage extends StatefulWidget {
   final String? monitoringOwnerUid;
   final bool patientDashboard;
   final bool hospitalDashboard;
-  final Widget? dashboardHeader, dashboardActions, dashboardDetails;
+  final Widget? dashboardHeader, dashboardDetails;
+  final Widget Function(BuildContext context, bool monitoringActive)?
+  dashboardActions;
   final VoidCallback? onPrepareNextSession;
   final Future<PushBridgeResponse> Function(Map<String, Object?>)?
   authenticatedSend;
@@ -388,6 +391,13 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
       _handoffRecorded = handedOff;
       _busy = false;
     });
+    if (fallDecision == 'IM_OK' && result != null) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(
+          content: Text('Response recorded. The fall alert was dismissed.'),
+        ),
+      );
+    }
     _requestPendingLocation();
   }
 
@@ -421,36 +431,68 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
     required IconData icon,
     required List<Widget> children,
     bool attention = false,
+    SummaryTone tone = SummaryTone.neutral,
   }) {
-    final colors = Theme.of(context).colorScheme;
-    return Card(
-      color: attention ? colors.errorContainer : colors.surfaceContainerLow,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(icon),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    title,
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            ...children,
-          ],
-        ),
-      ),
+    return SummaryPanel(
+      title: title,
+      icon: icon,
+      tone: attention ? SummaryTone.urgent : tone,
+      children: children,
     );
   }
 
+  Widget _fallConfirmation(BuildContext context) => ListView(
+    key: const ValueKey('patient-fall-confirmation'),
+    padding: const EdgeInsets.all(20),
+    children: [
+      const SizedBox(height: 12),
+      SummaryPanel(
+        title: 'Possible fall detected',
+        tone: SummaryTone.urgent,
+        icon: Icons.warning_amber_rounded,
+        children: [
+          Text(
+            'Are you okay?',
+            style: Theme.of(context).textTheme.headlineSmall,
+          ),
+          Text(
+            _fallSeconds > 0
+                ? 'Respond in $_fallSeconds seconds.'
+                : 'Time is up. Checking the emergency status…',
+            style: Theme.of(context).textTheme.bodyLarge,
+          ),
+        ],
+      ),
+      OutlinedButton(
+        onPressed: _busy || _fallSeconds == 0
+            ? null
+            : () => _request(action: 'respond_to_fall', fallDecision: 'IM_OK'),
+        child: const Text('I am okay'),
+      ),
+      const SizedBox(height: 8),
+      FilledButton(
+        style: FilledButton.styleFrom(
+          backgroundColor: AppColors.statusDisconnectedTitle,
+        ),
+        onPressed: _busy || _fallSeconds == 0
+            ? null
+            : () => _request(
+                action: 'respond_to_fall',
+                fallDecision: 'CALL_FOR_HELP',
+              ),
+        child: const Text('Call for emergency'),
+      ),
+      const SizedBox(height: 16),
+      const SummaryPanel(
+        title: 'If the timer runs out',
+        tone: SummaryTone.caution,
+        children: [Text('EFRPS will record a no-response emergency.')],
+      ),
+    ],
+  );
+
   Widget _patientDashboard(BuildContext context, _Incident? incident) {
+    if (incident?.fallPrompt != null) return _fallConfirmation(context);
     final emergency =
         incident != null &&
         (incident.monitoringStatus == 'triggered' ||
@@ -478,6 +520,11 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
     final stopped =
         _monitoringMessage == 'Monitoring stopped on this phone.' && !emergency;
     final locationReady = incident?.monitoringLocationStatus == 'available';
+    final monitoringActive =
+        !emergency &&
+        !ended &&
+        !stopped &&
+        incident?.monitoringStatus == 'ready';
     final title = incident == null
         ? (_busy ? 'Checking monitoring' : 'Monitoring unavailable')
         : unanswered
@@ -500,41 +547,12 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
       children: [
         if (widget.dashboardHeader != null) widget.dashboardHeader!,
         if (_busy) const LinearProgressIndicator(),
-        if (incident?.fallPrompt != null)
-          _dashboardPanel(
-            context,
-            title: 'Possible fall detected',
-            icon: Icons.warning_amber_rounded,
-            attention: true,
-            children: [
-              Text(
-                _fallSeconds > 0
-                    ? 'Are you okay? Respond in $_fallSeconds seconds.'
-                    : 'Time is up. Checking the emergency status…',
-              ),
-              OutlinedButton(
-                onPressed: _busy || _fallSeconds == 0
-                    ? null
-                    : () => _request(
-                        action: 'respond_to_fall',
-                        fallDecision: 'IM_OK',
-                      ),
-                child: const Text('I am okay'),
-              ),
-              FilledButton(
-                onPressed: _busy || _fallSeconds == 0
-                    ? null
-                    : () => _request(
-                        action: 'respond_to_fall',
-                        fallDecision: 'CALL_FOR_HELP',
-                      ),
-                child: const Text('Call for emergency'),
-              ),
-            ],
-          ),
         _dashboardPanel(
           context,
           title: title,
+          tone: monitoringActive && locationReady
+              ? SummaryTone.positive
+              : SummaryTone.neutral,
           icon: emergency
               ? Icons.notification_important_outlined
               : Icons.health_and_safety_outlined,
@@ -636,7 +654,7 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
             ],
           ),
         if (incident != null && incident.monitoringStatus != null) ...[
-          if (!emergency && !ended && incident.fallPrompt == null)
+          if (!emergency && !ended && (!monitoringActive || !locationReady))
             FilledButton.icon(
               onPressed: _startingMonitoring
                   ? null
@@ -644,7 +662,8 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
               icon: const Icon(Icons.play_arrow),
               label: const Text('Start monitoring'),
             ),
-          if (incident.locationStatus != 'captured')
+          if (monitoringActive ||
+              (emergency && incident.locationStatus != 'captured'))
             OutlinedButton(
               onPressed: _startingMonitoring
                   ? null
@@ -667,7 +686,10 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
               ),
             ),
         ],
-        if (widget.dashboardActions != null) widget.dashboardActions!,
+        if (widget.dashboardActions case final actions?) ...[
+          const SizedBox(height: 8),
+          actions(context, monitoringActive),
+        ],
         if (incident != null)
           Card(
             child: ExpansionTile(
@@ -733,7 +755,7 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
     final canRespond = emergency && _actor == incident.assignedHospital;
     return Scaffold(
       appBar: AppBar(
-        title: Text(admin ? 'Emergency overview' : 'Emergency response'),
+        title: Text(admin ? 'Emergency overview' : 'Emergency details'),
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
@@ -752,18 +774,23 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
               ),
             _dashboardPanel(
               context,
-              title: emergency ? 'Emergency status' : 'Prepared demo case',
+              title: emergency ? incident.reason : 'Prepared demo case',
               icon: Icons.emergency_outlined,
-              attention: emergency && incident.acknowledgedAt == null,
+              tone: emergency ? SummaryTone.urgent : SummaryTone.neutral,
               children: [
-                if (emergency)
-                  Text(
-                    incident.reason,
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
                 Text(
                   'Assigned hospital: ${_hospitalNames[incident.assignedHospital] ?? (incident.assignedHospital == null ? 'Unassigned' : 'Assigned hospital')}',
                 ),
+              ],
+            ),
+            _dashboardPanel(
+              context,
+              title: 'Hospital response',
+              icon: Icons.local_hospital_outlined,
+              tone: incident.acknowledgedAt == null
+                  ? SummaryTone.neutral
+                  : SummaryTone.positive,
+              children: [
                 Text(
                   incident.dispatchedAt != null
                       ? 'Ambulance Dispatched'
@@ -808,12 +835,16 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
             if (canRespond && incident.dispatchedAt == null)
               _dashboardPanel(
                 context,
-                title: 'Response actions',
+                title: incident.acknowledgedAt == null
+                    ? 'Acknowledge emergency'
+                    : 'Record response update',
                 icon: Icons.local_hospital_outlined,
                 children: [
-                  const Text(
-                    'Save your Hospital response for this emergency. Updates are shown after the backend confirms them.',
-                  ),
+                  if (incident.acknowledgedAt == null)
+                    const Text(
+                      'Acknowledge that your hospital has received the case for review.',
+                    ),
+                  const SizedBox(height: 8),
                   if (incident.acknowledgedAt == null)
                     FilledButton(
                       onPressed: () => _request(action: 'acknowledge'),
@@ -854,9 +885,7 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
                     label: const Text('Open patient location in Maps'),
                   ),
                 ] else
-                  const Text(
-                    'Current incident location is unavailable. Hospital notification waits for a current location.',
-                  ),
+                  const Text('Waiting for the patient’s current location.'),
               ],
             ),
             Card(

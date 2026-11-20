@@ -192,25 +192,12 @@ class _HospitalCaseInboxState extends State<HospitalCaseInbox> {
         ),
         if (_admin)
           Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'Registration approvals',
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                  const Text(
-                    'Review pending registrations and control approved Hospital availability.',
-                  ),
-                  FilledButton.icon(
-                    onPressed: _directory,
-                    icon: const Icon(Icons.fact_check_outlined),
-                    label: const Text('Manage hospital registrations'),
-                  ),
-                ],
-              ),
+            child: ListTile(
+              leading: const Icon(Icons.fact_check_outlined),
+              title: const Text('Registration approvals'),
+              subtitle: const Text('Manage hospital registrations'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: _directory,
             ),
           ),
         if (_error == null && (!_busy || _cases.isNotEmpty))

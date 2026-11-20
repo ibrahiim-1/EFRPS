@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/push/authenticated_emergency_alert_controller.dart';
+import '../../core/theme/summary_panel.dart';
 
 /// Presentation only; the existing controller authorizes every incident read.
 class CaretakerEmergencyDashboard extends StatelessWidget {
@@ -19,25 +20,12 @@ class CaretakerEmergencyDashboard extends StatelessWidget {
     return '${labels.formatCompactDate(time)} ${labels.formatTimeOfDay(TimeOfDay.fromDateTime(time), alwaysUse24HourFormat: true)}';
   }
 
-  Widget _card(
-    BuildContext context,
-    String title,
-    List<Widget> children, {
-    bool attention = false,
-  }) => Card(
-    color: attention ? Theme.of(context).colorScheme.errorContainer : null,
-    child: Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(title, style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 8),
-          ...children,
-        ],
-      ),
-    ),
-  );
+  Widget _card(String title, List<Widget> children, {bool attention = false}) =>
+      SummaryPanel(
+        title: title,
+        tone: attention ? SummaryTone.urgent : SummaryTone.neutral,
+        children: children,
+      );
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -49,8 +37,10 @@ class CaretakerEmergencyDashboard extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (incident == null && controller.banner == null) ...[
+            ?linkedPatients,
+          ],
           _card(
-            context,
             incident == null ? 'Emergency alerts' : 'Emergency incident',
             [
               if (controller.banner != null) ...[
@@ -158,11 +148,10 @@ class CaretakerEmergencyDashboard extends StatelessWidget {
             ],
             attention: incident != null || controller.banner != null,
           ),
-          ?linkedPatients,
-          _card(context, 'Recent emergencies', [
-            const Text(
-              'Reopen a saved emergency, including after restarting the app. Each incident is checked again before opening.',
-            ),
+          if (incident != null || controller.banner != null) ...[
+            ?linkedPatients,
+          ],
+          _card('Recent emergencies', [
             OutlinedButton.icon(
               onPressed:
                   controller.canLoadRecent &&

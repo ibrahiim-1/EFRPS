@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../core/accounts/account_profile_schema.dart';
 import '../../../core/hospital_access/authenticated_hospital_client.dart';
 import '../../../core/push/caretaker_hospital_response.dart';
+import '../../../core/theme/summary_panel.dart';
 
 /// Read-only owner history or exact-link Caretaker history; no send controls.
 class PatientEmergencyHistoryPage extends StatefulWidget {
@@ -250,6 +251,16 @@ class _HistoryState extends State<PatientEmergencyHistoryPage> {
     }
   }
 
+  String _displayTime(BuildContext context, Object? value) {
+    if (value is! String) return 'Time unavailable';
+    final date = DateTime.tryParse(value);
+    if (date == null) return 'Time unavailable';
+    final local = (date.isUtc ? date : (DateTime.tryParse('${value}Z') ?? date))
+        .toLocal();
+    final labels = MaterialLocalizations.of(context);
+    return '${labels.formatShortDate(local)} at ${labels.formatTimeOfDay(TimeOfDay.fromDateTime(local))}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final detail = _detail;
@@ -258,89 +269,96 @@ class _HistoryState extends State<PatientEmergencyHistoryPage> {
       appBar: AppBar(
         title: Text(detail == null ? 'Recent emergencies' : 'Saved emergency'),
         leading: IconButton(
-          tooltip: 'Close Patient history',
+          tooltip: detail == null
+              ? 'Close Patient history'
+              : 'Back to recent emergencies',
           icon: const Icon(Icons.arrow_back),
-          onPressed: widget.onClose,
+          onPressed: detail == null ? widget.onClose : _load,
         ),
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          SelectableText('Patient: ${widget.uid}'),
-          if (widget.linkId != null)
-            SelectableText('Caretaker link: ${widget.linkId}'),
           if (_busy) const LinearProgressIndicator(),
           if (_error != null) Text(_error!),
           if (detail == null) ...[
+            if (!_busy && _error == null && _items.isEmpty)
+              const Text('No completed emergencies available.'),
+            for (final item in _items)
+              SummaryPanel(
+                title: _reason(item['reason']),
+                tone: SummaryTone.urgent,
+                icon: Icons.emergency_outlined,
+                children: [
+                  Text('Resolved ${_displayTime(context, item['resolvedAt'])}'),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      onPressed: () => _open(item['fallDocumentId'] as String),
+                      child: const Text('Open saved emergency'),
+                    ),
+                  ),
+                ],
+              ),
             OutlinedButton(
               onPressed: _busy ? null : _load,
               child: const Text('Reload recent emergencies'),
             ),
-            if (!_busy && _error == null && _items.isEmpty)
-              const Text('No completed emergencies available.'),
-            for (final item in _items)
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(_reason(item['reason'])),
-                      SelectableText('Incident: ${item['fallDocumentId']}'),
-                      Text('Resolved: ${item['resolvedAt']}'),
-                      Text('Published (UTC): ${item['publishedAt']}'),
-                      FilledButton(
-                        onPressed: () =>
-                            _open(item['fallDocumentId'] as String),
-                        child: const Text('Open saved emergency'),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            const Text(
-              'Showing recent emergencies. Opening an incident checks your current access.',
-            ),
           ] else ...[
-            Text('Emergency: ${_reason(detail['reason'])}'),
-            SelectableText('Incident: ${detail['fallDocumentId']}'),
-            Text('Started: ${detail['startedAt']}'),
-            Text('Resolved: ${detail['resolvedAt']}'),
-            const SizedBox(height: 12),
-            const Text(
-              'Saved hospital response',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+            SummaryPanel(
+              title: 'Emergency: ${_reason(detail['reason'])}',
+              tone: SummaryTone.urgent,
+              icon: Icons.emergency_outlined,
+              children: [
+                Text('Started ${_displayTime(context, detail['startedAt'])}'),
+                Text('Resolved ${_displayTime(context, detail['resolvedAt'])}'),
+              ],
             ),
-            if (hospital == null)
-              const Text(
-                'Hospital response information is unavailable for this incident.',
-              )
-            else ...[
-              Text(
-                'Assigned hospital: ${hospital.assignedHospital?.name ?? 'Not assigned'}',
+            SummaryPanel(
+              title: 'Saved hospital response',
+              icon: Icons.local_hospital_outlined,
+              children: [
+                if (hospital == null)
+                  const Text(
+                    'Hospital response information is unavailable for this incident.',
+                  )
+                else ...[
+                  Text(
+                    'Assigned hospital: ${hospital.assignedHospital?.name ?? 'Not assigned'}',
+                  ),
+                  Text('Routing: ${hospital.routingLabel}'),
+                  if (hospital.latestResponse case final response?) ...[
+                    Text(
+                      'Latest hospital-reported response: ${response.status.label}',
+                    ),
+                    Text('Reported by: ${response.hospitalName}'),
+                    Text('Response recorded (UTC): ${response.recordedAt}'),
+                  ] else
+                    const Text('No hospital response recorded yet.'),
+                  if (hospital.dispatchedAt case final stamp?)
+                    Text('Dispatch reported (UTC): $stamp'),
+                ],
+              ],
+            ),
+            Card(
+              child: ExpansionTile(
+                title: const Text('Incident references'),
+                childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SelectableText('Incident: ${detail['fallDocumentId']}'),
+                  SelectableText('Patient: ${widget.uid}'),
+                  SelectableText('Started (UTC): ${detail['startedAt']}'),
+                  SelectableText('Resolved (UTC): ${detail['resolvedAt']}'),
+                  SelectableText('Published (UTC): ${detail['publishedAt']}'),
+                  if (widget.linkId != null)
+                    SelectableText('Caretaker link: ${widget.linkId}'),
+                ],
               ),
-              Text('Routing: ${hospital.routingLabel}'),
-              if (hospital.latestResponse case final response?) ...[
-                Text(
-                  'Latest hospital-reported response: ${response.status.label}',
-                ),
-                Text('Reported by: ${response.hospitalName}'),
-                Text('Response recorded (UTC): ${response.recordedAt}'),
-              ] else
-                const Text('No hospital response recorded yet.'),
-              if (hospital.dispatchedAt case final stamp?)
-                Text('Dispatch reported (UTC): $stamp'),
-            ],
-            const Text(
-              'Saved response only; ambulance arrival is not confirmed. Access is rechecked while this view is open.',
             ),
             OutlinedButton(
               onPressed: () => _open(detail['fallDocumentId'] as String),
               child: const Text('Reload saved emergency'),
-            ),
-            TextButton(
-              onPressed: _load,
-              child: const Text('Back to recent emergencies'),
             ),
           ],
         ],

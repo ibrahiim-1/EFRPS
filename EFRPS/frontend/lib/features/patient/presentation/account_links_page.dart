@@ -7,6 +7,7 @@ import '../../../core/accounts/account_session_state.dart';
 import '../../../core/hospital_access/authenticated_hospital_client.dart';
 import '../../../core/push/io_push_bridge_transport.dart';
 import '../../../core/push/push_bridge_transport.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../authenticated_enrollment_demo/demo_account_session.dart';
 import 'patient_emergency_history_page.dart';
 import 'patient_sensor_risk_card.dart';
@@ -438,79 +439,69 @@ class _LinksState extends State<AccountLinksPage> with WidgetsBindingObserver {
   Widget _dashboard(
     AccountSessionReady? account,
     Map<String, dynamic>? data,
-  ) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'Linked patients',
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          if (_busy) const LinearProgressIndicator(),
-          if (account?.profile.role != AccountRole.caretaker)
-            const Text('A verified active Caretaker account is required.')
-          else if (data == null && !_busy)
-            const Text(
-              'Linked Patients are unavailable. Check your connection and refresh.',
-            )
-          else if (data != null) ...[
-            if ((data['linkedPatients'] as List).isEmpty)
-              const Text('No active linked Patients.'),
-            for (final row in data['linkedPatients'] as List) ...[
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.person_outline),
-                title: Text(row['patientName'] as String),
-                subtitle: Text(
-                  row['phase'] == 'pending_unlink'
-                      ? 'Unlink pending · link remains active'
-                      : 'Linked',
-                ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: widget.onOpenPatient == null
-                    ? null
-                    : () => widget.onOpenPatient!(
-                        row['patientUid'] as String,
-                        row['linkId'] as String,
-                      ),
+  ) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text('Linked patients', style: Theme.of(context).textTheme.titleLarge),
+      const SizedBox(height: 8),
+      if (_busy) const LinearProgressIndicator(),
+      if (account?.profile.role != AccountRole.caretaker)
+        const Text('A verified active Caretaker account is required.')
+      else if (data == null && !_busy)
+        const Text(
+          'Linked Patients are unavailable. Check your connection and refresh.',
+        )
+      else if (data != null) ...[
+        if ((data['linkedPatients'] as List).isEmpty)
+          const Text('No active linked Patients.'),
+        for (final row in data['linkedPatients'] as List) ...[
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.person_outline, color: AppColors.teal),
+              title: Text(row['patientName'] as String),
+              subtitle: Text(
+                row['phase'] == 'pending_unlink'
+                    ? 'Unlink pending · link remains active'
+                    : 'Patient-approved link',
               ),
-              PatientSensorRiskCard(
-                key: ValueKey(
-                  'activity-${account!.identity.uid}-${row['linkId']}',
-                ),
-                uid: row['patientUid'] as String,
-                caretakerUid: account.identity.uid,
-                linkId: row['linkId'] as String,
-                client: _client,
-                isCurrent: () =>
-                    mounted &&
-                    widget.active &&
-                    _foreground &&
-                    _ready?.identity.uid == account.identity.uid,
-              ),
-            ],
-            const Text(
-              'Select a Patient to review their emergencies. Access is checked again.',
+              trailing: const Icon(Icons.chevron_right),
+              onTap: widget.onOpenPatient == null
+                  ? null
+                  : () => widget.onOpenPatient!(
+                      row['patientUid'] as String,
+                      row['linkId'] as String,
+                    ),
             ),
-          ],
-          Wrap(
-            spacing: 8,
-            children: [
-              OutlinedButton(
-                onPressed: widget.onClose,
-                child: const Text('Manage Patient links'),
-              ),
-              TextButton(
-                onPressed: _busy || account == null ? null : _load,
-                child: const Text('Refresh linked Patients'),
-              ),
-            ],
+          ),
+          PatientSensorRiskCard(
+            key: ValueKey('activity-${account!.identity.uid}-${row['linkId']}'),
+            uid: row['patientUid'] as String,
+            caretakerUid: account.identity.uid,
+            linkId: row['linkId'] as String,
+            client: _client,
+            isCurrent: () =>
+                mounted &&
+                widget.active &&
+                _foreground &&
+                _ready?.identity.uid == account.identity.uid,
+          ),
+        ],
+      ],
+      Wrap(
+        spacing: 8,
+        children: [
+          OutlinedButton(
+            onPressed: widget.onClose,
+            child: const Text('Manage Patient links'),
+          ),
+          TextButton(
+            onPressed: _busy || account == null ? null : _load,
+            child: const Text('Refresh linked Patients'),
           ),
         ],
       ),
-    ),
+      const SizedBox(height: 16),
+    ],
   );
 
   @override

@@ -1,5 +1,39 @@
 # Single presentation APK
 
+## FYP prototype layout refresh
+
+The presentation frontend follows Chapter 4 figures 4.8–4.14 of the
+[40% FYP report](../REPORT/EFRPS-Report-%2840%25%29.pdf). The existing login
+and registration forms already follow the mock-up layouts. The workspace menu
+and authenticated screens now use the same white, teal and navy palette.
+
+- Patient monitoring, last recorded activity and risk each have their own
+  panel. The risk card expands for contributing observations and coverage.
+  History shows UTC daily totals and marks days with unavailable data. The
+  active fall prompt has a dedicated view with the timer and response actions.
+- Linked Caretakers see activity and risk alongside linked Patient names.
+  Emergency history puts the event outcome and Hospital response first, with
+  exact references and timestamps under Incident references.
+- Hospital details group the emergency reason, response and location. The
+  Admin list opens on Pending and offers Approved and Rejected filters. Review
+  actions appear with the submitted request details.
+
+The live views use existing application data. The prototype's example activity
+timelines, per-factor point totals and free-text Hospital or Admin notes would
+require additional endpoint data. The app continues using the existing
+response actions and relationship workflow.
+
+Verification covered 145 Flutter widget tests across the role screens,
+presentation menu, Hospital emulator, registration and standard app widgets.
+Static analysis found no issues in the changed Flutter source. Local phone-size
+renders checked Patient monitoring, the fall prompt and Admin review with
+test fixtures. The debug build produced
+`frontend/build/app/outputs/flutter-apk/app-presentation-prototype-debug.apk`
+with package `com.example.efrps_mobile` and SHA-256
+`2e3ac3f211659cdf9f2b869a4f5da84a36c7b8b6a2fc876ea41dc20ae645f4dc`.
+Install over the existing presentation app and verify the screens with the
+current demo services. Physical phone verification is pending.
+
 ## Inactive session recovery APK — 2026-11-16
 
 The first BLE install was user-confirmed, but an ended recorded/fake run with

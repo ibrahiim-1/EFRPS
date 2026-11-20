@@ -72,7 +72,7 @@ class _AuthenticatedEnrollmentDemoAppState
           return LoginScreen(
             authSession: scope.authSession,
             allowAccountActions: false,
-            header: header,
+            header: widget.dashboard ? const Text('Caretaker sign-in') : header,
           );
         }
         final ready =
@@ -104,17 +104,7 @@ class _AuthenticatedEnrollmentDemoAppState
                       state.profile.displayName,
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
-                    const Text(
-                      'Real login · local demo data · hardware paused',
-                    ),
-                    Text(
-                      scope.enrollment.isRegistered
-                          ? 'Notifications: locally confirmed'
-                          : 'Notifications: local confirmation unavailable',
-                    ),
-                    const Text(
-                      'Local confirmation can reset after restart. Verify saved registration in Notification settings.',
-                    ),
+                    const SizedBox(height: 12),
                     if (scope.emergency != null)
                       CaretakerEmergencyDashboard(
                         controller: scope.emergency!,
@@ -125,8 +115,10 @@ class _AuthenticatedEnrollmentDemoAppState
                         'caretaker-notification-settings-${scope.authSession.currentIdentity?.uid}',
                       ),
                       title: const Text('Notification settings'),
-                      subtitle: const Text(
-                        'Enroll, check registration or deactivate this device',
+                      subtitle: Text(
+                        scope.enrollment.isRegistered
+                            ? 'Device registered'
+                            : 'Local registration unavailable',
                       ),
                       children: [
                         AuthenticatedEnrollmentPanel(
