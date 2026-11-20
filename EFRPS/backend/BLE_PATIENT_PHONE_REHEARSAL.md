@@ -684,7 +684,28 @@ conflicts with the movement label, so HAR70+ classification failed this bench
 case. The 170 seconds are classified recording time. No timed worn activities
 were performed in this run.
 
-Next, compare the accelerometer values and HAR70+ input from a known stationary
-capture with the mount axis and normalization contract. Then check timed sitting,
-standing, and normal walking with secure portable power. The physical cause of
-the stationary misclassification and worn-activity accuracy remain unverified.
+### Stationary BLE replay, 2026-11-20
+
+A fresh charger-powered bench capture completed with 4,011 samples over
+20.045 seconds at 200.05 Hz. It had zero abnormal intervals and zero near-range
+samples. Offline replay through the bench-gated raw BLE decoder reproduced the
+saved preview values within 1e-12. The mounted acceleration mean was
+`[-0.4497, -0.0170, -0.8494]` g. The largest per-axis standard deviation was
+0.0018 g and the largest corrected gyroscope standard deviation was 0.00091
+rad/s. The captured box was steady and gravity lay mainly along body negative Z.
+The approved upright reference has gravity mainly along body negative Y.
+
+The frozen live preprocessing and HAR70+ model returned `WALKING_DOWNSTAIRS`
+for all 14 windows, with top softmax scores from 0.96185 to 0.96215. The live
+activity smoother would record 10.237 seconds under that label. In an offline
+diagnostic, rotating the same frames to place gravity on body negative Y changed
+all 14 windows to `STANDING`. Separately, the three stationary upright intervals
+from the older physical mount evidence each yielded one `SITTING` window. This
+shows that orientation changes the prediction for stationary signals. The
+offline rotation is a diagnostic, and the two posture labels here come from
+bench data.
+
+Next, capture 20 seconds with the charger-powered box supported upright, USB up
+and component face toward the operator. Confirm it no longer produces a
+locomotion label in that pose. Timed sitting, standing, and normal walking with
+secure portable power are still needed to verify activity recognition in use.
