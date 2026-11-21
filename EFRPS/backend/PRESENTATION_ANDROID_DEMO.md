@@ -55,6 +55,11 @@ The checkpoint stores the test result without the Patient's GPS coordinates,
 mailbox details, or incident identifiers. The next check is whether the
 Patient and Caretaker views show the same saved Hospital outcome.
 
+The operator then approved CMH as a third Hospital. A separate read-only
+check confirmed that CMH is active, has valid coordinates, and is bound
+to its Hospital account. All three registrations are eligible for fresh
+incidents. The earlier incident retains its two-Hospital candidate order.
+
 ## Permanent account deletion
 
 In **Admin → Manage accounts**, find a Patient or Caretaker by name or account
