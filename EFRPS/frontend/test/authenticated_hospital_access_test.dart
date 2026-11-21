@@ -822,6 +822,36 @@ class _LinkedHistoryClient extends _LinkedPatientsClient {
     required Map<String, Object?> body,
     HospitalAccessContext? expected,
   }) async {
+    if (body['action'] == 'patient_activity_risk') {
+      calls.add(body);
+      return HospitalAccessReply(
+        context: const HospitalAccessContext(
+          uid: _uid,
+          role: AccountRole.caretaker,
+        ),
+        result: {
+          'patientId': 'patient-target',
+          'linkId': 'rel_${_AccountLinkClient.requestId}',
+          'windowDays': 7,
+          'coverage': 'ble_activity_history',
+          'history': [
+            {
+              'day': '2026-11-20',
+              'seconds': {'SITTING': 22},
+              'score': 80,
+            },
+          ],
+          'lastActivity': 'SITTING',
+          'observedAt': '2026-11-20T12:00:00',
+          'dismissed24h': 0,
+          'validBaselineDays': 0,
+          'historyLimited': false,
+          'verifiedFalls': 2,
+          'score': 80,
+          'level': 'HIGH',
+        },
+      );
+    }
     if (body['action'] == 'patient_recent' ||
         body['action'] == 'patient_history') {
       calls.add(body);
@@ -1541,6 +1571,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Linked patients'), findsOneWidget);
       expect(find.text('Current Patient'), findsOneWidget);
+      expect(find.text('Patient-approved link'), findsOneWidget);
+      expect(find.text('Last wearable activity'), findsNothing);
+      expect(find.text('Fall risk estimate'), findsNothing);
+      expect(find.text('7-day activity and risk history'), findsNothing);
       expect(find.textContaining('Patient UID:'), findsNothing);
       expect(find.text('Accept link'), findsNothing);
       await tester.tap(find.text('Current Patient'));
@@ -1567,33 +1601,13 @@ void main() {
         find.textContaining('Linked Patients are unavailable.'),
         findsOneWidget,
       );
-      expect(
-        client.calls.every(
-          (body) => const {
-            'overview',
-            'patient_activity_risk',
-          }.contains(body['action']),
-        ),
-        true,
-      );
-      final riskReads = client.calls.where(
-        (body) => body['action'] == 'patient_activity_risk',
-      );
-      expect(riskReads, isNotEmpty);
-      expect(
-        riskReads.every(
-          (body) =>
-              body['patientUid'] == 'patient-target' &&
-              body['linkId'] == 'rel_${_AccountLinkClient.requestId}',
-        ),
-        true,
-      );
+      expect(client.calls.every((body) => body['action'] == 'overview'), true);
       expect(tester.takeException(), isNull);
     },
   );
 
   testWidgets(
-    'caretaker dashboard selection is validated by fresh overview before exact link history',
+    'caretaker opens a scoped summary with activity, risk and emergency history',
     (tester) async {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       for (final matching in [true, false]) {
@@ -1617,7 +1631,31 @@ void main() {
         final reads = client.calls.where(
           (body) => body['action'] == 'patient_recent',
         );
+        final riskReads = client.calls.where(
+          (body) => body['action'] == 'patient_activity_risk',
+        );
+        expect(reads, isEmpty);
         if (matching) {
+          expect(riskReads.single, {
+            'action': 'patient_activity_risk',
+            'patientUid': 'patient-target',
+            'linkId': 'rel_${_AccountLinkClient.requestId}',
+          });
+          expect(client.calls.first, {'action': 'overview'});
+          expect(find.text('Current Patient'), findsOneWidget);
+          expect(find.text('Last wearable activity'), findsOneWidget);
+          expect(find.text('80/100 · High'), findsOneWidget);
+          final history = find.text('7-day activity and risk history');
+          await tester.ensureVisible(history);
+          await tester.pumpAndSettle();
+          await tester.tap(history);
+          await tester.pumpAndSettle();
+          expect(find.text('2026-11-20'), findsOneWidget);
+          final emergencies = find.text('Recent emergencies');
+          await tester.scrollUntilVisible(emergencies, 150);
+          await tester.pumpAndSettle();
+          await tester.tap(emergencies);
+          await tester.pumpAndSettle();
           expect(reads.single, {
             'action': 'patient_recent',
             'patientUid': 'patient-target',
@@ -1634,14 +1672,24 @@ void main() {
           await tester.pumpAndSettle();
           await tester.tap(find.byTooltip('Close Patient history'));
           await tester.pumpAndSettle();
-          expect(find.text('Linked Patients'), findsOneWidget);
+          expect(find.text('Current Patient'), findsOneWidget);
+          expect(find.text('Fall risk estimate'), findsOneWidget);
           expect(
             reads.length,
             2,
           ); // The list refreshes once on Back, then closes.
+          client.visible = false;
+          await tester.pump(const Duration(seconds: 15));
+          await tester.pumpAndSettle();
+          expect(find.text('Fall risk estimate'), findsNothing);
+          expect(
+            find.text('This Patient’s linked details are unavailable.'),
+            findsOneWidget,
+          );
         } else {
-          expect(reads, isEmpty);
+          expect(riskReads, isEmpty);
           expect(find.text('Saved emergency'), findsNothing);
+          expect(find.text('Fall risk estimate'), findsNothing);
         }
         await tester.pumpWidget(const SizedBox.shrink());
         await h.dispose();

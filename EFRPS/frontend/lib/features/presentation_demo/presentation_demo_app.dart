@@ -173,7 +173,12 @@ class _PresentationDemoAppState extends State<PresentationDemoApp>
     home: PopScope(
       canPop: _selected == 0,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _select(0);
+        if (didPop) return;
+        if (_selected == 2 && _caretakerLinksOpen) {
+          _closeCaretakerLinks();
+        } else {
+          _select(0);
+        }
       },
       child: Scaffold(
         appBar: AppBar(
@@ -263,6 +268,11 @@ class _PresentationDemoAppState extends State<PresentationDemoApp>
     ),
   );
 
+  void _closeCaretakerLinks() => setState(() {
+    _caretakerLinksOpen = false;
+    _caretakerPatientUid = _caretakerPatientLink = null;
+  });
+
   Widget _caretakerArea() {
     final state = widget.scope.accountSession.state;
     final eligible =
@@ -284,7 +294,7 @@ class _PresentationDemoAppState extends State<PresentationDemoApp>
             active: _selected == 2,
             initialPatientUid: _caretakerPatientUid,
             initialLinkId: _caretakerPatientLink,
-            onClose: () => setState(() => _caretakerLinksOpen = false),
+            onClose: _closeCaretakerLinks,
           )
         : AuthenticatedEnrollmentDemoApp(
             scope: widget.scope,

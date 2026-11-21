@@ -48,6 +48,7 @@ class _LinksState extends State<AccountLinksPage> with WidgetsBindingObserver {
   int _generation = 0;
   String? _message;
   Map<String, dynamic>? _selectedPatient;
+  bool _showPatientHistory = false;
   bool _initialSelectionHandled = false;
 
   AccountSessionReady? get _ready {
@@ -99,6 +100,8 @@ class _LinksState extends State<AccountLinksPage> with WidgetsBindingObserver {
       _generation++;
       _data = null;
       _selectedPatient = null;
+      _showPatientHistory = false;
+      _initialSelectionHandled = false;
       _message = null;
       _busy = false;
       _refreshing = false;
@@ -409,11 +412,21 @@ class _LinksState extends State<AccountLinksPage> with WidgetsBindingObserver {
             for (final row in data['linkedPatients'] as List) {
               if (row['patientUid'] == widget.initialPatientUid &&
                   row['linkId'] == widget.initialLinkId) {
-                _selectPatient(row as Map<String, dynamic>);
+                _selectPatient(row as Map<String, dynamic>, openHistory: false);
                 break;
               }
             }
           }
+        }
+        final selected = _selectedPatient;
+        if (selected != null &&
+            !(data['linkedPatients'] as List).any(
+              (row) =>
+                  row['patientUid'] == selected['patientUid'] &&
+                  row['linkId'] == selected['linkId'],
+            )) {
+          _selectedPatient = null;
+          _showPatientHistory = false;
         }
       });
     } catch (_) {
@@ -422,18 +435,20 @@ class _LinksState extends State<AccountLinksPage> with WidgetsBindingObserver {
         _busy = false;
         _refreshing = false;
         _data = null;
+        _selectedPatient = null;
+        _showPatientHistory = false;
         _message =
             'Link action unavailable or not confirmed. Reload link status before trying again.';
       });
     }
   }
 
-  void _selectPatient(Map<String, dynamic> row) {
+  void _selectPatient(Map<String, dynamic> row, {required bool openHistory}) {
     _generation++;
     _busy = _refreshing = false;
-    _data = null;
     _message = null;
     _selectedPatient = Map.unmodifiable(row);
+    _showPatientHistory = openHistory;
   }
 
   Widget _dashboard(
@@ -454,7 +469,7 @@ class _LinksState extends State<AccountLinksPage> with WidgetsBindingObserver {
       else if (data != null) ...[
         if ((data['linkedPatients'] as List).isEmpty)
           const Text('No active linked Patients.'),
-        for (final row in data['linkedPatients'] as List) ...[
+        for (final row in data['linkedPatients'] as List)
           Card(
             child: ListTile(
               leading: const Icon(Icons.person_outline, color: AppColors.teal),
@@ -473,19 +488,6 @@ class _LinksState extends State<AccountLinksPage> with WidgetsBindingObserver {
                     ),
             ),
           ),
-          PatientSensorRiskCard(
-            key: ValueKey('activity-${account!.identity.uid}-${row['linkId']}'),
-            uid: row['patientUid'] as String,
-            caretakerUid: account.identity.uid,
-            linkId: row['linkId'] as String,
-            client: _client,
-            isCurrent: () =>
-                mounted &&
-                widget.active &&
-                _foreground &&
-                _ready?.identity.uid == account.identity.uid,
-          ),
-        ],
       ],
       Wrap(
         spacing: 8,
@@ -504,29 +506,99 @@ class _LinksState extends State<AccountLinksPage> with WidgetsBindingObserver {
     ],
   );
 
+  Widget _patientDetails(
+    AccountSessionReady account,
+    Map<String, dynamic> selection,
+  ) {
+    final caretaker = account.identity.uid;
+    final patient = selection['patientUid'] as String;
+    final link = selection['linkId'] as String;
+    final generation = _generation;
+    bool isCurrent() =>
+        _current(generation, caretaker) &&
+        identical(_selectedPatient, selection);
+    if (_showPatientHistory) {
+      return PatientEmergencyHistoryPage(
+        key: ValueKey('linked-history-$caretaker-$patient-$link-$generation'),
+        uid: patient,
+        caretakerUid: caretaker,
+        linkId: link,
+        client: _client,
+        isCurrent: isCurrent,
+        onClose: () {
+          setState(() {
+            _showPatientHistory = false;
+            if (widget.initialPatientUid == null) _selectedPatient = null;
+          });
+          if (widget.initialPatientUid == null) unawaited(_load());
+        },
+      );
+    }
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(selection['patientName'] as String),
+        leading: IconButton(
+          tooltip: 'Back to linked patients',
+          icon: const Icon(Icons.arrow_back),
+          onPressed: widget.onClose,
+        ),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Text(
+            selection['phase'] == 'pending_unlink'
+                ? 'Unlink pending · link remains active'
+                : 'Patient-approved link',
+          ),
+          const SizedBox(height: 12),
+          PatientSensorRiskCard(
+            key: ValueKey(
+              'linked-activity-$caretaker-$patient-$link-$generation',
+            ),
+            uid: patient,
+            caretakerUid: caretaker,
+            linkId: link,
+            client: _client,
+            isCurrent: isCurrent,
+          ),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.history, color: AppColors.teal),
+              trailing: const Icon(Icons.chevron_right),
+              title: const Text('Recent emergencies'),
+              onTap: () => setState(() => _showPatientHistory = true),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final account = _ready, data = _data;
     if (widget.dashboard) return _dashboard(account, data);
     final selection = _selectedPatient;
     if (selection != null && account?.profile.role == AccountRole.caretaker) {
-      final generation = _generation;
-      final caretaker = account!.identity.uid;
-      return PatientEmergencyHistoryPage(
-        key: ValueKey(
-          'linked-history-$caretaker-${selection['patientUid']}-${selection['linkId']}-$generation',
+      return _patientDetails(account!, selection);
+    }
+    if (widget.initialPatientUid != null) {
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text('Patient details'),
+          leading: IconButton(
+            tooltip: 'Back to linked patients',
+            icon: const Icon(Icons.arrow_back),
+            onPressed: widget.onClose,
+          ),
         ),
-        uid: selection['patientUid'] as String,
-        caretakerUid: caretaker,
-        linkId: selection['linkId'] as String,
-        client: _client,
-        isCurrent: () =>
-            _current(generation, caretaker) &&
-            identical(_selectedPatient, selection),
-        onClose: () {
-          setState(() => _selectedPatient = null);
-          unawaited(_load());
-        },
+        body: Padding(
+          padding: const EdgeInsets.all(16),
+          child: _busy
+              ? const LinearProgressIndicator()
+              : const Text('This Patient’s linked details are unavailable.'),
+        ),
       );
     }
     final patient = account?.profile.role == AccountRole.patient;
@@ -679,7 +751,10 @@ class _LinksState extends State<AccountLinksPage> with WidgetsBindingObserver {
                       ),
                       FilledButton(
                         onPressed: () => setState(
-                          () => _selectPatient(row as Map<String, dynamic>),
+                          () => _selectPatient(
+                            row as Map<String, dynamic>,
+                            openHistory: true,
+                          ),
                         ),
                         child: const Text('Open Patient emergencies'),
                       ),

@@ -34,6 +34,32 @@ with package `com.example.efrps_mobile` and SHA-256
 Install over the existing presentation app and verify the screens with the
 current demo services. Physical phone verification is pending.
 
+## Caretaker linked Patient cards — 2026-11-21
+
+The Caretaker dashboard shows one card for each linked Patient with their name
+and link status. Open a card to see that Patient’s last wearable activity,
+fall risk estimate, expandable 7-day history, and recent emergencies. The
+screen validates the selected Patient and link before requesting activity or
+emergency data, and clears the details when a refresh finds the link is gone.
+
+The user reported that Patient monitoring, activity, risk, and the expandable
+7-day history worked on the installed prototype APK. The Caretaker changes
+passed 60 Flutter widget tests across the authenticated role and presentation
+suites. Mocked responses verified that the roster issues only an overview
+request, the selected card reads data for the matching link, and a stale or
+revoked link cannot display Patient details. Static analysis passed for the
+three changed Dart files.
+
+The debug build produced
+`frontend/build/app/outputs/flutter-apk/app-presentation-caretaker-details-debug.apk`
+with package `com.example.efrps_mobile` and SHA-256
+`d30719831f2bc2cace476190929e785cac1ea7c23a7196af0492b2513bf64bb0`.
+
+For the phone check, install `app-presentation-caretaker-details-debug.apk`
+with `adb install -r` and use the running demo services. In **Caretaker
+alerts → Linked patients**, open a Patient, expand the 7-day history, then
+return to the roster. Verification of this build on the phone is pending.
+
 ## Inactive session recovery APK — 2026-11-16
 
 The first BLE install was user-confirmed, but an ended recorded/fake run with
