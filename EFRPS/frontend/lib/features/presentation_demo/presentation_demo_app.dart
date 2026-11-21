@@ -216,7 +216,7 @@ class _PresentationDemoAppState extends State<PresentationDemoApp>
   @override
   Widget build(BuildContext context) => MaterialApp(
     navigatorKey: _navigator,
-    title: 'EFRPS presentation demo',
+    title: 'EFRPS',
     debugShowCheckedModeBanner: false,
     theme: AppTheme.light(),
     home: PopScope(

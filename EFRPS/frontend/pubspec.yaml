@@ -68,6 +68,7 @@ flutter:
   uses-material-design: true
 
   assets:
+    - assets/branding/efrps_splash.png
     - assets/demo/step3d_repeated_emergency_risk_snapshot.json
     - assets/demo/step3d_patient_fall_events.json
     - assets/demo/report_fig_4_11a_activity_history.json

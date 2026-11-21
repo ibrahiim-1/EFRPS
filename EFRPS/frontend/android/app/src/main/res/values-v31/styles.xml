@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="LaunchTheme" parent="BaseLaunchTheme">
+        <item name="android:windowBackground">@color/efrps_brand_background</item>
+        <item name="android:windowSplashScreenBackground">@color/efrps_brand_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/efrps_mark_layer</item>
+    </style>
+</resources>

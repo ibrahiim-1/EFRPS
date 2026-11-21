@@ -25,6 +25,7 @@ void startAuthenticatedEnrollmentDemo({
   bool emergencyDemo = false,
   bool usePresentationAccounts = false,
   Widget Function(AuthenticatedEnrollmentDemoScope)? appBuilder,
+  Widget? startupSplash,
 }) {
   WidgetsFlutterBinding.ensureInitialized();
   try {
@@ -46,6 +47,7 @@ void startAuthenticatedEnrollmentDemo({
       _Startup(
         config: config,
         appBuilder: appBuilder,
+        startupSplash: startupSplash,
         usePresentationAccounts: usePresentationAccounts,
       ),
     );
@@ -59,10 +61,12 @@ class _Startup extends StatefulWidget {
     required this.config,
     required this.usePresentationAccounts,
     this.appBuilder,
+    this.startupSplash,
   });
   final AuthenticatedEnrollmentDemoConfig config;
   final bool usePresentationAccounts;
   final Widget Function(AuthenticatedEnrollmentDemoScope)? appBuilder;
+  final Widget? startupSplash;
   @override
   State<_Startup> createState() => _StartupState();
 }
@@ -78,6 +82,9 @@ class _StartupState extends State<_Startup> {
   }
 
   Future<void> _start() async {
+    final splashMinimum = widget.startupSplash == null
+        ? null
+        : Future<void>.delayed(const Duration(milliseconds: 700));
     try {
       final app = Firebase.apps.isEmpty
           ? await Firebase.initializeApp(
@@ -101,6 +108,7 @@ class _StartupState extends State<_Startup> {
       await tokens
           .setAutoInitEnabled(false)
           .timeout(const Duration(seconds: 10));
+      if (splashMinimum != null) await splashMinimum;
       if (!mounted) return;
       final scope = AuthenticatedEnrollmentDemoScope.firebase(
         config: config,
@@ -136,7 +144,7 @@ class _StartupState extends State<_Startup> {
   Widget build(BuildContext context) => _scope != null
       ? widget.appBuilder?.call(_scope!) ??
             AuthenticatedEnrollmentDemoApp(scope: _scope!)
-      : _Status(code: _error);
+      : (_error == null ? widget.startupSplash : null) ?? _Status(code: _error);
 }
 
 class _Status extends StatelessWidget {

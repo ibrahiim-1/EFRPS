@@ -1,5 +1,29 @@
 # Single presentation APK
 
+## EFRPS launcher and splash
+
+Android displays the app as **EFRPS**. The launcher uses the heart from
+the supplied EFRPS artwork, with an adaptive icon and density-specific
+fallbacks. Android shows the heart during launch. The presentation entry
+point then displays the full EFRPS wordmark while startup runs, holding it
+on screen for at least 700 ms on successful startup. Startup errors still
+reach the existing error screen.
+
+The updated launcher artwork and splash asset were visually inspected.
+All 71 focused Flutter tests passed and analysis of the changed Dart files
+was clean. The APK build verified the **EFRPS** label, adaptive launcher
+icon, and bundled splash artwork. Its application ID and signing
+certificate match the previous APK for an in-place update.
+
+The debug APK is
+`frontend/build/app/outputs/flutter-apk/app-presentation-efrps-branding-debug.apk`.
+Its SHA-256 is
+`d74e16a0178524209cfd47645090e46faabebc279c7644d3492005f134d71119`.
+The operator reported completing the preceding Caretaker recent
+emergencies check. The next phone check is to install the branding APK as
+an update, confirm the launcher is named **EFRPS**, and cold launch it to
+verify the splash leads to the existing Demo menu.
+
 ## Notification shade and Android Back
 
 Temporary Android focus loss keeps the current Patient, Caretaker, or
