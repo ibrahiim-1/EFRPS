@@ -34,9 +34,11 @@ active Patient profile and one active Caretaker profile in the fresh
 emulator. The operator accepted the first link and saw the Patient in
 **Linked Patients**. A read-only check confirmed the active relationship.
 The operator submitted the PAF Hospital Unit 2 registration, saw it pending,
-and approved it from Admin. A read-only check confirmed an approved and
-active registration and an active account bound to that registration. The
-next manual check is adding a second Hospital.
+and approved it from Admin. The operator then reported adding and approving
+Shifa International Hospital. A read-only check confirmed exactly two
+Hospital registrations. Both were approved and active, had valid
+coordinates, and were bound to active Hospital accounts. A new incident's
+routing against this two-hospital directory remains to be tested.
 
 ## Permanent account deletion
 
