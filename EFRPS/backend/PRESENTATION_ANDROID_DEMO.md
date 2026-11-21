@@ -31,8 +31,10 @@ Its SHA-256 is
 The operator reported completing Patient and Caretaker signup, email
 verification, and sign-in on the phone. Read-only checks confirmed one
 active Patient profile and one active Caretaker profile in the fresh
-emulator. The next manual check is discovery, request, and acceptance of
-the first Patient–Caretaker link.
+emulator. The operator accepted the first link and saw the Patient in
+**Linked Patients**. A read-only check confirmed the active relationship.
+The next manual check is a new Hospital's self-registration and Admin
+approval.
 
 ## Permanent account deletion
 
