@@ -1,5 +1,28 @@
 # Single presentation APK
 
+## Admin registration Back fix — 2026-11-21
+
+The user reported a black screen after opening **Register a hospital** from
+**Hospital requests** and going back. The registration form was closing the
+presentation app's outer route. The form and submission receipt now return
+through the navigator that opened them. Android Back closes the current
+Hospital/Admin page first and returns to the demo menu from the dashboard.
+
+A mocked presentation test reproduced the failure before the fix. It now
+checks that both Back controls return to the same filtered requests list
+without submitting a registration. The Admin, presentation, emulator and
+registration suites passed 77 widget tests, and static analysis passed for the
+four changed Dart files.
+
+The debug build produced
+`frontend/build/app/outputs/flutter-apk/app-presentation-admin-back-fix-debug.apk`
+with package `com.example.efrps_mobile` and SHA-256
+`60904b22fa709f6aa76d4f1debace5a58cbe60f6364091f4ac8acb81218f2996`.
+Install it over the current presentation build. In **Admin dashboard →
+Registration approvals**, open **Register a hospital** and use **Back to
+hospital directory**. Confirm the requests list appears, then repeat with
+Android Back. The updated APK's phone check is pending.
+
 ## FYP prototype layout refresh
 
 The presentation frontend follows Chapter 4 figures 4.8–4.14 of the

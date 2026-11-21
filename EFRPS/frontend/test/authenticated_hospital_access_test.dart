@@ -15,6 +15,7 @@ import 'package:efrps_mobile/features/patient/presentation/authenticated_patient
 import 'package:efrps_mobile/features/patient/presentation/patient_monitoring_session.dart';
 import 'package:efrps_mobile/features/patient/presentation/account_links_page.dart';
 import 'package:efrps_mobile/features/authenticated_enrollment_demo/demo_account_session.dart';
+import 'package:efrps_mobile/features/presentation_demo/presentation_demo_app.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -304,6 +305,30 @@ class _Harness {
     scope.dispose();
     await profiles.dispose();
     await auth.dispose();
+  }
+}
+
+class _AdminNavigationTransport implements PushBridgeTransport {
+  final client = _ReadableHospitalClient(AccountRole.admin);
+
+  @override
+  Future<PushBridgeResponse> send(PushBridgeRequest request) async {
+    final body = jsonDecode(utf8.decode(request.body)) as Map<String, dynamic>;
+    final reply = await client.request(uid: _uid, body: body);
+    return PushBridgeResponse(
+      statusCode: 200,
+      redirected: false,
+      bodyBytes: utf8.encode(
+        jsonEncode({
+          'schemaVersion': 1,
+          'projectId': 'efrps-development-35b58',
+          'ownerUid': reply.context.uid,
+          'role': 'admin',
+          'hospitalId': null,
+          'result': reply.result,
+        }),
+      ),
+    );
   }
 }
 
@@ -1432,6 +1457,61 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('Admin registration returns to the filtered requests list', (
+    tester,
+  ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final h = _Harness(AccountRole.admin);
+    final transport = _AdminNavigationTransport();
+    addTearDown(h.dispose);
+    await tester.pumpWidget(
+      PresentationDemoApp(
+        scope: h.scope,
+        hospitalSession: DemoAccountSession.borrow(h.scope),
+        hospitalTransport: transport,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Hospital / Admin'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Registration approvals'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Approved'));
+    await tester.pumpAndSettle();
+
+    for (final useSystemBack in [false, true]) {
+      final openForm = find.widgetWithText(FilledButton, 'Register a hospital');
+      await tester.ensureVisible(openForm);
+      await tester.pumpAndSettle();
+      await tester.tap(openForm);
+      await tester.pumpAndSettle();
+      final back = find.text('‹  Back to hospital directory');
+      expect(back, findsOneWidget);
+      if (useSystemBack) {
+        await tester.binding.handlePopRoute();
+      } else {
+        await tester.tap(back);
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('Hospital requests'), findsOneWidget);
+      expect(find.text('Already Approved'), findsOneWidget);
+      expect(back, findsNothing);
+    }
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Registration approvals'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Choose a workspace'), findsOneWidget);
+    expect(
+      transport.client.calls.any((body) => body['action'] == 'register'),
+      isFalse,
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets(
     'readable admin puts pending approvals first and clears stale cards after failed reload',

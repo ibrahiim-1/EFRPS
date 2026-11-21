@@ -248,6 +248,16 @@ class _HospitalRegistrationScreenState
     return null;
   }
 
+  void _goBack() {
+    final navigator = Navigator.of(context);
+    if (navigator.canPop()) {
+      navigator.pop();
+      return;
+    }
+    // Registration is the initial route inside the sign-in preview shell.
+    Navigator.of(context, rootNavigator: true).maybePop();
+  }
+
   @override
   Widget build(BuildContext context) {
     final demoRegistration = DevelopmentHospitalRegistration.maybeOf(context);
@@ -276,10 +286,7 @@ class _HospitalRegistrationScreenState
                             request: receipt,
                             backLabel: widget.backLabel,
                             onSubmitAnother: _prepareAnotherSubmission,
-                            onBack: () => Navigator.of(
-                              context,
-                              rootNavigator: true,
-                            ).pop(),
+                            onBack: _goBack,
                           )
                         : Form(
                             key: _formKey,
@@ -289,10 +296,7 @@ class _HospitalRegistrationScreenState
                                 Align(
                                   alignment: Alignment.centerLeft,
                                   child: TextButton(
-                                    onPressed: () => Navigator.of(
-                                      context,
-                                      rootNavigator: true,
-                                    ).pop(),
+                                    onPressed: _goBack,
                                     style: TextButton.styleFrom(
                                       padding: EdgeInsets.zero,
                                       minimumSize: Size.zero,

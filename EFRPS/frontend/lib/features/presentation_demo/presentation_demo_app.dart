@@ -35,6 +35,7 @@ class PresentationDemoApp extends StatefulWidget {
 class _PresentationDemoAppState extends State<PresentationDemoApp>
     with WidgetsBindingObserver {
   final _navigator = GlobalKey<NavigatorState>();
+  final _hospitalPage = GlobalKey<AuthenticatedHospitalAdminPageState>();
   final _visited = <int>{0};
   int _selected = 0;
   String? _openedAlertKey;
@@ -172,8 +173,13 @@ class _PresentationDemoAppState extends State<PresentationDemoApp>
     theme: AppTheme.light(),
     home: PopScope(
       canPop: _selected == 0,
-      onPopInvokedWithResult: (didPop, _) {
+      onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
+        if (_selected == 3 &&
+            (await _hospitalPage.currentState?.maybePop()) == true) {
+          return;
+        }
+        if (!mounted) return;
         if (_selected == 2 && _caretakerLinksOpen) {
           _closeCaretakerLinks();
         } else {
@@ -241,7 +247,7 @@ class _PresentationDemoAppState extends State<PresentationDemoApp>
                   if (_visited.contains(3))
                     widget.hospitalSession != null
                         ? AuthenticatedHospitalAdminPage(
-                            key: const ValueKey('presentation-hospital'),
+                            key: _hospitalPage,
                             scope: widget.hospitalSession!,
                             transport: widget.hospitalTransport,
                             active: _selected == 3,
@@ -252,6 +258,7 @@ class _PresentationDemoAppState extends State<PresentationDemoApp>
                             area: DemoAccountArea.hospital,
                             builder: (session) =>
                                 AuthenticatedHospitalAdminPage(
+                                  key: _hospitalPage,
                                   scope: session,
                                   transport: widget.hospitalTransport,
                                   active: _selected == 3,

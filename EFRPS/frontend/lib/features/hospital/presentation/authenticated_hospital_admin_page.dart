@@ -27,11 +27,11 @@ class AuthenticatedHospitalAdminPage extends StatefulWidget {
   final PushBridgeTransport transport;
   final HospitalAccessClient? client;
   @override
-  State<AuthenticatedHospitalAdminPage> createState() =>
-      _AuthenticatedHospitalAdminPageState();
+  AuthenticatedHospitalAdminPageState createState() =>
+      AuthenticatedHospitalAdminPageState();
 }
 
-class _AuthenticatedHospitalAdminPageState
+class AuthenticatedHospitalAdminPageState
     extends State<AuthenticatedHospitalAdminPage>
     with WidgetsBindingObserver {
   HospitalAccessContext? _context;
@@ -39,6 +39,10 @@ class _AuthenticatedHospitalAdminPageState
   int _generation = 0;
   bool _caseDiscovery = false;
   late HospitalAccessClient _client;
+  var _navigator = GlobalKey<NavigatorState>();
+
+  Future<bool> maybePop() async =>
+      await _navigator.currentState?.maybePop() ?? false;
 
   AccountSessionReady? get _ready {
     final state = widget.scope.accountSession.state;
@@ -124,6 +128,7 @@ class _AuthenticatedHospitalAdminPageState
       }
       setState(() {
         _context = reply.context;
+        _navigator = GlobalKey<NavigatorState>();
         _caseDiscovery = reply.result['caseDiscovery'] == true;
         _busy = false;
       });
@@ -259,7 +264,7 @@ class _AuthenticatedHospitalAdminPageState
             if (session != null)
               Expanded(
                 child: Navigator(
-                  key: ValueKey('hospital-${session.uid}-$_generation'),
+                  key: _navigator,
                   onGenerateRoute: (_) => MaterialPageRoute<void>(
                     builder: (_) => _caseDiscovery
                         ? HospitalCaseInbox(account: session, send: _send)
