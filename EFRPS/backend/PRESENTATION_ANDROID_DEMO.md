@@ -1,5 +1,31 @@
 # Single presentation APK
 
+## Admin pages stay open during account checks
+
+The presentation client confirms the account profile every 15 seconds.
+Equal, server-confirmed identities and profiles now retain the existing
+ready session, so an open **Manage accounts** page keeps its navigation and
+search text. A change in account eligibility still closes protected pages.
+
+A Flutter regression reproduced the redirect with an unchanged Admin
+profile. After the fix, **Manage accounts** and its search text survived two
+15-second checks, and a subsequent inactive profile closed the page. All
+82 focused Flutter tests passed and scoped analysis was clean. Phone
+verification is pending.
+
+As part of the operator-led cleanup, the user reported deleting the prior
+Patient, Caretaker, and Hospital accounts. A read-only local emulator check
+confirmed 18 Patient tombstones, three removed Hospital registry records,
+and the existing active Admin. One inactive Caretaker profile remains for
+cleanup. Firebase Authentication was not read for this check.
+
+The debug APK is
+`frontend/build/app/outputs/flutter-apk/app-presentation-admin-refresh-fix-debug.apk`.
+Its SHA-256 is
+`899b48d0d8a45beb54ef472c9f259560d49998314d6dbd46f1b0e2b01df14a84`.
+Install it and keep **Manage accounts** open for at least 35 seconds. Then
+finish removing the inactive Caretaker before creating new accounts.
+
 ## Permanent account deletion
 
 In **Admin → Manage accounts**, find a Patient or Caretaker by name or account

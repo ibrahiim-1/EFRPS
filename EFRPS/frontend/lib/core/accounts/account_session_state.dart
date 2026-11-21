@@ -46,6 +46,16 @@ final class AccountSessionReady extends AccountSessionState {
 
   final AuthenticatedIdentity identity;
   final AccountProfile profile;
+
+  // Confirming the same profile again leaves the existing role session ready.
+  @override
+  bool operator ==(Object other) =>
+      other is AccountSessionReady &&
+      other.identity == identity &&
+      other.profile == profile;
+
+  @override
+  int get hashCode => Object.hash(identity, profile);
 }
 
 /// Server-confirmed profile cannot be used (malformed, wrong owner, inactive).

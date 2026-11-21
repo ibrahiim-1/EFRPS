@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:efrps_mobile/core/accounts/account_profile_models.dart';
+import 'package:efrps_mobile/core/accounts/account_profile_observation.dart';
 import 'package:efrps_mobile/core/accounts/account_profile_schema.dart';
 import 'package:efrps_mobile/core/accounts/presentation_accounts.dart';
 import 'package:efrps_mobile/core/auth/auth_models.dart';
@@ -3810,6 +3811,77 @@ void main() {
     expect(find.text('Pending Hospital'), findsNothing);
     expect(find.text('Emergency overview'), findsNothing);
   });
+
+  testWidgets(
+    'Admin account polls keep Manage accounts open until access changes',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final h = _Harness(AccountRole.admin);
+      h.client.discovery = true;
+      addTearDown(h.dispose);
+      final transport = _Transport();
+      transport.response['result'] = {'accounts': []};
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AuthenticatedHospitalAdminPage(
+            scope: DemoAccountSession.borrow(h.scope),
+            client: h.client,
+            transport: transport,
+            onCreateAccount: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Manage accounts'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Patient A');
+      await tester.pumpAndSettle();
+
+      for (var poll = 0; poll < 2; poll++) {
+        await tester.pump(const Duration(seconds: 15));
+        h.profiles.emitObservation(
+          _uid,
+          const AccountProfileObservation.present(
+            profile: AccountProfile(
+              uid: _uid,
+              email: 'fixture@example.invalid',
+              displayName: 'Fixture',
+              role: AccountRole.admin,
+              status: AccountStatus.active,
+            ),
+            isFromCache: false,
+            hasPendingWrites: false,
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Patient A'), findsOneWidget);
+        expect(find.text('Emergency overview'), findsNothing);
+      }
+      expect(
+        h.client.calls.where((body) => body['action'] == 'session'),
+        hasLength(1),
+      );
+
+      h.profiles.emitObservation(
+        _uid,
+        const AccountProfileObservation.present(
+          profile: AccountProfile(
+            uid: _uid,
+            email: 'fixture@example.invalid',
+            displayName: 'Fixture',
+            role: AccountRole.admin,
+            status: AccountStatus.inactive,
+          ),
+          isFromCache: false,
+          hasPendingWrites: false,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Patient A'), findsNothing);
+      expect(find.text('Manage accounts'), findsNothing);
+      expect(find.text('Account profile is not active.'), findsOneWidget);
+    },
+  );
 
   testWidgets('late inbox reply after signout cannot restore incident list', (
     tester,
