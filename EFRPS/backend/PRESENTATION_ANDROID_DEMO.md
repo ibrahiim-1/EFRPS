@@ -1,5 +1,50 @@
 # Single presentation APK
 
+## Permanent account deletion
+
+In **Admin → Manage accounts**, find a Patient or Caretaker by name or account
+ID. Deactivate the account, then open **Delete account**. In **Registration
+approvals**, the action is available in the details of a pending, rejected,
+archived, or otherwise inactive Hospital request. An active Hospital must be
+deactivated first. The confirmation identifies one exact account and shows
+its current Firebase login email when present. Admin accounts are protected.
+
+Firebase Auth deletion removes the login, allowing the same address to
+register a fresh account with a new UID. Local-only records can be removed
+after the reader confirms they have no Firebase login. In the emulator the
+account is reduced to a tombstone that prevents reactivation, Hospital
+bindings are disabled, and deleted Caretakers are detached from their
+current Patient links. Historical incidents remain. This is account
+management, with historical records retained.
+
+The regular CMD 3 command with the Auth reader can remove local-only records.
+For live deletion from the app, append the optional argument
+`--auth-delete-credentials "C:\path\outside-repo\auth-delete.json"`
+to the existing `--all-runs` command. Supply a separate credential for the
+same development project with `firebaseauth.users.delete`. Keep the existing
+reader for token verification and for checking the exact UID. Firebase
+permissions are managed separately. The UI can finish local removal after a
+project operator deletes the exact matching UID in Firebase Authentication.
+
+If deletion is interrupted, the reserved account stays inaccessible and
+appears with **Finish deletion**. Reload, preview the same account and confirm
+again. If the login was already removed, the service finishes local removal.
+Review one disposable account first, check that its old login fails, and
+verify that the same address can register to a new account. Perform the
+defense setup with controlled email addresses and meaningful display names.
+
+The integrated in-memory test used mocked logins to verify active-account
+refusal, exact confirmation, login removal, retry after a lost Auth response,
+Hospital binding deactivation, and retained incident and relationship records.
+All 54 focused Python checks and 89 Flutter checks passed. Flutter analysis
+was clean. A physical-phone deletion and live email reuse are pending. No
+existing account was removed during verification.
+
+The debug APK is
+`frontend/build/app/outputs/flutter-apk/app-presentation-admin-delete-debug.apk`.
+Its SHA-256 is
+`f3b19b4496845f15f6d09e37e56b5f7b57cf9709b71cdad6e24dccca5d85e7dc`.
+
 ## Self-registration and Admin account management — 2026-11-21
 
 The presentation menu and role sign-in screens open **Account registration**.

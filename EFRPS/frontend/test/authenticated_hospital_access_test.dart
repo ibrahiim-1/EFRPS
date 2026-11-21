@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:efrps_mobile/core/accounts/account_profile_models.dart';
 import 'package:efrps_mobile/core/accounts/account_profile_schema.dart';
+import 'package:efrps_mobile/core/accounts/presentation_accounts.dart';
 import 'package:efrps_mobile/core/auth/auth_models.dart';
 import 'package:efrps_mobile/core/hospital_access/authenticated_hospital_client.dart';
 import 'package:efrps_mobile/core/push/fcm_token_probe.dart';
@@ -10,6 +11,7 @@ import 'package:efrps_mobile/core/push/push_bridge_transport.dart';
 import 'package:efrps_mobile/core/push/push_registration_credentials.dart';
 import 'package:efrps_mobile/features/authenticated_enrollment_demo/authenticated_enrollment_demo_config.dart';
 import 'package:efrps_mobile/features/authenticated_enrollment_demo/authenticated_enrollment_demo_scope.dart';
+import 'package:efrps_mobile/features/admin/presentation/confirm_account_deletion.dart';
 import 'package:efrps_mobile/features/hospital/presentation/authenticated_hospital_admin_page.dart';
 import 'package:efrps_mobile/features/patient/presentation/authenticated_patient_monitoring_page.dart';
 import 'package:efrps_mobile/features/patient/presentation/patient_monitoring_session.dart';
@@ -1117,6 +1119,63 @@ class _HistoryClient extends _PatientClient {
 }
 
 void main() {
+  testWidgets(
+    'account removal previews the exact login and waits for confirmation',
+    (tester) async {
+      final transport = _Transport();
+      final accounts = PresentationAccounts(_Credentials(), transport);
+      final confirmation = 'a' * 64;
+      transport.response['result'] = {
+        'displayName': 'Patient A',
+        'hasLogin': true,
+        'authEmail': 'patient-a@example.invalid',
+        'canDelete': false,
+        'confirmation': confirmation,
+      };
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => confirmAccountDeletion(
+                  context,
+                  accounts: accounts,
+                  adminUid: _uid,
+                  role: 'patient',
+                  target: 'test-patient-a',
+                ),
+                child: const Text('Delete account'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Delete account'));
+      await tester.pumpAndSettle();
+      expect(find.text('patient-a@example.invalid'), findsOneWidget);
+      expect(find.text('Firebase deletion unavailable'), findsOneWidget);
+      expect(find.text('Delete permanently'), findsNothing);
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+      expect(transport.requests, hasLength(1));
+
+      (transport.response['result'] as Map)['canDelete'] = true;
+      await tester.tap(find.text('Delete account'));
+      await tester.pumpAndSettle();
+      expect(find.text('test-patient-a'), findsOneWidget);
+      expect(transport.requests, hasLength(2));
+      transport.response['result'] = {'status': 'deleted'};
+      await tester.tap(find.text('Delete permanently'));
+      await tester.pumpAndSettle();
+      expect(transport.requests, hasLength(3));
+      expect(jsonDecode(utf8.decode(transport.requests.last.body)), {
+        'action': 'delete_account',
+        'role': 'patient',
+        'target': 'test-patient-a',
+        'confirmation': confirmation,
+      });
+    },
+  );
   testWidgets(
     'Patient risk card reports limited coverage and never renders missing data as low risk',
     (tester) async {

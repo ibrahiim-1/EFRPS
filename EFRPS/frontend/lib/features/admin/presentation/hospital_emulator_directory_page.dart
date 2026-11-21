@@ -10,10 +10,12 @@ class HospitalEmulatorDirectoryPage extends StatefulWidget {
     super.key,
     required this.send,
     this.readable = false,
+    this.deleteRegistration,
   });
 
   final Future<Map<String, dynamic>> Function(Map<String, Object?>) send;
   final bool readable;
+  final Future<bool> Function(String)? deleteRegistration;
 
   @override
   State<HospitalEmulatorDirectoryPage> createState() =>
@@ -106,6 +108,32 @@ class _HospitalEmulatorDirectoryPageState
     if (mounted) await _update();
   }
 
+  Future<void> _delete(String id) async {
+    if (_busy || widget.deleteRegistration == null) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final deleted = await widget.deleteRegistration!(id);
+      if (!mounted) return;
+      if (deleted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Hospital account deleted.')),
+        );
+      }
+      setState(() => _busy = false);
+      await _update();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error =
+            'Deletion could not be confirmed. Reload and check its current status.';
+      });
+    }
+  }
+
   Widget _registrationCard(Map<String, dynamic> registration) {
     final id = registration['id'] as String;
     final status = registration['status'] as String;
@@ -169,6 +197,7 @@ class _HospitalEmulatorDirectoryPageState
     final status = registration['status'] as String;
     final active = registration['active'] == true;
     final archived = registration['archived'] == true;
+    final deleting = status == 'deleting';
     return Card(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -179,7 +208,9 @@ class _HospitalEmulatorDirectoryPageState
               style: const TextStyle(fontWeight: FontWeight.w700),
             ),
             subtitle: Text(
-              archived
+              deleting
+                  ? 'Deletion incomplete'
+                  : archived
                   ? 'Archived'
                   : status == 'pending'
                   ? 'Pending review'
@@ -250,7 +281,7 @@ class _HospitalEmulatorDirectoryPageState
                         ),
                   child: Text(active ? 'Deactivate' : 'Activate'),
                 ),
-              if (status != 'pending' && !active)
+              if (status != 'pending' && !active && !deleting)
                 OutlinedButton(
                   onPressed: _busy
                       ? null
@@ -260,6 +291,11 @@ class _HospitalEmulatorDirectoryPageState
                           value: archived ? 'restore' : 'archive',
                         ),
                   child: Text(archived ? 'Restore' : 'Archive'),
+                ),
+              if (!active && widget.deleteRegistration != null)
+                TextButton(
+                  onPressed: _busy ? null : () => _delete(id),
+                  child: Text(deleting ? 'Finish deletion' : 'Delete account'),
                 ),
             ],
           ),
@@ -273,6 +309,7 @@ class _HospitalEmulatorDirectoryPageState
     final visible = widget.readable
         ? _registrations.where((row) {
             final archived = row['archived'] == true;
+            if (row['status'] == 'deleting') return _statusFilter == 'deleting';
             return _statusFilter == 'archived'
                 ? archived
                 : !archived && row['status'] == _statusFilter;
@@ -301,6 +338,8 @@ class _HospitalEmulatorDirectoryPageState
                     ('approved', 'Approved'),
                     ('rejected', 'Rejected'),
                     ('archived', 'Archived'),
+                    if (widget.deleteRegistration != null)
+                      ('deleting', 'Deletion incomplete'),
                   ])
                     ChoiceChip(
                       label: Text(label),

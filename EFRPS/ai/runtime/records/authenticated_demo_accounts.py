@@ -17,18 +17,22 @@ _FIELDS = {
     'request_hospital': {'action', 'details'},
     'accounts': {'action', 'role'},
     'set_status': {'action', 'uid', 'status'},
+    'preview_delete': {'action', 'role', 'target'},
+    'delete_account': {'action', 'role', 'target', 'confirmation'},
 }
 
 
 class AuthenticatedDemoAccounts:
-    def __init__(self, storage, verifier):
+    def __init__(self, storage, verifier, *, removal=None):
         self.storage, self.verifier = storage, verifier
+        self.removal = removal
 
     @staticmethod
     def _profile(data, uid, email):
         name = data.get('displayName')
+        name = name.strip() if isinstance(name, str) else ''
         return {
-            'uid': uid, 'displayName': name if isinstance(name, str) and name.strip() else uid,
+            'uid': uid, 'displayName': name if name and name.casefold() != uid.casefold() else f"Unnamed {data['role']}",
             'email': email, 'role': data['role'], 'status': data['status'],
         }
 
@@ -59,12 +63,19 @@ class AuthenticatedDemoAccounts:
         if profile is None or profile.data.get('role') != 'admin' or profile.data.get('status') != 'active':
             raise HospitalDemoRefused('access_denied', 403)
         guarded = _GuardedStorage(self.storage, {f'users/{uid}': profile})
+        if action in ('preview_delete', 'delete_account'):
+            if self.removal is None:
+                raise HospitalDemoRefused('account_deletion_unavailable', 503)
+            if action == 'preview_delete':
+                return self.removal.preview(guarded, uid, body['role'], body['target'])
+            return self.removal.delete(guarded, uid, body['role'], body['target'], body['confirmation'])
         if action == 'set_status':
             target = require_safe_patient_id(body['uid'])
             status = body['status']
             path = f'users/{target}'
             stored = self.storage.get(path)
             if (stored is None or stored.data.get('role') not in SELF_SERVICE_ROLES
+                    or stored.data.get('status') not in ('active', 'inactive')
                     or status not in ('active', 'inactive')):
                 raise HospitalDemoRefused('invalid_account_status')
             if stored.data.get('status') != status:
@@ -78,7 +89,7 @@ class AuthenticatedDemoAccounts:
             raise HospitalDemoRefused('invalid_account_role')
         rows = []
         for target, doc in self.storage.list_documents('users'):
-            if doc.data.get('role') == role and doc.data.get('status') in ('active', 'inactive'):
+            if doc.data.get('role') == role and doc.data.get('status') in ('active', 'inactive', 'deleting'):
                 row = self._profile(doc.data, target, '')
                 del row['email']
                 rows.append(row)

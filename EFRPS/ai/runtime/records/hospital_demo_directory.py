@@ -27,8 +27,9 @@ class HospitalDemoDirectory:
 
     def registrations(self):
         return [
-            {**record.data, 'id': hospital_id}
+            {**{key: value for key, value in record.data.items() if key != 'deletionLogin'}, 'id': hospital_id}
             for hospital_id, record in self.records().items()
+            if record.data.get('status') != 'deleted'
         ]
 
     def records(self):
@@ -79,6 +80,8 @@ class HospitalDemoDirectory:
                 raise HospitalDemoRefused('registration_not_found', 404)
             current = stored.data
             status = current['status']
+            if status in ('deleting', 'deleted'):
+                raise HospitalDemoRefused('registration_deletion_started', 409)
             archived = current.get('archived') is True
             if action == 'review' and value in ('approved', 'rejected'):
                 if status == value:

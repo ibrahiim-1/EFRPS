@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/accounts/account_profile_models.dart';
 import '../../../core/accounts/account_profile_schema.dart';
 import '../../../core/accounts/presentation_accounts.dart';
+import 'confirm_account_deletion.dart';
 
 class PresentationAccountDirectory extends StatefulWidget {
   const PresentationAccountDirectory({
@@ -25,6 +26,7 @@ class _PresentationAccountDirectoryState
   List<AccountProfile> _rows = const [];
   bool _busy = false;
   bool _failed = false;
+  String _query = '';
 
   @override
   void initState() {
@@ -32,22 +34,14 @@ class _PresentationAccountDirectoryState
     _load();
   }
 
-  Future<void> _load({AccountProfile? change}) async {
+  Future<void> _load({Future<void> Function()? update}) async {
     if (_busy) return;
     setState(() {
       _busy = true;
       _failed = false;
     });
     try {
-      if (change != null) {
-        await widget.accounts.request({
-          'action': 'set_status',
-          'uid': change.uid,
-          'status': change.status == AccountStatus.active
-              ? 'inactive'
-              : 'active',
-        }, uid: widget.adminUid);
-      }
+      await update?.call();
       final result = await widget.accounts.request({
         'action': 'accounts',
         'role': _role.wireValue,
@@ -93,8 +87,37 @@ class _PresentationAccountDirectoryState
         ],
       ),
     );
-    if (mounted && confirmed == true) await _load(change: account);
+    if (mounted && confirmed == true) {
+      await _load(
+        update: () async {
+          await widget.accounts.request({
+            'action': 'set_status',
+            'uid': account.uid,
+            'status': account.status == AccountStatus.active
+                ? 'inactive'
+                : 'active',
+          }, uid: widget.adminUid);
+        },
+      );
+    }
   }
+
+  Future<void> _delete(AccountProfile account) => _load(
+    update: () async {
+      final deleted = await confirmAccountDeletion(
+        context,
+        accounts: widget.accounts,
+        adminUid: widget.adminUid,
+        role: account.role.wireValue,
+        target: account.uid,
+      );
+      if (mounted && deleted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Account deleted.')));
+      }
+    },
+  );
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -125,27 +148,59 @@ class _PresentationAccountDirectoryState
           ],
         ),
         if (_busy) const LinearProgressIndicator(),
+        TextField(
+          decoration: const InputDecoration(
+            labelText: 'Search by name or account ID',
+          ),
+          onChanged: (value) =>
+              setState(() => _query = value.trim().toLowerCase()),
+        ),
         if (_failed)
           const Text(
             'Could not update or load the account list. Reload to check its current state.',
           ),
         if (!_failed && !_busy && _rows.isEmpty)
           const Text('No accounts found.'),
-        for (final account in _rows)
+        for (final account in _rows.where(
+          (account) =>
+              account.displayName.toLowerCase().contains(_query) ||
+              account.uid.toLowerCase().contains(_query),
+        ))
           Card(
-            child: ListTile(
-              title: Text(account.displayName),
-              subtitle: Text(
-                account.status == AccountStatus.active ? 'Active' : 'Inactive',
-              ),
-              trailing: TextButton(
-                onPressed: _busy ? null : () => _confirm(account),
-                child: Text(
-                  account.status == AccountStatus.active
-                      ? 'Deactivate'
-                      : 'Reactivate',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ListTile(
+                  title: Text(account.displayName),
+                  subtitle: Text(switch (account.status) {
+                    AccountStatus.active => 'Active',
+                    AccountStatus.deleting => 'Deletion incomplete',
+                    _ => 'Inactive',
+                  }),
                 ),
-              ),
+                Wrap(
+                  children: [
+                    if (account.status != AccountStatus.deleting)
+                      TextButton(
+                        onPressed: _busy ? null : () => _confirm(account),
+                        child: Text(
+                          account.status == AccountStatus.active
+                              ? 'Deactivate'
+                              : 'Reactivate',
+                        ),
+                      ),
+                    if (account.status != AccountStatus.active)
+                      TextButton(
+                        onPressed: _busy ? null : () => _delete(account),
+                        child: Text(
+                          account.status == AccountStatus.deleting
+                              ? 'Finish deletion'
+                              : 'Delete account',
+                        ),
+                      ),
+                  ],
+                ),
+              ],
             ),
           ),
         OutlinedButton(

@@ -55,7 +55,9 @@ enum AccountStatus {
   active,
   inactive,
   pending,
-  rejected;
+  rejected,
+  deleting,
+  deleted;
 
   String get wireValue => name;
 

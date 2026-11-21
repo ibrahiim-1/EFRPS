@@ -9,6 +9,7 @@ import '../../../core/hospital_access/authenticated_hospital_client.dart';
 import '../../../core/push/push_bridge_transport.dart';
 import '../../../main_hospital_emulator_demo.dart';
 import '../../admin/presentation/hospital_emulator_directory_page.dart';
+import '../../admin/presentation/confirm_account_deletion.dart';
 import '../../admin/presentation/presentation_account_directory.dart';
 
 /// Bounded discovery only. Opening and every response obtain fresh server access.
@@ -164,10 +165,19 @@ class _HospitalCaseInboxState extends State<HospitalCaseInbox> {
   Future<void> _directory() async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (_) => HospitalEmulatorDirectoryPage(
+        builder: (context) => HospitalEmulatorDirectoryPage(
           readable: true,
           send: (body) =>
               _request(Map<String, Object?>.from(body)..remove('actor')),
+          deleteRegistration: widget.accounts == null
+              ? null
+              : (id) => confirmAccountDeletion(
+                  context,
+                  accounts: widget.accounts!,
+                  adminUid: widget.account.uid,
+                  role: 'hospital',
+                  target: id,
+                ),
         ),
       ),
     );

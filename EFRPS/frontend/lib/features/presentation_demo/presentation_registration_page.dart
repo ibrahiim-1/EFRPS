@@ -239,6 +239,8 @@ class _PresentationRegistrationPageState
                 AccountStatus.pending => 'Pending Admin approval',
                 AccountStatus.rejected => 'Registration rejected',
                 AccountStatus.inactive => 'Account inactive',
+                AccountStatus.deleting => 'Account deletion is in progress',
+                AccountStatus.deleted => 'Account deleted',
                 AccountStatus.active =>
                   'Account ready. Return to the menu and sign in to your workspace.',
               }),

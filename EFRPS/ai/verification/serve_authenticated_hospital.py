@@ -15,10 +15,14 @@ from ai.runtime.records.authenticated_hospital_access import AuthenticatedHospit
 from ai.runtime.records.authenticated_patient_monitoring import AuthenticatedPatientMonitoring
 from ai.runtime.records.authenticated_account_links import AuthenticatedAccountLinks
 from ai.runtime.records.authenticated_demo_accounts import AuthenticatedDemoAccounts
+from ai.runtime.records.demo_account_removal import AuthLogin, DemoAccountRemoval
 from ai.runtime.records.emulator_storage import EmulatorFirestoreStorage
 from ai.runtime.records.fall_response import SystemUtcClock
+from ai.runtime.records.hospital_demo_directory import HospitalDemoRefused
 from ai.runtime.records.hospital_demo_workflow import HospitalDemoWorkflow
-from ai.runtime.records.production_auth_verifier import ProductionFirebaseIdTokenVerifier
+from ai.runtime.records.production_auth_verifier import (
+    PRODUCTION_AUTH_HTTP_TIMEOUT_SECONDS, PRODUCTION_AUTH_PROJECT_ID, ProductionFirebaseIdTokenVerifier,
+)
 from ai.runtime.records.fcm_http_v1 import load_service_account_info, service_account_readiness
 from ai.verification.authenticated_enrollment_local import EMULATOR_PROJECT, parse_options, require_firestore_host
 from ai.verification import serve_authenticated_enrollment as enrollment
@@ -35,6 +39,7 @@ class HospitalAccessPlan:
     credential: Path
     run: str | None
     shared: bool
+    delete_credential: Path | None = None
 
 
 def parse_args(argv):
@@ -47,13 +52,41 @@ def parse_args(argv):
         args.remove('--shared-run')
     if all_runs and shared:
         raise ValueError('namespace_not_required')
-    options = parse_options(args, switches={'--real-auth'},
-                            values={'--auth-credentials'} if all_runs else {'--auth-credentials', '--run'})
+    values = {'--auth-credentials'} if all_runs else {'--auth-credentials', '--run'}
+    if all_runs and '--auth-delete-credentials' in args:
+        values.add('--auth-delete-credentials')
+    options = parse_options(args, switches={'--real-auth'}, values=values)
     credential = enrollment._external_path(options['--auth-credentials'])
+    delete_path = options.get('--auth-delete-credentials')
+    delete_credential = enrollment._external_path(delete_path) if delete_path else None
+    if delete_credential == credential:
+        raise ValueError('separate_auth_delete_credentials_required')
     run = options.get('--run')
     if run is not None:
         HospitalDemoWorkflow(None, run, clock=lambda: None, shared_emergency=shared)
-    return HospitalAccessPlan(credential, run, shared)
+    return HospitalAccessPlan(credential, run, shared, delete_credential)
+
+
+def auth_removal(reader_app, writer_app):
+    from firebase_admin import auth
+    from firebase_admin.exceptions import PermissionDeniedError
+
+    def lookup(uid):
+        try:
+            user = auth.get_user(uid, app=reader_app)
+        except auth.UserNotFoundError:
+            return None
+        return AuthLogin(user.email, user.user_metadata.creation_timestamp)
+
+    def delete(uid):
+        try:
+            auth.delete_user(uid, app=writer_app)
+        except auth.UserNotFoundError:
+            return
+        except (PermissionDeniedError, auth.InsufficientPermissionError):
+            raise HospitalDemoRefused('auth_delete_permission_required', 503) from None
+
+    return DemoAccountRemoval(lookup, delete if writer_app is not None else None)
 
 
 class HospitalAccessHandler(BaseHTTPRequestHandler):
@@ -148,19 +181,37 @@ def main(argv=None):
             info = load_service_account_info(plan.credential)
             if service_account_readiness(info) != 'ready':
                 raise ValueError('credential_unavailable')
+            import firebase_admin
             from firebase_admin import credentials
             verifier = ProductionFirebaseIdTokenVerifier(credentials.Certificate(info))
             server.service = AuthenticatedHospitalAccess(storage, verifier, plan.run, clock=clock.now,
                                                          shared_emergency=plan.shared)
-            if plan.run is None:
-                server.patient_service = AuthenticatedPatientMonitoring(storage, verifier, clock=clock.now)
-                server.links_service = AuthenticatedAccountLinks(storage, verifier, clock=clock.now)
-                server.accounts_service = AuthenticatedDemoAccounts(storage, verifier)
-            print(f'authenticated_hospital_ready port={PORT} run_id={plan.run or "all"}', flush=True)
-            print('identity=real_firebase role_source=operator_emulator_fixture not_production_role_verification no_send', flush=True)
+            writer_app = None
             try:
+                if plan.delete_credential is not None:
+                    writer_info = load_service_account_info(plan.delete_credential)
+                    if (service_account_readiness(writer_info) != 'ready'
+                            or writer_info['client_email'].casefold() == info['client_email'].casefold()):
+                        raise ValueError('auth_delete_credential_unavailable')
+                    writer_app = firebase_admin.initialize_app(credentials.Certificate(writer_info), {
+                        'projectId': PRODUCTION_AUTH_PROJECT_ID,
+                        'httpTimeout': PRODUCTION_AUTH_HTTP_TIMEOUT_SECONDS,
+                    }, name='efrps-development-auth-delete')
+                if plan.run is None:
+                    server.patient_service = AuthenticatedPatientMonitoring(storage, verifier, clock=clock.now)
+                    server.links_service = AuthenticatedAccountLinks(storage, verifier, clock=clock.now)
+                    server.accounts_service = AuthenticatedDemoAccounts(
+                        storage, verifier, removal=auth_removal(verifier.app, writer_app),
+                    )
+                print(f'authenticated_hospital_ready port={PORT} run_id={plan.run or "all"}', flush=True)
+                print('identity=real_firebase role_source=operator_emulator_fixture not_production_role_verification no_send', flush=True)
+                if plan.run is None:
+                    print(f'firebase_auth_deletion={"credential_configured" if writer_app is not None else "reader_only"}',
+                          flush=True)
                 server.serve_forever()
             finally:
+                if writer_app is not None:
+                    firebase_admin.delete_app(writer_app)
                 enrollment._delete_owned_auth_app()
     except KeyboardInterrupt:
         pass
