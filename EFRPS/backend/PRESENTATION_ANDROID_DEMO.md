@@ -1,5 +1,28 @@
 # Single presentation APK
 
+## Report-to-demo review
+
+The operator reported testing the final branding APK on the phone. The
+22 November 2026 review compared the 71-page report in `REPORT/` with the
+presentation source at `842a4a5` and reused the recorded physical-device,
+emulator, mocked, and offline evidence. The review covered the text, 13
+diagrams, 18 interface panels, nine tables, and all 28 functional requirements.
+
+The as-built flow uses MPU6500 over I²C, an ESP32-C3 BLE stream, and
+Windows Python inference. The Android interface uses the local authenticated
+backend and Firestore emulator. The phone demo covers a 20-second fall prompt,
+controlled family email, Hospital routing and reported response, and
+authorised Caretaker incident history. Caretaker push uses the fake delivery
+path in that BLE run.
+
+Update the report architecture and consent sequence first. The Patient
+initiates the link and the Caretaker decides. Document daily activity and risk
+summaries, the unavailable paired UCI/shuffling path, and the presentation
+limits around password reset, profile editing, all-outcome history, and
+Hospital/Admin review notes. Use the existing tests and recorded phone
+checks to support the implementation and evaluation chapters. The report
+PDF and application source were kept intact in this review.
+
 ## EFRPS launcher and splash
 
 Android displays the app as **EFRPS**. The launcher uses the heart from
