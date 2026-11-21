@@ -29,6 +29,16 @@ class CaretakerSearchDirectory:
 
     def publish(self, uid, profile, identity, *, display_name, email):
         key = name_key(display_name)
+        profile_name = profile.data.get('displayName')
+        if isinstance(profile_name, str) and profile_name.strip().casefold() != uid.casefold():
+            try:
+                profile_key = name_key(profile_name)
+            except HospitalDemoRefused:
+                pass  # Legacy profiles may have no usable directory name.
+            else:
+                if display_name.strip() != profile_name.strip():
+                    raise HospitalDemoRefused('directory_changed_reload', 409)
+                key = profile_key
         verified = getattr(identity, 'email', None)
         try:
             verified = require_email_address(verified)

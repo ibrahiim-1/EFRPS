@@ -24,11 +24,12 @@ class WriteOp:
     """One document write inside an atomic batch.
 
     Server-side (or harness-equivalent) preconditions:
-    - ``require_absent`` → create-only (exists == false)
+    - ``require_absent`` → require that the document does not exist
     - ``expected_version`` → update only if the live version still matches the
       version observed when the publisher validated the read
     - ``merge_fields`` → versioned top-level partial update; omitted fields
       retain their stored values/types rather than being re-encoded
+    - ``verify_only`` → check the precondition without changing the document
     """
 
     path: str
@@ -36,8 +37,11 @@ class WriteOp:
     require_absent: bool = False
     expected_version: Optional[str] = None
     merge_fields: Optional[tuple[str, ...]] = None
+    verify_only: bool = False
 
     def validate_merge(self) -> None:
+        if self.verify_only and (self.data or self.merge_fields is not None):
+            raise ValueError('A verification cannot include update fields')
         if self.merge_fields is not None and (
             self.require_absent or self.expected_version is None or not self.merge_fields
             or set(self.merge_fields) != set(self.data)
@@ -217,6 +221,8 @@ class InMemoryRecordStorage:
                     'WriteOp must set require_absent or expected_version '
                     '(server-enforced precondition required).'
                 )
+            if op.verify_only:
+                continue
             self._clock += 1
             pending_data[op.path] = deepcopy({**current, **op.data} if op.merge_fields is not None else op.data)
             pending_versions[op.path] = self._clock

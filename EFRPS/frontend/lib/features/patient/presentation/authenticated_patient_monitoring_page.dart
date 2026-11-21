@@ -11,6 +11,7 @@ import '../../../core/push/io_push_bridge_transport.dart';
 import '../../../core/push/push_bridge_transport.dart';
 import '../../../main_hospital_emulator_demo.dart';
 import '../../auth/presentation/login_screen.dart';
+import '../../authenticated_enrollment_demo/presentation_profile_page.dart';
 import 'patient_monitoring_session.dart';
 import 'patient_emergency_history_page.dart';
 import 'patient_family_contact_page.dart';
@@ -60,6 +61,7 @@ class AuthenticatedPatientMonitoringPageState
   String? _connectionMessage, _retryRead, _accessMessage;
   int _retriesLeft = 0;
   late final Timer _preparationTimer;
+  AccountSessionReady? _lastReady;
 
   AccountSessionReady? get _ready {
     final state = widget.scope.accountSession.state;
@@ -85,7 +87,8 @@ class AuthenticatedPatientMonitoringPageState
       null || AppLifecycleState.resumed || AppLifecycleState.inactive => true,
       _ => false,
     };
-    widget.scope.accountSession.addListener(_accountChanged);
+    _lastReady = _ready;
+    widget.scope.accountSession.addListener(_profileChanged);
     if (_ready != null) unawaited(_refresh());
     _preparationTimer = Timer.periodic(const Duration(seconds: 3), (_) {
       if (_busy || !widget.active || !_foreground || _ready == null) return;
@@ -143,6 +146,20 @@ class AuthenticatedPatientMonitoringPageState
       _error = false;
     });
     if (_ready != null && widget.active && _foreground) unawaited(_refresh());
+  }
+
+  void _profileChanged() {
+    final previous = _lastReady;
+    final current = _lastReady = _ready;
+    if (previous != null &&
+        current != null &&
+        previous.identity == current.identity &&
+        previous.profile.email == current.profile.email &&
+        previous.profile.displayName != current.profile.displayName) {
+      if (mounted) setState(() {});
+      return;
+    }
+    _accountChanged();
   }
 
   @override
@@ -398,7 +415,7 @@ class AuthenticatedPatientMonitoringPageState
   @override
   void dispose() {
     _preparationTimer.cancel();
-    widget.scope.accountSession.removeListener(_accountChanged);
+    widget.scope.accountSession.removeListener(_profileChanged);
     WidgetsBinding.instance.removeObserver(this);
     _generation++;
     super.dispose();
@@ -420,6 +437,20 @@ class AuthenticatedPatientMonitoringPageState
                 context,
               ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
             ),
+            if (_ready case final account?
+                when widget.scope.profiles.allowDisplayNameUpdates)
+              TextButton(
+                onPressed: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => PresentationProfilePage(
+                      accountSession: widget.scope.accountSession,
+                      profiles: widget.scope.profiles,
+                      account: account,
+                    ),
+                  ),
+                ),
+                child: const Text('Edit profile'),
+              ),
             TextButton(
               onPressed: () async {
                 try {
@@ -539,6 +570,7 @@ class AuthenticatedPatientMonitoringPageState
       return LoginScreen(
         authSession: widget.scope.authSession,
         allowAccountActions: false,
+        allowPasswordReset: widget.scope.profiles.allowDisplayNameUpdates,
         onCreateAccount: widget.onCreateAccount,
         header: Text(
           widget.onCreateAccount == null

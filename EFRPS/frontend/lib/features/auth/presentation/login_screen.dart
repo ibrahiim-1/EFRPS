@@ -19,6 +19,7 @@ class LoginScreen extends StatefulWidget {
     super.key,
     this.authSession,
     this.allowAccountActions = true,
+    this.allowPasswordReset,
     this.onCreateAccount,
     this.header,
   });
@@ -27,6 +28,7 @@ class LoginScreen extends StatefulWidget {
   /// Null retains the normal AppSessionScope behavior.
   final AuthSessionController? authSession;
   final bool allowAccountActions;
+  final bool? allowPasswordReset;
   final VoidCallback? onCreateAccount;
   final Widget? header;
 
@@ -275,15 +277,19 @@ class _LoginScreenState extends State<LoginScreen> {
                             validator: _validatePassword,
                           ),
                           const SizedBox(height: 8),
-                          if (widget.allowAccountActions)
+                          if (widget.allowPasswordReset ??
+                              widget.allowAccountActions)
                             Align(
                               alignment: Alignment.centerRight,
                               child: TextButton(
                                 onPressed: () {
                                   Navigator.of(context).push(
                                     MaterialPageRoute<void>(
-                                      builder: (_) =>
-                                          const ForgotPasswordScreen(),
+                                      builder: (_) => ForgotPasswordScreen(
+                                        authSession: widget.authSession,
+                                        initialEmail: _emailController.text
+                                            .trim(),
+                                      ),
                                     ),
                                   );
                                 },

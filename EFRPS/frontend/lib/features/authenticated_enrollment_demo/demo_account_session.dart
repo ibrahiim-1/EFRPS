@@ -26,12 +26,13 @@ enum DemoAccountArea {
   String get label => this == patient ? 'Patient' : 'Hospital/Admin';
 }
 
-/// Named role session with no messaging, enrollment or role provisioning.
+/// Named role session with no messaging or role provisioning.
 class DemoAccountSession {
   DemoAccountSession.borrow(AuthenticatedEnrollmentDemoScope scope)
     : authSession = scope.authSession,
       accountSession = scope.accountSession,
       credentials = scope.credentials,
+      profiles = scope.profiles,
       _owned = false;
 
   DemoAccountSession.firebase(
@@ -51,25 +52,32 @@ class DemoAccountSession {
       host: firestore.settings.host,
       sslEnabled: firestore.settings.sslEnabled,
     );
+    final enableProfileTools =
+        area == DemoAccountArea.patient &&
+        presentationAccountsTransport != null;
     authSession = AuthSessionController(
       authService: ExistingAccountOnlyAuthService(
         FirebaseAuthService(firebaseAuth: auth),
+        allowPasswordReset: enableProfileTools,
       ),
     );
     credentials = credentialsFromFirebaseAuth(auth);
+    profiles = ReadOnlyEnrollmentProfileService(
+      presentationAccountsTransport == null
+          ? FirestoreAccountProfileService(firestore: firestore)
+          : PresentationAccounts(credentials, presentationAccountsTransport),
+      allowDisplayNameUpdates: enableProfileTools,
+    );
     accountSession = AccountSessionController(
       authSession: authSession,
-      profileService: ReadOnlyEnrollmentProfileService(
-        presentationAccountsTransport == null
-            ? FirestoreAccountProfileService(firestore: firestore)
-            : PresentationAccounts(credentials, presentationAccountsTransport),
-      ),
+      profileService: profiles,
     );
   }
 
   late final AuthSessionController authSession;
   late final AccountSessionController accountSession;
   late final PushRegistrationCredentialProvider credentials;
+  late final ReadOnlyEnrollmentProfileService profiles;
   final bool _owned;
 
   void dispose() {

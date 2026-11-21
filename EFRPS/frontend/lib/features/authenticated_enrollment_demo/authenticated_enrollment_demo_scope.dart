@@ -37,8 +37,15 @@ class AuthenticatedEnrollmentDemoScope {
     EmergencyIncidentReader? emergencyReader,
     PushMessagingAdapter? messaging,
     OwnedDeviceBindingLookup? cleanupLookup,
-  }) : auth = ExistingAccountOnlyAuthService(authService),
-       profiles = ReadOnlyEnrollmentProfileService(profileService) {
+    bool enableProfileTools = false,
+  }) : auth = ExistingAccountOnlyAuthService(
+         authService,
+         allowPasswordReset: enableProfileTools,
+       ),
+       profiles = ReadOnlyEnrollmentProfileService(
+         profileService,
+         allowDisplayNameUpdates: enableProfileTools,
+       ) {
     if (config.emergencyDemo &&
         (emergencyReader == null || messaging == null)) {
       throw AuthenticatedEnrollmentDemoRefused('startup_unavailable');
@@ -115,6 +122,7 @@ class AuthenticatedEnrollmentDemoScope {
     return AuthenticatedEnrollmentDemoScope.inject(
       config: config,
       authService: FirebaseAuthService(firebaseAuth: auth),
+      enableProfileTools: usePresentationAccounts,
       profileService: usePresentationAccounts
           ? PresentationAccounts(credentials, transport)
           : FirestoreAccountProfileService(firestore: firestore),

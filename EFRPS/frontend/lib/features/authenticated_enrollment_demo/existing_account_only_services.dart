@@ -5,10 +5,14 @@ import '../../core/accounts/account_profile_service.dart';
 import '../../core/auth/auth_models.dart';
 import '../../core/auth/auth_service.dart';
 
-/// Real sign-in/sign-out only; no account creation or reset-email side effects.
+/// Real sign-in and optional reset without account creation.
 class ExistingAccountOnlyAuthService implements AuthService {
-  ExistingAccountOnlyAuthService(this._delegate);
+  ExistingAccountOnlyAuthService(
+    this._delegate, {
+    this.allowPasswordReset = false,
+  });
   final AuthService _delegate;
+  final bool allowPasswordReset;
 
   @override
   Stream<AuthenticatedIdentity?> authStateChanges() =>
@@ -35,6 +39,9 @@ class ExistingAccountOnlyAuthService implements AuthService {
 
   @override
   Future<void> requestPasswordReset({required String email}) async {
+    if (allowPasswordReset) {
+      return _delegate.requestPasswordReset(email: email);
+    }
     throw const AuthException(
       AuthFailureCode.configuration,
       'Password reset is unavailable in this enrollment test.',
@@ -42,10 +49,14 @@ class ExistingAccountOnlyAuthService implements AuthService {
   }
 }
 
-/// Keeps real profile observations/freshness while refusing all profile writes.
+/// Keeps verified profile observations and permits only explicitly enabled edits.
 class ReadOnlyEnrollmentProfileService implements AccountProfileService {
-  ReadOnlyEnrollmentProfileService(this._delegate);
+  ReadOnlyEnrollmentProfileService(
+    this._delegate, {
+    this.allowDisplayNameUpdates = false,
+  });
   final AccountProfileService _delegate;
+  final bool allowDisplayNameUpdates;
 
   @override
   Future<AccountProfile?> fetchOwnProfile({
@@ -76,6 +87,12 @@ class ReadOnlyEnrollmentProfileService implements AccountProfileService {
     required AuthenticatedIdentity identity,
     required String displayName,
   }) async {
+    if (allowDisplayNameUpdates) {
+      return _delegate.updateDisplayName(
+        identity: identity,
+        displayName: displayName,
+      );
+    }
     throw const AccountProfileException(
       AccountProfileFailureCode.permissionDenied,
       'Profile editing is unavailable in this enrollment test.',

@@ -579,12 +579,10 @@ class EmulatorFirestoreStorage:
             name = (
                 f'projects/{self.project_id}/databases/(default)/documents/{op.path}'
             )
-            write: dict[str, Any] = {
-                'update': {
-                    'name': name,
-                    **_encode_document(op.data),
-                }
-            }
+            write: dict[str, Any] = (
+                {'verify': name} if op.verify_only
+                else {'update': {'name': name, **_encode_document(op.data)}}
+            )
             if op.require_absent:
                 write['currentDocument'] = {'exists': False}
             elif op.expected_version is not None:

@@ -12,6 +12,7 @@ import 'package:efrps_mobile/core/push/push_registration_credentials.dart';
 import 'package:efrps_mobile/features/authenticated_enrollment_demo/authenticated_enrollment_demo_config.dart';
 import 'package:efrps_mobile/features/authenticated_enrollment_demo/authenticated_enrollment_demo_scope.dart';
 import 'package:efrps_mobile/features/presentation_demo/presentation_demo_app.dart';
+import 'package:efrps_mobile/features/presentation_demo/presentation_registration_page.dart';
 import 'package:efrps_mobile/features/patient/presentation/patient_monitoring_session.dart';
 import 'package:efrps_mobile/features/authenticated_enrollment_demo/demo_account_session.dart';
 import 'package:flutter/material.dart';
@@ -73,12 +74,16 @@ class _HospitalTransport implements PushBridgeTransport {
 }
 
 class _Harness {
-  _Harness({bool initialTap = false}) {
-    profiles.profiles['presentation-caretaker'] = const AccountProfile(
+  _Harness({
+    bool initialTap = false,
+    bool enableProfileTools = false,
+    AccountRole role = AccountRole.caretaker,
+  }) {
+    profiles.profiles['presentation-caretaker'] = AccountProfile(
       uid: 'presentation-caretaker',
       email: 'demo@example.invalid',
       displayName: 'Demo caretaker',
-      role: AccountRole.caretaker,
+      role: role,
       status: AccountStatus.active,
     );
     messaging.initialMessage = initialTap ? _tap : null;
@@ -101,6 +106,7 @@ class _Harness {
       transport: hospital,
       emergencyReader: reader,
       messaging: messaging,
+      enableProfileTools: enableProfileTools,
     );
   }
   final auth = FakeAuthService(
@@ -120,6 +126,110 @@ class _Harness {
 }
 
 void main() {
+  testWidgets(
+    'signup requires exact confirmation while setup sign-in does not',
+    (tester) async {
+      final auth = FakeAuthService();
+      addTearDown(auth.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: PresentationRegistrationCredentials(
+              busy: false,
+              authenticate: (email, password, {required create}) async {
+                if (create) {
+                  await auth.createAccount(email: email, password: password);
+                } else {
+                  await auth.signIn(email: email, password: password);
+                }
+              },
+            ),
+          ),
+        ),
+      );
+      final fields = find.byType(TextField);
+      await tester.enterText(fields.at(0), 'new@example.invalid');
+      await tester.enterText(fields.at(1), 'password with space ');
+      await tester.tap(find.text('Create account'));
+      await tester.pump();
+      expect(find.text('Confirm your password.'), findsOneWidget);
+      await tester.enterText(fields.at(2), 'password with space');
+      await tester.tap(find.text('Create account'));
+      await tester.pump();
+      expect(find.text('Passwords do not match.'), findsOneWidget);
+      expect(auth.createAccountCount, 0);
+      await tester.enterText(fields.at(2), 'password with space ');
+      await tester.tap(find.text('Create account'));
+      await tester.pump();
+      expect(auth.createAccountCount, 1);
+      expect(auth.lastCreatePassword, 'password with space ');
+      await tester.enterText(fields.at(1), 'account password');
+      await tester.tap(find.text('Sign in to account setup'));
+      await tester.pump();
+      expect(auth.signInCount, 1);
+      expect(auth.lastSignInPassword, 'account password');
+    },
+  );
+
+  for (final role in [AccountRole.patient, AccountRole.caretaker]) {
+    testWidgets(
+      '${role.name} can edit own profile and request a reset in presentation',
+      (tester) async {
+        final h = _Harness(enableProfileTools: true, role: role);
+        addTearDown(h.dispose);
+        final patient = role == AccountRole.patient;
+        await tester.pumpWidget(
+          PresentationDemoApp(
+            scope: h.scope,
+            hospitalTransport: h.hospital,
+            patientSession: PatientMonitoringSession.borrow(h.scope),
+            hospitalSession: DemoAccountSession.borrow(h.scope),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final entry = find.text(
+          patient ? 'Patient monitoring' : 'Caretaker alerts',
+        );
+        await tester.ensureVisible(entry);
+        await tester.tap(entry);
+        await tester.pumpAndSettle();
+        final edit = find.text('Edit profile');
+        await tester.ensureVisible(edit);
+        await tester.tap(edit);
+        await tester.pumpAndSettle();
+        expect(find.text('Demo caretaker'), findsOneWidget);
+        await tester.enterText(find.byType(TextFormField), ' ');
+        await tester.tap(find.text('Save profile'));
+        await tester.pump();
+        expect(h.profiles.updateDisplayNameCount, 0);
+        final update = 'Updated ${role.name}';
+        final before = h.hospital.actors.length;
+        await tester.enterText(find.byType(TextFormField), update);
+        await tester.tap(find.text('Save profile'));
+        await tester.pumpAndSettle();
+        expect(find.text(update), findsOneWidget);
+        expect(h.profiles.lastUpdatedUid, 'presentation-caretaker');
+        expect(h.hospital.actors.length, before);
+
+        await h.auth.signOut();
+        await tester.pumpAndSettle();
+        final forgot = find.text('Forgot password?');
+        await tester.ensureVisible(forgot);
+        await tester.tap(forgot);
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byType(TextFormField),
+          'demo@example.invalid',
+        );
+        await tester.tap(find.text('Send reset link'));
+        await tester.pumpAndSettle();
+        expect(h.auth.lastResetEmail, 'demo@example.invalid');
+        expect(find.textContaining('If an account exists'), findsOneWidget);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
+
   testWidgets(
     'menu preserves caretaker session and blocks patient monitoring for that role',
     (tester) async {

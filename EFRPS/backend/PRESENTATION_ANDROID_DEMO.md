@@ -1,5 +1,37 @@
 # Single presentation APK
 
+## Patient and Caretaker account tools
+
+Patient and Caretaker sign-in now offers **Forgot password?** with Firebase
+Auth reset links. The shared signup screen requires an exact password
+confirmation before creating an account. Signing in to resume account setup
+uses the existing email and password fields.
+
+**Edit profile** saves the signed-in Patient or Caretaker's full name through
+the local account backend. A verified-email token and active profile are
+required. UID, login email, role, and account status remain read-only.
+An existing Caretaker search listing uses the new name after save and keeps
+its visibility setting. Linked account identities and active Patient
+monitoring sessions keep the same identifiers.
+
+All 115 focused Flutter tests passed with fake Auth and transports, checking signup mismatch
+and success, both role entry points, reset requests, profile confirmation, and
+the surrounding account flows. The final 67-test rerun also checked monitoring
+readiness during a name edit. Dart analysis was clean. The focused Python suite covered
+38 cases including authorization, field restrictions, and concurrent
+deactivation. A separate Firestore emulator with synthetic records confirmed
+the profile and directory writes are atomic and preserve an absent listing.
+
+The debug APK is
+`frontend/build/app/outputs/flutter-apk/app-presentation-account-tools-debug.apk`.
+Its SHA-256 is
+`e62101bb354d2345822856f724eacca2efac27e424924440b57195469304ac5c`.
+The APK label is **EFRPS** and its package ID and signing certificate match
+the prior presentation APK. The next phone check is to restart the
+authenticated backend on port 18275, install as an update, and verify both
+profile editors and a reset email using accounts the operator controls.
+Real reset-email delivery and physical phone verification are pending.
+
 ## Report-to-demo review
 
 The operator reported testing the final branding APK on the phone. The

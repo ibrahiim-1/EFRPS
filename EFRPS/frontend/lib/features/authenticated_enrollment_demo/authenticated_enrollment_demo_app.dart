@@ -11,6 +11,7 @@ import 'authenticated_enrollment_demo_scope.dart';
 import 'authenticated_emergency_panel.dart';
 import 'authenticated_device_cleanup_panel.dart';
 import 'caretaker_emergency_dashboard.dart';
+import 'presentation_profile_page.dart';
 
 /// A controlled shell: existing login form and enrollment, no write workflows.
 /// The owner disposes [scope]; this widget only borrows it.
@@ -77,6 +78,7 @@ class _AuthenticatedEnrollmentDemoAppState
           return LoginScreen(
             authSession: scope.authSession,
             allowAccountActions: false,
+            allowPasswordReset: scope.auth.allowPasswordReset,
             onCreateAccount: widget.onCreateAccount,
             header: widget.dashboard ? const Text('Caretaker sign-in') : header,
           );
@@ -110,6 +112,19 @@ class _AuthenticatedEnrollmentDemoAppState
                       state.profile.displayName,
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
+                    if (scope.profiles.allowDisplayNameUpdates)
+                      TextButton(
+                        onPressed: () => Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => PresentationProfilePage(
+                              accountSession: scope.accountSession,
+                              profiles: scope.profiles,
+                              account: state,
+                            ),
+                          ),
+                        ),
+                        child: const Text('Edit profile'),
+                      ),
                     const SizedBox(height: 12),
                     if (scope.emergency != null)
                       CaretakerEmergencyDashboard(

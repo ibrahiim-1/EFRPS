@@ -1,12 +1,20 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/auth/auth_models.dart';
+import '../../../core/auth/auth_session_controller.dart';
 import '../../../core/session/app_session_scope.dart';
 import '../../../core/theme/app_theme.dart';
 
 /// Simple password-reset request screen, styled like the existing auth forms.
 class ForgotPasswordScreen extends StatefulWidget {
-  const ForgotPasswordScreen({super.key});
+  const ForgotPasswordScreen({
+    super.key,
+    this.authSession,
+    this.initialEmail = '',
+  });
+
+  final AuthSessionController? authSession;
+  final String initialEmail;
 
   @override
   State<ForgotPasswordScreen> createState() => _ForgotPasswordScreenState();
@@ -14,7 +22,9 @@ class ForgotPasswordScreen extends StatefulWidget {
 
 class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _emailController = TextEditingController();
+  late final _emailController = TextEditingController(
+    text: widget.initialEmail,
+  );
   bool _submitting = false;
 
   static final RegExp _emailPattern = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
@@ -43,8 +53,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       return;
     }
 
-    final scope = AppSessionScope.maybeOf(context);
-    if (scope == null) {
+    final authSession =
+        widget.authSession ?? AppSessionScope.maybeOf(context)?.authSession;
+    if (authSession == null) {
       _showMessage(
         'Password reset is unavailable because account services were not '
         'provided.',
@@ -54,9 +65,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
     setState(() => _submitting = true);
     try {
-      await scope.authSession.requestPasswordReset(
-        email: _emailController.text,
-      );
+      await authSession.requestPasswordReset(email: _emailController.text);
       if (!mounted) {
         return;
       }

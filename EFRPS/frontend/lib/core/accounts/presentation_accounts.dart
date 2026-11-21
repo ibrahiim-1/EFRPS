@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import '../auth/auth_models.dart';
@@ -16,6 +17,8 @@ class PresentationAccounts extends AccountProfileService {
   static final _url = Uri.parse('http://127.0.0.1:18275/v1/demo-accounts');
   static const _timeout = Duration(seconds: 12);
   static const _maxResponseBytes = 65536;
+  Completer<void>? _profileUpdated;
+  int _profileRevision = 0;
 
   Future<Map<String, dynamic>> request(
     Map<String, Object?> body, {
@@ -115,6 +118,7 @@ class PresentationAccounts extends AccountProfileService {
     required AuthenticatedIdentity identity,
   }) async* {
     while (_credentials.currentUid == identity.uid) {
+      final revision = _profileRevision;
       try {
         final profile = await fetchOwnProfile(identity: identity);
         yield profile == null
@@ -130,7 +134,14 @@ class PresentationAccounts extends AccountProfileService {
       } catch (error, stack) {
         yield* Stream<AccountProfileObservation>.error(error, stack);
       }
-      await Future<void>.delayed(const Duration(seconds: 15));
+      if (revision == _profileRevision) {
+        final updated = _profileUpdated ??= Completer<void>();
+        try {
+          await updated.future.timeout(const Duration(seconds: 15));
+        } on TimeoutException {
+          // Periodically verify that the profile is still active.
+        }
+      }
     }
   }
 
@@ -158,7 +169,24 @@ class PresentationAccounts extends AccountProfileService {
   Future<AccountProfile> updateDisplayName({
     required AuthenticatedIdentity identity,
     required String displayName,
-  }) => throw const PresentationAccountFailure(403);
+  }) async {
+    final result = await request({
+      'action': 'update_display_name',
+      'displayName': displayName,
+    }, uid: identity.uid);
+    final profile = parseProfile(result['profile']);
+    if (profile.uid != identity.uid ||
+        profile.status != AccountStatus.active ||
+        (profile.role != AccountRole.patient &&
+            profile.role != AccountRole.caretaker) ||
+        profile.displayName != displayName.trim()) {
+      throw const PresentationAccountFailure(403);
+    }
+    _profileRevision++;
+    _profileUpdated?.complete();
+    _profileUpdated = null;
+    return profile;
+  }
 }
 
 class PresentationAccountFailure implements Exception {

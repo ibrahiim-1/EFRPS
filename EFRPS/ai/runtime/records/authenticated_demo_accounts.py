@@ -3,6 +3,7 @@
 from hashlib import sha256
 
 from .authenticated_hospital_access import _GuardedStorage
+from .caretaker_search_directory import name_key
 from .errors import PublicationValidationError
 from .hospital_demo_directory import HospitalDemoDirectory, HospitalDemoRefused
 from .production_auth_verifier import ProductionAuthRejected, PRODUCTION_AUTH_PROJECT_ID
@@ -14,6 +15,7 @@ SELF_SERVICE_ROLES = ('patient', 'caretaker')
 _FIELDS = {
     'profile': {'action'},
     'enroll': {'action', 'role', 'displayName'},
+    'update_display_name': {'action', 'displayName'},
     'request_hospital': {'action', 'details'},
     'accounts': {'action', 'role'},
     'set_status': {'action', 'uid', 'status'},
@@ -59,6 +61,30 @@ class AuthenticatedDemoAccounts:
         )
         return {'registrationId': hospital_id}
 
+    def _update_display_name(self, uid, profile, name, email):
+        if (profile is None or profile.data.get('role') not in SELF_SERVICE_ROLES
+                or profile.data.get('status') != 'active'):
+            raise HospitalDemoRefused('access_denied', 403)
+        key = name_key(name)
+        name = name.strip()
+        if name.casefold() == uid.casefold():
+            raise HospitalDemoRefused('invalid_name')
+        writes = [WriteOp(f'users/{uid}', {'displayName': name},
+                          expected_version=profile.version, merge_fields=('displayName',))]
+        if profile.data['role'] == 'caretaker':
+            path = f'caretakerDirectory/{uid}'
+            directory = self.storage.get(path)
+            if directory is None:
+                writes.append(WriteOp(path, {}, require_absent=True, verify_only=True))
+            elif directory.data.get('caretakerId') != uid:
+                raise HospitalDemoRefused('directory_conflict', 409)
+            else:
+                fields = {'displayName': name, 'nameKey': key}
+                writes.append(WriteOp(path, fields, expected_version=directory.version,
+                                      merge_fields=tuple(fields)))
+        self.storage.commit(writes)
+        return self._profile({**profile.data, 'displayName': name}, uid, email)
+
     def _admin_action(self, uid, profile, action, body):
         if profile is None or profile.data.get('role') != 'admin' or profile.data.get('status') != 'active':
             raise HospitalDemoRefused('access_denied', 403)
@@ -101,7 +127,7 @@ class AuthenticatedDemoAccounts:
             action = body.get('action') if isinstance(body, dict) else None
             if not isinstance(action, str) or set(body) != _FIELDS.get(action):
                 raise HospitalDemoRefused('invalid_request')
-            if action in ('profile', 'enroll', 'request_hospital'):
+            if action in ('profile', 'enroll', 'request_hospital', 'update_display_name'):
                 identity = self.verifier.verify_directory(id_token)
             else:
                 identity = self.verifier.verify(id_token)
@@ -109,11 +135,13 @@ class AuthenticatedDemoAccounts:
             profile = self.storage.get(f'users/{uid}')
             if action == 'profile':
                 result = {'profile': self._profile(profile.data, uid, identity.email or '') if profile else None}
-            elif action in ('enroll', 'request_hospital'):
+            elif action in ('enroll', 'request_hospital', 'update_display_name'):
                 if identity.email_verified is not True or not identity.email:
                     raise HospitalDemoRefused('verify_account_email_first', 403)
                 if action == 'enroll':
                     result = {'profile': self._enroll(uid, body['role'], body['displayName'], identity.email)}
+                elif action == 'update_display_name':
+                    result = {'profile': self._update_display_name(uid, profile, body['displayName'], identity.email)}
                 else:
                     result = self._request_hospital(uid, identity.email, body['details'])
             else:

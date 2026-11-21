@@ -20,6 +20,63 @@ class FakeVerifier:
 
 
 class DemoAccountTests(unittest.TestCase):
+    def test_verified_owner_renames_only_own_active_profile(self):
+        storage = InMemoryRecordStorage()
+        service = AuthenticatedDemoAccounts(storage, FakeVerifier())
+        people = {'patient-a': 'patient', 'caretaker-a': 'caretaker',
+                  'unverified': 'patient', 'admin': 'admin', 'hospital': 'hospital'}
+        storage.commit([WriteOp(f'users/{uid}', {
+            'role': role, 'status': 'active', 'displayName': 'Old name',
+            'email': f'{uid}@example.invalid', 'metadata': 'keep',
+        }, require_absent=True) for uid, role in people.items()])
+        rename = {'action': 'update_display_name', 'displayName': '  New Name  '}
+        before = storage.snapshot()
+        for uid in ('unverified', 'admin', 'hospital', 'unknown'):
+            self.assertEqual(service.handle(uid, rename)[0], 403)
+        for invalid in (' ', 'x', 'a\nb', 'patient-a', 'x' * 101, []):
+            self.assertEqual(service.handle('patient-a', {**rename, 'displayName': invalid})[0], 400)
+        for field in ('email', 'uid', 'status', 'role'):
+            self.assertEqual(service.handle('patient-a', {**rename, field: 'other'})[0], 400)
+        self.assertEqual(storage.snapshot(), before)
+        for uid in ('patient-a', 'caretaker-a'):
+            status, reply = service.handle(uid, rename)
+            self.assertEqual(status, 200)
+            self.assertEqual(reply, service.handle(uid, {'action': 'profile'})[1])
+            self.assertEqual(storage.get(f'users/{uid}').data, {
+                **before[f'users/{uid}'], 'displayName': 'New Name',
+            })
+        directory = 'caretakerDirectory/caretaker-a'
+        self.assertIsNone(storage.get(directory))  # No implicit opt-in.
+        storage.commit([WriteOp(directory, {
+            'caretakerId': 'caretaker-a', 'status': 'active', 'displayName': 'New Name',
+            'nameKey': 'new name', 'email': 'caretaker-a@example.invalid',
+            'emailSource': 'verified_id_token',
+        }, require_absent=True)])
+        self.assertEqual(service.handle('caretaker-a', {
+            **rename, 'displayName': 'Searchable New',
+        })[0], 200)
+        self.assertEqual(len(storage.search_caretaker_directory('searchable')), 1)
+        self.assertEqual(storage.search_caretaker_directory('new name'), [])
+        stored = storage.get(directory)
+        storage.commit([WriteOp(directory, {'status': 'inactive'},
+                                expected_version=stored.version, merge_fields=('status',))])
+        self.assertEqual(service.handle('caretaker-a', rename)[0], 200)
+        self.assertEqual(storage.get(directory).data['status'], 'inactive')
+        self.assertEqual(storage.get(directory).data['displayName'], 'New Name')
+        self.assertEqual(storage.search_caretaker_directory('new name'), [])
+
+        def deactivate_while_saving(_):
+            storage.fail_before_commit = None
+            path = 'users/patient-a'
+            stored = storage.get(path)
+            storage.commit([WriteOp(path, {'status': 'inactive'},
+                                    expected_version=stored.version, merge_fields=('status',))])
+
+        storage.fail_before_commit = deactivate_while_saving
+        self.assertEqual(service.handle('patient-a', {**rename, 'displayName': 'Unsafe race'})[0], 409)
+        self.assertEqual(storage.get('users/patient-a').data['displayName'], 'New Name')
+        self.assertEqual(service.handle('patient-a', rename)[0], 403)
+
     def test_admin_permanent_removal_resumes_after_auth_delete_and_keeps_history(self):
         storage = InMemoryRecordStorage()
         verifier = FakeVerifier()

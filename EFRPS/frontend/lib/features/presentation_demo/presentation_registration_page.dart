@@ -31,8 +31,6 @@ class PresentationRegistrationPage extends StatefulWidget {
 class _PresentationRegistrationPageState
     extends State<PresentationRegistrationPage> {
   static const _appName = 'efrps-presentation-registration';
-  final _email = TextEditingController();
-  final _password = TextEditingController();
   final _name = TextEditingController();
   late AccountRole _role = widget.initialRole;
   FirebaseAuth? _auth;
@@ -109,19 +107,16 @@ class _PresentationRegistrationPageState
     }
   }
 
-  Future<void> _authenticate({required bool create}) => _run(() async {
+  Future<void> _authenticate(
+    String email,
+    String password, {
+    required bool create,
+  }) => _run(() async {
     final service = FirebaseAuthService(firebaseAuth: _auth!);
-    try {
-      if (create) {
-        await service.createAccount(
-          email: _email.text,
-          password: _password.text,
-        );
-      } else {
-        await service.signIn(email: _email.text, password: _password.text);
-      }
-    } finally {
-      if (mounted) _password.clear();
+    if (create) {
+      await service.createAccount(email: email, password: password);
+    } else {
+      await service.signIn(email: email, password: password);
     }
     await _refresh();
   });
@@ -168,8 +163,6 @@ class _PresentationRegistrationPageState
 
   @override
   void dispose() {
-    _email.dispose();
-    _password.dispose();
     _name.dispose();
     super.dispose();
   }
@@ -192,32 +185,11 @@ class _PresentationRegistrationPageState
         children: [
           if (_busy) const LinearProgressIndicator(),
           if (_message case final message?) Text(message),
-          if (_auth != null && user == null) ...[
-            const Text(
-              'Create an account or sign in to continue account setup.',
+          if (_auth != null && user == null)
+            PresentationRegistrationCredentials(
+              busy: _busy,
+              authenticate: _authenticate,
             ),
-            TextField(
-              controller: _email,
-              decoration: const InputDecoration(labelText: 'Email'),
-              keyboardType: TextInputType.emailAddress,
-              enabled: !_busy,
-            ),
-            TextField(
-              controller: _password,
-              decoration: const InputDecoration(labelText: 'Password'),
-              obscureText: true,
-              enabled: !_busy,
-            ),
-            const SizedBox(height: 12),
-            FilledButton(
-              onPressed: _busy ? null : () => _authenticate(create: true),
-              child: const Text('Create account'),
-            ),
-            TextButton(
-              onPressed: _busy ? null : () => _authenticate(create: false),
-              child: const Text('Sign in to account setup'),
-            ),
-          ],
           if (user != null) ...[
             if (user.email case final email?) Text(email),
             if (!_verified) ...[
@@ -307,7 +279,6 @@ class _PresentationRegistrationPageState
                       _profile = null;
                       if (mounted) {
                         _name.clear();
-                        _email.clear();
                       }
                     }),
               child: const Text('Sign out of account setup'),
@@ -317,4 +288,102 @@ class _PresentationRegistrationPageState
       ),
     );
   }
+}
+
+class PresentationRegistrationCredentials extends StatefulWidget {
+  const PresentationRegistrationCredentials({
+    super.key,
+    required this.busy,
+    required this.authenticate,
+  });
+
+  final bool busy;
+  final Future<void> Function(
+    String email,
+    String password, {
+    required bool create,
+  })
+  authenticate;
+
+  @override
+  State<PresentationRegistrationCredentials> createState() =>
+      _PresentationRegistrationCredentialsState();
+}
+
+class _PresentationRegistrationCredentialsState
+    extends State<PresentationRegistrationCredentials> {
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  final _confirmation = TextEditingController();
+  String? _confirmationError;
+
+  Future<void> _submit({required bool create}) async {
+    if (widget.busy) return;
+    final password = _password.text;
+    final confirmation = _confirmation.text;
+    setState(() {
+      _confirmationError = !create
+          ? null
+          : confirmation.isEmpty
+          ? 'Confirm your password.'
+          : confirmation != password
+          ? 'Passwords do not match.'
+          : null;
+    });
+    if (_confirmationError != null) return;
+    try {
+      await widget.authenticate(_email.text, password, create: create);
+    } finally {
+      if (mounted) {
+        _password.clear();
+        _confirmation.clear();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _email.dispose();
+    _password.dispose();
+    _confirmation.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const Text('Create an account or sign in to continue account setup.'),
+      TextField(
+        controller: _email,
+        decoration: const InputDecoration(labelText: 'Email'),
+        keyboardType: TextInputType.emailAddress,
+        enabled: !widget.busy,
+      ),
+      TextField(
+        controller: _password,
+        decoration: const InputDecoration(labelText: 'Password'),
+        obscureText: true,
+        enabled: !widget.busy,
+      ),
+      TextField(
+        controller: _confirmation,
+        decoration: InputDecoration(
+          labelText: 'Confirm password',
+          errorText: _confirmationError,
+        ),
+        obscureText: true,
+        enabled: !widget.busy,
+      ),
+      const SizedBox(height: 12),
+      FilledButton(
+        onPressed: widget.busy ? null : () => _submit(create: true),
+        child: const Text('Create account'),
+      ),
+      TextButton(
+        onPressed: widget.busy ? null : () => _submit(create: false),
+        child: const Text('Sign in to account setup'),
+      ),
+    ],
+  );
 }

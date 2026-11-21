@@ -270,7 +270,11 @@ class _ReadableHospitalClient extends _Client {
 }
 
 class _Harness {
-  _Harness(AccountRole role, {bool signedIn = true}) {
+  _Harness(
+    AccountRole role, {
+    bool signedIn = true,
+    bool enableProfileTools = false,
+  }) {
     auth = FakeAuthService(
       initialIdentity: signedIn ? const AuthenticatedIdentity(uid: _uid) : null,
     );
@@ -297,6 +301,7 @@ class _Harness {
       tokens: _Tokens(),
       messages: const Stream.empty(),
       transport: _Transport(),
+      enableProfileTools: enableProfileTools,
     );
     client = _Client(role);
   }
@@ -1954,7 +1959,8 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      final h = _Harness(AccountRole.patient), client = _DashboardClient();
+      final h = _Harness(AccountRole.patient, enableProfileTools: true),
+          client = _DashboardClient();
       addTearDown(h.dispose);
       await tester.pumpWidget(
         MaterialApp(
@@ -1968,6 +1974,15 @@ void main() {
       expect(find.text('Patient dashboard'), findsOneWidget);
       expect(find.text('Monitoring ready'), findsOneWidget);
       expect(find.text('Active emergency'), findsNothing);
+      final callsBeforeEdit = client.calls.length;
+      await tester.tap(find.text('Edit profile'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField), 'Updated Patient');
+      await tester.tap(find.text('Save profile'));
+      await tester.pumpAndSettle();
+      expect(find.text('Updated Patient'), findsOneWidget);
+      expect(find.text('Monitoring ready'), findsOneWidget);
+      expect(client.calls.length, callsBeforeEdit);
       client.locationAvailable = false;
       await tester.pump(const Duration(seconds: 3));
       await tester.pumpAndSettle();
