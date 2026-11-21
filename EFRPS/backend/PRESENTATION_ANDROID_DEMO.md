@@ -37,8 +37,23 @@ The operator submitted the PAF Hospital Unit 2 registration, saw it pending,
 and approved it from Admin. The operator then reported adding and approving
 Shifa International Hospital. A read-only check confirmed exactly two
 Hospital registrations. Both were approved and active, had valid
-coordinates, and were bound to active Hospital accounts. A new incident's
-routing against this two-hospital directory remains to be tested.
+coordinates, and were bound to active Hospital accounts.
+
+### Two-hospital BLE rehearsal — 2026-11-22
+
+The operator triggered a controlled BLE incident and saw PAF Hospital Unit 2
+assigned first. The operator received the family email in Gmail and matched
+its Incident ID. The backend recorded the live email attempt as accepted
+and the fake Caretaker push attempt as refused.
+
+A read-only emulator check matched the operator's phone location to the
+incident's saved coordinates. Recomputing the straight-line distances from
+the saved Hospital coordinates ranked PAF first at 8.69 km and Shifa second
+at 9.03 km, matching the incident's stored candidate order. PAF timed out,
+then the demo workflow recorded Shifa's acknowledgement and dispatch status.
+The checkpoint stores the test result without the Patient's GPS coordinates,
+mailbox details, or incident identifiers. The next check is whether the
+Patient and Caretaker views show the same saved Hospital outcome.
 
 ## Permanent account deletion
 
