@@ -60,6 +60,12 @@ check confirmed that CMH is active, has valid coordinates, and is bound
 to its Hospital account. All three registrations are eligible for fresh
 incidents. The earlier incident retains its two-Hospital candidate order.
 
+The operator exported the updated presentation state to
+`%LOCALAPPDATA%\EFRPS\presentation-demo-20261122`. A read-only file check
+confirmed the export manifest and Firestore metadata file. The snapshot has
+yet to be restored in a rehearsal. The operator deferred incident testing
+with all three Hospitals.
+
 ## Permanent account deletion
 
 In **Admin → Manage accounts**, find a Patient or Caretaker by name or account
