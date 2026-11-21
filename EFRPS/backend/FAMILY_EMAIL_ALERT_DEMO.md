@@ -21,7 +21,23 @@ the frozen fall model, mocked GATT and SMTP, and one fake caretaker push.
 The test matched the email to the confirmed incident and exercised refusal
 for a different inbox and for a restarted worker. The operator's physical
 mount evidence also passed `--check-setup` with no radio or backend access.
-Actual Gmail inbox receipt from the BLE path is pending.
+
+### Physical BLE rehearsal — 2026-11-21
+
+- **Operator report:** **I am okay** cleared the fall prompt and monitoring
+  stayed ready. The test inbox received no new email for that dismissal.
+  At a later prompt, **Call for emergency** produced an email in the test
+  Gmail inbox.
+- **Read-only emulator verification:** The BLE run had a dismissal recorded
+  after it became ready, then reached `released` with a published incident.
+  The family email claim was present and the automatic email attempt recorded
+  `status=accepted`, `delivery=live`. The Caretaker push attempt recorded
+  `status=accepted`, `delivery=fake`.
+
+This completes the controlled family email rehearsal. The inbox result is
+operator-reported. Matching the Incident ID inside the message was not
+recorded. The next milestone is real Caretaker push to an approved, linked
+test phone, with device receipt verified against the released incident.
 
 ### Operator rehearsal
 
