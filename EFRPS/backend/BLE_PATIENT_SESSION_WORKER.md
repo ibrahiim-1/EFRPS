@@ -1,5 +1,9 @@
 # Gated BLE Patient session worker
 
+For the controlled real family email rehearsal, see
+[Real test email from a confirmed BLE event](FAMILY_EMAIL_ALERT_DEMO.md#real-test-email-from-a-confirmed-ble-event--2026-11-21).
+The ordinary `--fake-delivery` command remains the default rehearsal path.
+
 ## Continuous BLE monitoring and authenticated Stop — 2026-11-21
 
 The updated presentation app requests continuous BLE monitoring when the

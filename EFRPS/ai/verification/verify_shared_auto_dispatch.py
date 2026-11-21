@@ -52,11 +52,12 @@ class AutomaticSharedDispatchTest(unittest.TestCase):
         )
         self.fcm, self.emails = _FakeFcm(), []
 
-    def worker(self, *, push=None, email=None, delivery='fake'):
+    def worker(self, *, push=None, email=None, delivery='fake', **email_options):
         return AutomaticSharedDispatch(
             self.storage, run_id=self.run, clock=self.clock, state_root=self.root.name,
             delivery=delivery, push_factory=push or (lambda: (self.fcm, self.fcm.post)),
             email_factory=email or (lambda: lambda recipient, incident: self.emails.append((recipient, incident))),
+            **email_options,
         )
 
     def trigger(self):
@@ -127,6 +128,30 @@ class AutomaticSharedDispatchTest(unittest.TestCase):
         self.worker().tick()
         self.assertEqual(len(self.fcm.payloads), 1)
         self.assertEqual(len(self.emails), 1)
+
+    def test_test_family_email_refuses_mismatched_inbox_and_keeps_push_fake(self):
+        self.trigger()
+        transport = Mock(side_effect=AssertionError('Wrong inbox must fail before SMTP'))
+        self.worker(email=transport, test_email_live=True, test_recipient='different@example.invalid').tick()
+        transport.assert_not_called()
+        attempts = auto_attempts(self.storage, self.run)
+        self.assertEqual((attempts['email']['status'], attempts['email']['delivery']), ('refused', 'live'))
+        self.assertEqual((attempts['push']['status'], attempts['push']['delivery']), ('accepted', 'fake'))
+        self.assertEqual(self.storage.list_documents('familyEmailAttempts'), [])
+
+    def test_test_email_without_worker_authorization_never_falls_back_to_fake(self):
+        transport = Mock(side_effect=AssertionError('Original worker must not send here'))
+        self.worker(email=transport, test_email_live=True, test_recipient='family@example.invalid')
+        self.trigger()
+        restarted = AutomaticSharedDispatch(self.storage, run_id=self.run, clock=self.clock,
+            state_root=self.root.name, delivery='fake', push_factory=lambda: (self.fcm, self.fcm.post),
+            email_factory=None, test_email_live=True)
+        restarted.tick()
+        attempts = auto_attempts(self.storage, self.run)
+        self.assertEqual((attempts['email']['status'], attempts['email']['delivery']), ('refused', 'live'))
+        self.assertEqual((attempts['push']['status'], attempts['push']['delivery']), ('accepted', 'fake'))
+        transport.assert_not_called()
+        self.assertEqual(self.storage.list_documents('familyEmailAttempts'), [])
 
     def test_missing_location_keeps_alerts_and_recovers_without_duplicate_sends(self):
         hospital_id = 'hreg-location-recovery'

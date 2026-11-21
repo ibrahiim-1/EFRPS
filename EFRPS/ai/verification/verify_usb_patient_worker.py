@@ -107,6 +107,9 @@ class USBWorkerRehearsal(unittest.TestCase):
     def make_mount(self, original):
         return _RecordedFixtureMount(original)
 
+    def incident_email_options(self, send):
+        return {'email_factory': lambda: send}
+
     def make_reader(self, source, mount, clock):
         wire = FakeWire(source, mount, clock)
         reader = USBSerialReader(port='COM13', mount=mount, bias=BIAS,
@@ -288,7 +291,8 @@ class USBWorkerRehearsal(unittest.TestCase):
         self.assertEqual(renewed[0], 200, renewed)
         run = renewed[1]['result']['runId']
         factory = Mock(return_value=(real_engine, real_pipeline))
-        live = worker(pipeline_factory=factory)
+        live = worker(pipeline_factory=factory, **self.incident_email_options(
+            lambda address, incident: messages.append((address, incident))))
         self.addCleanup(live.close)
         upsert_android_device_registration(storage, project_id='efrps-development-35b58', owner_uid=C,
             installation_id='usb-test-install', registration_token='synthetic-usb-test-token',
@@ -362,6 +366,7 @@ class USBWorkerRehearsal(unittest.TestCase):
         self.assertEqual(storage.get(self.run_path(run)).data['state'], 'released', live.last_error)
         proof = storage.get(f'{self.evidence_collection}/{run}').data
         self.captured_proof, self.completed_wire = proof, real_wire
+        self.completed_storage = storage
         incident = proof['fallDocumentId']
         self.assertEqual(incident, reserved_incident(run))
         self.assertEqual(proof['transport'], self.transport_kind)

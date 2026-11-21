@@ -76,6 +76,12 @@ class USBPatientSessionWorker:
             raise ValueError('usb_session_binding_changed')
         return path, observed
 
+    def _claim_delivery_fields(self):
+        return {}
+
+    def _email_dispatch_options(self, job):
+        return {'email_factory': self.email_factory}
+
     def _claim(self, observed):
         data = valid_job(self.uid, observed)
         _, link, guards = self._authority(data)
@@ -86,7 +92,8 @@ class USBPatientSessionWorker:
         if (None if binding is None else binding.data) != data['bindingSnapshot']:
             raise ValueError('usb_session_binding_changed')
         claimed = {**data, 'status': 'preparing', 'eventSource': self.source, 'delivery': 'fake',
-                   'workerId': self.worker_id, 'workerCheckedAt': format_alert_created_at(self.clock.now())}
+                   'workerId': self.worker_id, 'workerCheckedAt': format_alert_created_at(self.clock.now()),
+                   **self._claim_delivery_fields()}
         _GuardedStorage(self.storage, guards).commit([
             WriteOp(path, claimed, expected_version=observed.version),
             WriteOp(self.run_path(run), {'schemaVersion': 1, 'ownerUid': self.uid, 'runId': run,
@@ -367,7 +374,7 @@ class USBPatientSessionWorker:
                 if data['runId'] not in self.dispatchers:
                     self.dispatchers[data['runId']] = AutomaticSharedDispatch(guarded, run_id=data['runId'],
                         clock=self.clock, state_root=self.root, delivery='fake',
-                        push_factory=self.push_factory, email_factory=self.email_factory)
+                        push_factory=self.push_factory, **self._email_dispatch_options(observed.data))
                 # Dispatchers must use fresh authority observations each tick.
                 self.dispatchers[data['runId']].storage = guarded
                 self.dispatchers[data['runId']].tick()

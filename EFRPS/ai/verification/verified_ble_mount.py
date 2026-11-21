@@ -24,6 +24,7 @@ def verified_preflight(calibration, mount_path, evidence, address, *, policy_pat
                    'evidence_report_sha256', 'evidence_raw_sha256', 'evidence_preview_sha256')
     if (not isinstance(policy, dict) or policy.get('schema') != 1 or policy.get('scope') != SCOPE or
             policy.get('source') != 'ble_sensor' or policy.get('delivery') != 'fake' or
+            type(policy.get('allow_test_family_email', False)) is not bool or
             policy.get('protocol') != PROTOCOL or policy.get('device_address') != address.upper() or
             any(not isinstance(policy.get(k), str) or not re.fullmatch('[0-9a-f]{64}', policy[k]) for k in digest_keys)):
         raise ValueError('bench_mount_policy_or_device_refused')
@@ -73,7 +74,8 @@ def verified_preflight(calibration, mount_path, evidence, address, *, policy_pat
     result = guide.finish(quality)
     if result != saved or result['status'] != 'passed':
         raise ValueError('bench_mount_combined_check_refused')
-    verified = BenchVerifiedBLEMount(mount, paths, tuple(bias.values), address.upper())
+    verified = BenchVerifiedBLEMount(mount, paths, tuple(bias.values), address.upper(),
+                                    allow_test_family_email=policy.get('allow_test_family_email', False))
     verified.require_model_ready()
     configuration = {**identity, 'mount_status': SCOPE, 'bench_model_input_allowed': True,
                      'allowed_delivery': 'fake', 'device_address': address.upper(),

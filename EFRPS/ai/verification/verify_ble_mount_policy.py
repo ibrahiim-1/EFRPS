@@ -13,6 +13,8 @@ from ai.runtime.mpu6500_calibration import META, HEADER
 from ai.verification.calibrate_mpu6500_capture import analyze as calibrate_file
 from ai.verification.check_mounted_imu_stream import preflight
 from ai.verification.combined_mount_capture import CombinedMountGuide
+from ai.verification import family_email_demo
+from ai.verification.shared_emergency_demo import auto_attempts
 from ai.verification.verified_ble_mount import POLICY, verified_preflight
 from ai.verification.verify_combined_ble_mount import physical_values
 from ai.verification import verified_ble_mount as policy_module
@@ -71,6 +73,7 @@ class BenchPolicyRehearsal(parent.BLEWorkerRehearsal):
             return verified_preflight(*self.paths[:3],address,policy_path=self.paths[3])
         self.bias,self.verified,self.configuration=load()
         self.assertEqual(self.bias.values,parent.shared.BIAS)
+        self.verified.require_test_family_email()
         denied=Mock(side_effect=AssertionError('No SDK/model/provider before valid evidence'))
         for path,_digest in self.verified.artifacts:
             original=path.read_bytes()
@@ -86,9 +89,14 @@ class BenchPolicyRehearsal(parent.BLEWorkerRehearsal):
         policy_bytes=policy_path.read_bytes()
         try:
             for key,value in (('scope','production'),('source','usb_sensor'),('delivery','live'),
+                              ('allow_test_family_email','true'),
                               ('protocol','unchecked'),('evidence_raw_sha256','bad')):
                 policy_path.write_text(json.dumps({**json.loads(policy_bytes),key:value}))
                 with self.assertRaisesRegex(ValueError,'policy_or_device_refused'):load()
+            policy_path.write_text(json.dumps({**json.loads(policy_bytes),'allow_test_family_email':False}))
+            _, fake_only, _ = load()
+            with self.assertRaisesRegex(ValueError,'bench_test_family_email_not_authorized'):
+                fake_only.require_test_family_email()
         finally:policy_path.write_bytes(policy_bytes)
         with self.assertRaisesRegex(ValueError,'fixed_bias_changed'):
             BLEModelReader(device='fake',pair_code=parent.CODE,mount=self.verified,
@@ -117,6 +125,14 @@ class BenchPolicyRehearsal(parent.BLEWorkerRehearsal):
                          '--calibration',str(self.paths[0]),'--mount',str(self.paths[1]),
                          '--mount-evidence',str(self.paths[2]),'--check-setup','--use-saved-pair-code'])
         self.assertIn('scope=bench_ble_fake_only',output.getvalue())
+        output = io.StringIO()
+        with patch.object(policy_module,'verified_preflight',side_effect=authorized_preflight), patch(
+                'ai.verification.ble_patient_session_worker.select_pair_code',denied), patch(
+                'ai.verification.ble_patient_session_worker._gmail_transport',denied), patch('sys.stdout',output):
+            parent.main(['--live-family-email','--patient-uid',parent.shared.P,'--address','14:63:93:93:D2:5E',
+                         '--calibration',str(self.paths[0]),'--mount',str(self.paths[1]),
+                         '--mount-evidence',str(self.paths[2]),'--check-setup','--use-saved-pair-code'])
+        self.assertIn('scope=bench_ble_test_family_email',output.getvalue())
         # Changed evidence cannot pass the durable publication boundary either.
         worker=parent.BLEPatientSessionWorker.__new__(parent.BLEPatientSessionWorker)
         worker.mount=self.verified
@@ -140,19 +156,36 @@ class BenchPolicyRehearsal(parent.BLEWorkerRehearsal):
         reader.configuration.update(self.configuration)
         return reader,wire
 
+    def incident_email_options(self, send):
+        # Exercise the real SMTP message path against a mocked TLS client.
+        def send_test_email(recipient, incident):
+            family_email_demo._gmail_send('fixture@gmail.com', 'fixture-only', recipient, incident_id=incident)
+            send(recipient, incident)
+        return {'test_family_recipient': 'family@example.invalid', 'test_email_factory': lambda: send_test_email}
+
     def test_one_integrated_worker_rehearsal(self):
         from ai.verification.ble_background_probe import verify_background_watchdog
         from ai.verification.sensor_preparation_window_probe import verify_continuous_monitoring
         verify_continuous_monitoring(self)
         verify_background_watchdog(self)
-        super().test_one_integrated_worker_rehearsal()
+        with patch.object(family_email_demo.smtplib, 'SMTP_SSL') as smtp:
+            smtp.return_value.send_message.return_value = {}
+            super().test_one_integrated_worker_rehearsal()
+        smtp.assert_called_once()
+        smtp.return_value.send_message.assert_called_once()
+        message = smtp.return_value.send_message.call_args.args[0]
+        self.assertEqual(message['To'], 'family@example.invalid')
+        self.assertIn(self.captured_proof['fallDocumentId'], message.get_content())
+        attempts = auto_attempts(self.completed_storage, self.captured_proof['runId'])
+        self.assertEqual({channel: data['delivery'] for channel, data in attempts.items()},
+                         {'push': 'fake', 'email': 'live'})
         config=self.captured_proof['configuration']
         self.assertTrue(config['bench_model_input_allowed'])
         self.assertEqual(config['allowed_delivery'],'fake')
         self.assertEqual(config['mount_status'],'bench_verified_ble_fake_only')
         self.assertEqual(config['mount_policy_sha256'],hashlib.sha256(self.paths[3].read_bytes()).hexdigest())
         print('bench_ble_policy_integrated=passed synthetic_evidence_and_gatt real_tflite '
-              'fake_shared_flow same_incident tamper_device_bias_scope_refused no_radio')
+              'test_family_email_mocked_smtp fake_push same_incident tamper_device_bias_scope_refused no_radio')
 
 
 if __name__=='__main__':unittest.main()

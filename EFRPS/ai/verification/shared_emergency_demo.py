@@ -140,7 +140,7 @@ def send_shared_push(storage, *, uid, run_id, clock, transport_factory, state_ro
     )
 
 
-def send_shared_email(storage, *, run_id, clock, transport_factory, state_root):
+def send_shared_email(storage, *, run_id, clock, transport_factory, state_root, test_recipient=None):
     manifest, _, _ = _ready_run(
         storage, run_id=run_id, clock=clock, state_root=state_root, require_release=True,
     )
@@ -148,6 +148,8 @@ def send_shared_email(storage, *, run_id, clock, transport_factory, state_root):
     recipient = preflight_family_email(
         storage, patient_id=patient, fall_document_id=incident, now=clock.now(),
     )
+    if test_recipient is not None and recipient != test_recipient:
+        raise FamilyEmailRefused('test_recipient_mismatch')
     send = transport_factory()
     return send_family_email_once(
         storage, patient_id=patient, fall_document_id=incident, clock=clock.now,
@@ -175,10 +177,12 @@ class AutomaticSharedDispatch:
 
     def __init__(
         self, storage, *, run_id, clock, state_root, delivery,
-        push_factory, email_factory, uid=None,
+        push_factory, email_factory, uid=None, test_email_live=False, test_recipient=None,
     ):
         if delivery not in ('fake', 'live'):
             raise SharedDemoRefused('invalid_delivery_mode')
+        if test_email_live and (delivery != 'fake' or (email_factory is not None and test_recipient is None)):
+            raise SharedDemoRefused('invalid_test_email_mode')
         manifest, _, snapshot = _ready_run(
             storage, run_id=run_id, clock=clock, state_root=state_root,
         )
@@ -191,8 +195,11 @@ class AutomaticSharedDispatch:
         self.uid = manifest['caretakerUid']
         self.incident_id = manifest['fallDocumentId']
         self.push_factory, self.email_factory = push_factory, email_factory
+        self.email_delivery = 'live' if test_email_live else delivery
+        self.test_recipient = require_email_address(test_recipient) if test_recipient is not None else None
         configuration = {
             'runId': run_id, 'incidentId': self.incident_id, 'delivery': delivery,
+            **({'emailDelivery': self.email_delivery} if test_email_live else {}),
         }
         path = f'sharedDemoAutomaticDispatch/{run_id}'
         try:
@@ -209,7 +216,10 @@ class AutomaticSharedDispatch:
                 self.storage, uid=self.uid, transport_factory=self.push_factory, **options,
             )
             return 'accepted' if result.targets_accepted == 1 and not result.errors else 'uncertain'
-        result = send_shared_email(self.storage, transport_factory=self.email_factory, **options)
+        if self.email_factory is None:
+            raise FamilyEmailRefused('test_email_authorization_unavailable')
+        result = send_shared_email(self.storage, transport_factory=self.email_factory,
+                                   test_recipient=self.test_recipient, **options)
         return {
             'accepted': 'accepted', 'send_uncertain': 'uncertain',
             'cancelled_before_send': 'refused',
@@ -227,7 +237,8 @@ class AutomaticSharedDispatch:
                 continue
             claim = {
                 'runId': self.run_id, 'incidentId': self.incident_id,
-                'channel': channel, 'delivery': self.delivery, 'status': 'claimed',
+                'channel': channel, 'delivery': self.email_delivery if channel == 'email' else self.delivery,
+                'status': 'claimed',
                 'startedAt': format_alert_created_at(self.clock.now()),
             }
             try:

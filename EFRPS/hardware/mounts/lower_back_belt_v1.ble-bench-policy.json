@@ -3,6 +3,7 @@
   "scope": "bench_verified_ble_fake_only",
   "source": "ble_sensor",
   "delivery": "fake",
+  "allow_test_family_email": true,
   "mount_id": "lower_back_belt_v1",
   "device_address": "14:63:93:93:D2:5E",
   "reviewed_on": "2026-11-16",

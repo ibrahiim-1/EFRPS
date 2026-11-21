@@ -1,5 +1,61 @@
 # Family email alert demo
 
+## Real test email from a confirmed BLE event — 2026-11-21
+
+The BLE worker accepts `--live-family-email` for the controlled defense
+rehearsal. It uses the existing Gmail sender and one-attempt delivery logic
+for a newly prepared BLE run. Caretaker push stays fake and Hospital routing
+stays local. The reviewed mount policy explicitly permits this test inbox
+option. It still checks the same pinned mount, calibration, capture evidence,
+BLE address, and sample quality. There is no change to the Android APK.
+
+The operator specifies one inbox they control at worker startup. The signed-in
+Patient's enabled, saved **Family email contact** must match that inbox when a
+confirmed fall is released. The provider is called only after the contact,
+confirmed incident and one-attempt checks. A worker restart cannot inherit
+the original worker's authorization to send. A prior fake run keeps its delivery
+mode. Gmail credentials stay in the worker's memory after hidden input.
+
+Eight focused checks passed, including one integrated BLE rehearsal with
+the frozen fall model, mocked GATT and SMTP, and one fake caretaker push.
+The test matched the email to the confirmed incident and exercised refusal
+for a different inbox and for a restarted worker. The operator's physical
+mount evidence also passed `--check-setup` with no radio or backend access.
+Actual Gmail inbox receipt from the BLE path is pending.
+
+### Operator rehearsal
+
+1. In **Patient monitoring → Family email contact**, save and enable a test
+   address you control. Use an eligible dedicated Gmail sender with 2-Step
+   Verification and a [Google App Password](https://support.google.com/accounts/answer/185833).
+2. Stop the active Patient run, then stop the old CMD 4 worker with Ctrl+C.
+   Keep the saved Firestore emulator and authenticated Patient backend running.
+   In CMD 4 use the current reviewed mount and calibration:
+
+```cmd
+cd /d "D:\BAHRIA\SEMESTER #07\Project - 1\EFRPS"
+set "FIRESTORE_EMULATOR_HOST=127.0.0.1:8280"
+set "FIREBASE_AUTH_EMULATOR_HOST="
+"C:\Users\muham\AppData\Local\Programs\Python\Python311\python.exe" -B -m ai.verification.ble_patient_session_worker --live-family-email --patient-uid "z85trbZrttQTJX1PVNjvM556r2m1" --address "14:63:93:93:D2:5E" --calibration "C:\Users\muham\AppData\Local\EFRPS\imu-captures\mpu6500-20261113-103736-975c0e78.calibration.json" --mount-evidence "C:\Users\muham\AppData\Local\EFRPS\imu-captures\mpu6500-ble-20261116-173307-5d50569b.ble.json" --use-saved-pair-code
+```
+
+3. Supply the controlled inbox and the dedicated sender in CMD. Enter its
+   App Password at the hidden prompt. Expect
+   `caretaker_push=fake family_email_delivery=live_test`.
+4. Prepare and start a fresh BLE session. Use a controlled box prompt. First
+   choose **I am okay** and check that no email was received. At a subsequent
+   prompt choose **Call for emergency**. Use the run ID from the read-only
+   session inspector to check the result in CMD 2 with Firestore host 8280:
+
+```cmd
+"C:\Users\muham\AppData\Local\Programs\Python\Python311\python.exe" -B -m ai.verification.shared_emergency_demo --inspect-auto --run PASTE_RUN_ID
+```
+
+5. Expect `email status=accepted delivery=live` and a fake push attempt.
+   Open the inbox and match the message's Incident ID to the same app case.
+   Inbox receipt is a separate check. An ambiguous SMTP result is recorded
+   once and left for inspection.
+
 This slice handles one opted-in family email for a fresh, completed emergency.
 The worker checks the processor's trusted workflow against the stored fall, then
 requires an active patient and an enabled primary email record at

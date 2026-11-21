@@ -23,6 +23,7 @@ class BenchVerifiedBLEMount:
     artifacts: tuple
     fixed_bias: tuple
     address: str
+    allow_test_family_email: bool = False
 
     @property
     def mount_id(self): return self.proposed.mount_id
@@ -45,6 +46,11 @@ class BenchVerifiedBLEMount:
         self.require_model_ready()
         if tuple(bias) != self.fixed_bias:
             raise ValueError('bench_mount_fixed_bias_changed')
+
+    def require_test_family_email(self):
+        self.require_model_ready()
+        if not self.allow_test_family_email:
+            raise ValueError('bench_test_family_email_not_authorized')
 
     def preview(self, values, bias):
         if tuple(bias) != self.fixed_bias:
