@@ -28,8 +28,10 @@ The debug APK is
 `frontend/build/app/outputs/flutter-apk/app-presentation-admin-refresh-fix-debug.apk`.
 Its SHA-256 is
 `899b48d0d8a45beb54ef472c9f259560d49998314d6dbd46f1b0e2b01df14a84`.
-The next manual check is a new Patient signup and email verification from
-the presentation menu.
+The operator reported completing Patient signup, email verification, and
+sign-in on the phone. A read-only check confirmed one active Patient
+profile in the fresh emulator. The next manual check is Caretaker signup
+and approval of the Patient–Caretaker link.
 
 ## Permanent account deletion
 
