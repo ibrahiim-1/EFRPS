@@ -36,7 +36,9 @@ class PresentationDemoApp extends StatefulWidget {
 class _PresentationDemoAppState extends State<PresentationDemoApp>
     with WidgetsBindingObserver {
   final _navigator = GlobalKey<NavigatorState>();
+  final _patientPage = GlobalKey<AuthenticatedPatientMonitoringPageState>();
   final _hospitalPage = GlobalKey<AuthenticatedHospitalAdminPageState>();
+  final _caretakerLinksPage = GlobalKey<AccountLinksPageState>();
   final _visited = <int>{0};
   int _selected = 0;
   String? _openedAlertKey;
@@ -61,8 +63,38 @@ class _PresentationDemoAppState extends State<PresentationDemoApp>
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) =>
-      widget.scope.emergency?.setForeground(state == AppLifecycleState.resumed);
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive) return;
+    widget.scope.emergency?.setForeground(state == AppLifecycleState.resumed);
+  }
+
+  Future<void> _backFromWorkspace() async {
+    final selected = _selected;
+    switch (selected) {
+      case 0:
+        return;
+      case 1:
+        if (_patientPage.currentState?.maybePop() == true) return;
+      case 2:
+        if (_caretakerLinksOpen) {
+          final links = _caretakerLinksPage.currentState;
+          if (links != null) {
+            links.goBack();
+          } else {
+            _closeCaretakerLinks();
+          }
+          return;
+        }
+        final emergency = widget.scope.emergency;
+        if (emergency != null && emergency.openedAlertKey != null) {
+          emergency.closeIncident();
+          return;
+        }
+      case 3:
+        if ((await _hospitalPage.currentState?.maybePop()) == true) return;
+    }
+    if (mounted && _selected == selected) _select(0);
+  }
 
   void _select(int index) {
     setState(() {
@@ -190,17 +222,7 @@ class _PresentationDemoAppState extends State<PresentationDemoApp>
     home: PopScope(
       canPop: _selected == 0,
       onPopInvokedWithResult: (didPop, _) async {
-        if (didPop) return;
-        if (_selected == 3 &&
-            (await _hospitalPage.currentState?.maybePop()) == true) {
-          return;
-        }
-        if (!mounted) return;
-        if (_selected == 2 && _caretakerLinksOpen) {
-          _closeCaretakerLinks();
-        } else {
-          _select(0);
-        }
+        if (!didPop) await _backFromWorkspace();
       },
       child: Scaffold(
         appBar: AppBar(
@@ -243,7 +265,7 @@ class _PresentationDemoAppState extends State<PresentationDemoApp>
                   if (_visited.contains(1))
                     widget.patientSession != null
                         ? AuthenticatedPatientMonitoringPage(
-                            key: const ValueKey('presentation-patient'),
+                            key: _patientPage,
                             scope: widget.patientSession!,
                             transport: widget.hospitalTransport,
                             active: _selected == 1,
@@ -255,6 +277,7 @@ class _PresentationDemoAppState extends State<PresentationDemoApp>
                             config: widget.scope.config,
                             transport: widget.hospitalTransport,
                             active: _selected == 1,
+                            pageKey: _patientPage,
                             onCreateAccount: () =>
                                 _register(AccountRole.patient),
                           )
@@ -319,9 +342,7 @@ class _PresentationDemoAppState extends State<PresentationDemoApp>
     });
     return _caretakerLinksOpen && eligible
         ? AccountLinksPage(
-            key: ValueKey(
-              'caretaker-links-${state.identity.uid}-$_caretakerPatientUid-$_caretakerPatientLink',
-            ),
+            key: _caretakerLinksPage,
             scope: DemoAccountSession.borrow(widget.scope),
             transport: widget.hospitalTransport,
             active: _selected == 2,

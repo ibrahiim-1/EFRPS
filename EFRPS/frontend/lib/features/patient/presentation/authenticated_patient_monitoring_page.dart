@@ -35,13 +35,15 @@ class AuthenticatedPatientMonitoringPage extends StatefulWidget {
   final PushBridgeTransport transport;
   final HospitalAccessClient? client;
   @override
-  State<AuthenticatedPatientMonitoringPage> createState() =>
-      _PatientMonitoringState();
+  AuthenticatedPatientMonitoringPageState createState() =>
+      AuthenticatedPatientMonitoringPageState();
 }
 
-class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
+class AuthenticatedPatientMonitoringPageState
+    extends State<AuthenticatedPatientMonitoringPage>
     with WidgetsBindingObserver {
   static const _native = MethodChannel('efrps/demo_patient_location');
+  final _historyPage = GlobalKey<PatientEmergencyHistoryPageState>();
   late final HospitalAccessClient _client;
   HospitalAccessContext? _account;
   String? _run, _caretaker, _caretakerUid, _link, _owner;
@@ -79,9 +81,10 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
           patientMonitoring: true,
         );
     WidgetsBinding.instance.addObserver(this);
-    _foreground =
-        WidgetsBinding.instance.lifecycleState == null ||
-        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    _foreground = switch (WidgetsBinding.instance.lifecycleState) {
+      null || AppLifecycleState.resumed || AppLifecycleState.inactive => true,
+      _ => false,
+    };
     widget.scope.accountSession.addListener(_accountChanged);
     if (_ready != null) unawaited(_refresh());
     _preparationTimer = Timer.periodic(const Duration(seconds: 3), (_) {
@@ -150,7 +153,11 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    _foreground = state == AppLifecycleState.resumed;
+    // Android can lose window focus while the notification shade is open.
+    if (state == AppLifecycleState.inactive) return;
+    final foreground = state == AppLifecycleState.resumed;
+    if (_foreground == foreground) return;
+    _foreground = foreground;
     _accountChanged();
   }
 
@@ -454,6 +461,20 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
     _historyOpen = section == 'history';
   });
 
+  bool maybePop() {
+    if (_historyPage.currentState?.maybePop() == true) return true;
+    if (!_linksOpen && !_familyOpen && !_historyOpen) return false;
+    _closeSection();
+    return true;
+  }
+
+  void _closeSection() {
+    setState(() {
+      _linksOpen = _familyOpen = _historyOpen = false;
+    });
+    unawaited(_refresh());
+  }
+
   Widget _actions({bool monitoringActive = false}) {
     final uid = _ready?.identity.uid;
     final generation = _generation;
@@ -535,10 +556,7 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
         scope: widget.scope,
         transport: widget.transport,
         active: widget.active,
-        onClose: () {
-          setState(() => _linksOpen = false);
-          unawaited(_refresh());
-        },
+        onClose: _closeSection,
       );
     } else if (_familyOpen && historyUid != null) {
       section = PatientFamilyContactPage(
@@ -546,21 +564,15 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
         uid: historyUid,
         client: _client,
         isCurrent: () => _current(historyGeneration, historyUid),
-        onClose: () {
-          setState(() => _familyOpen = false);
-          unawaited(_refresh());
-        },
+        onClose: _closeSection,
       );
     } else if (_historyOpen && historyUid != null) {
       section = PatientEmergencyHistoryPage(
-        key: ValueKey('patient-history-$historyUid-$historyGeneration'),
+        key: _historyPage,
         uid: historyUid,
         client: _client,
         isCurrent: () => _current(historyGeneration, historyUid),
-        onClose: () {
-          setState(() => _historyOpen = false);
-          unawaited(_refresh());
-        },
+        onClose: _closeSection,
       );
     }
     if (section != null) return section;

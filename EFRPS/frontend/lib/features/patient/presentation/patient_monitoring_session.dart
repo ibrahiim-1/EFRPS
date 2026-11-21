@@ -15,11 +15,13 @@ class PatientMonitoringEntry extends StatelessWidget {
     required this.config,
     required this.transport,
     required this.active,
+    this.pageKey,
     this.onCreateAccount,
   });
   final AuthenticatedEnrollmentDemoConfig config;
   final PushBridgeTransport transport;
   final bool active;
+  final GlobalKey<AuthenticatedPatientMonitoringPageState>? pageKey;
   final VoidCallback? onCreateAccount;
 
   @override
@@ -28,6 +30,7 @@ class PatientMonitoringEntry extends StatelessWidget {
     area: DemoAccountArea.patient,
     presentationAccountsTransport: transport,
     builder: (session) => AuthenticatedPatientMonitoringPage(
+      key: pageKey,
       scope: session,
       active: active,
       transport: transport,

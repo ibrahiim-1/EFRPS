@@ -189,8 +189,9 @@ void main() {
         h.scope.authSession.currentIdentity?.uid,
         'presentation-caretaker',
       );
-      await tester.tap(find.byTooltip('Close account links'));
+      await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
+      expect(find.text('Caretaker dashboard'), findsOneWidget);
       await tester.tap(find.byTooltip('Back to demo menu'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Hospital / Admin'));
@@ -242,6 +243,22 @@ void main() {
           findsOneWidget,
         );
         expect(h.reader.calls, 1);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        await tester.pump();
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpAndSettle();
+        expect(h.reader.calls, 1);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text('Caretaker dashboard'), findsOneWidget);
+        expect(
+          find.textContaining('Incident details are unavailable.'),
+          findsNothing,
+        );
         await tester.pumpWidget(const SizedBox.shrink());
         await h.dispose();
       }

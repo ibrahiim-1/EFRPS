@@ -311,13 +311,24 @@ class _Harness {
   }
 }
 
-class _AdminNavigationTransport implements PushBridgeTransport {
-  final client = _ReadableHospitalClient(AccountRole.admin);
+class _AccessTransport<T extends HospitalAccessClient>
+    implements PushBridgeTransport {
+  _AccessTransport(this.client);
+  final T client;
 
   @override
   Future<PushBridgeResponse> send(PushBridgeRequest request) async {
     final body = jsonDecode(utf8.decode(request.body)) as Map<String, dynamic>;
-    final reply = await client.request(uid: _uid, body: body);
+    final HospitalAccessReply reply;
+    try {
+      reply = await client.request(uid: _uid, body: body);
+    } on HospitalAccessFailure catch (error) {
+      return PushBridgeResponse(
+        statusCode: error.status,
+        redirected: false,
+        bodyBytes: const [],
+      );
+    }
     return PushBridgeResponse(
       statusCode: 200,
       redirected: false,
@@ -326,8 +337,8 @@ class _AdminNavigationTransport implements PushBridgeTransport {
           'schemaVersion': 1,
           'projectId': 'efrps-development-35b58',
           'ownerUid': reply.context.uid,
-          'role': 'admin',
-          'hospitalId': null,
+          'role': reply.context.role.name,
+          'hospitalId': reply.context.hospitalId,
           'result': reply.result,
         }),
       ),
@@ -1523,7 +1534,9 @@ void main() {
   ) async {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     final h = _Harness(AccountRole.admin);
-    final transport = _AdminNavigationTransport();
+    final transport = _AccessTransport(
+      _ReadableHospitalClient(AccountRole.admin),
+    );
     addTearDown(h.dispose);
     await tester.pumpWidget(
       PresentationDemoApp(
@@ -3190,6 +3203,67 @@ void main() {
   );
 
   testWidgets(
+    'Patient notification shade keeps the current page and system Back goes up one level',
+    (tester) async {
+      final binding = tester.binding;
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final h = _Harness(AccountRole.patient);
+      final client = _HistoryClient();
+      addTearDown(h.dispose);
+      await tester.pumpWidget(
+        PresentationDemoApp(
+          scope: h.scope,
+          patientSession: PatientMonitoringSession.borrow(h.scope),
+          hospitalTransport: _AccessTransport(client),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Patient monitoring'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Recent emergencies'));
+      await tester.pumpAndSettle();
+
+      int sessionChecks() =>
+          client.calls.where((body) => body['action'] == 'session').length;
+      expect(sessionChecks(), 1);
+      Future<void> toggleNotificationShade() async {
+        binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        await tester.pump();
+        binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        await tester.pump();
+        expect(find.text('Checking monitoring'), findsNothing);
+        expect(find.byType(LinearProgressIndicator), findsNothing);
+        expect(sessionChecks(), 1);
+      }
+
+      await toggleNotificationShade();
+      await tester.tap(find.text('Recent emergencies'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open saved emergency'));
+      await tester.pumpAndSettle();
+      await toggleNotificationShade();
+      expect(find.text('Saved emergency'), findsOneWidget);
+
+      await binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Open saved emergency'), findsOneWidget);
+      await binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Patient dashboard'), findsOneWidget);
+      expect(sessionChecks(), 2);
+
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(sessionChecks(), 3);
+      await binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Choose a workspace'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'patient history reopens saved dispatch after widget restart without a current run',
     (tester) async {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
@@ -3813,7 +3887,7 @@ void main() {
   });
 
   testWidgets(
-    'Admin account polls keep Manage accounts open until access changes',
+    'Admin account polls and notification shade keep Manage accounts open until access changes',
     (tester) async {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       final h = _Harness(AccountRole.admin);
@@ -3836,6 +3910,12 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'Patient A');
       await tester.pumpAndSettle();
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.text('Patient A'), findsOneWidget);
 
       for (var poll = 0; poll < 2; poll++) {
         await tester.pump(const Duration(seconds: 15));

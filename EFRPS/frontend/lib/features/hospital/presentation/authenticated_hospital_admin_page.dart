@@ -68,9 +68,10 @@ class AuthenticatedHospitalAdminPageState
           transport: widget.transport,
         );
     WidgetsBinding.instance.addObserver(this);
-    _foreground =
-        WidgetsBinding.instance.lifecycleState == null ||
-        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    _foreground = switch (WidgetsBinding.instance.lifecycleState) {
+      null || AppLifecycleState.resumed || AppLifecycleState.inactive => true,
+      _ => false,
+    };
     widget.scope.accountSession.addListener(_accountChanged);
     if (_ready != null) unawaited(_refresh());
   }
@@ -99,7 +100,10 @@ class AuthenticatedHospitalAdminPageState
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    _foreground = state == AppLifecycleState.resumed;
+    if (state == AppLifecycleState.inactive) return;
+    final foreground = state == AppLifecycleState.resumed;
+    if (_foreground == foreground) return;
+    _foreground = foreground;
     _accountChanged();
   }
 

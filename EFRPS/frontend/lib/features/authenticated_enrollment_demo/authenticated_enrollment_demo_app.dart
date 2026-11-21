@@ -49,8 +49,11 @@ class _AuthenticatedEnrollmentDemoAppState
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) =>
-      scope.emergency?.setForeground(state == AppLifecycleState.resumed);
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // The presentation shell owns lifecycle handling for its shared scope.
+    if (widget.embedded) return;
+    scope.emergency?.setForeground(state == AppLifecycleState.resumed);
+  }
 
   @override
   void dispose() {

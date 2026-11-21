@@ -25,10 +25,12 @@ class PatientEmergencyHistoryPage extends StatefulWidget {
   final String? caretakerUid;
   final String? linkId;
   @override
-  State<PatientEmergencyHistoryPage> createState() => _HistoryState();
+  PatientEmergencyHistoryPageState createState() =>
+      PatientEmergencyHistoryPageState();
 }
 
-class _HistoryState extends State<PatientEmergencyHistoryPage> {
+class PatientEmergencyHistoryPageState
+    extends State<PatientEmergencyHistoryPage> {
   List<Map<String, dynamic>> _items = const [];
   Map<String, dynamic>? _detail;
   CaretakerHospitalResponse? _hospital;
@@ -54,6 +56,13 @@ class _HistoryState extends State<PatientEmergencyHistoryPage> {
   }
 
   bool get _current => mounted && widget.isCurrent();
+
+  bool maybePop() {
+    if (_detail == null) return false;
+    unawaited(_load());
+    return true;
+  }
+
   @override
   void dispose() {
     _serial++;
@@ -273,7 +282,9 @@ class _HistoryState extends State<PatientEmergencyHistoryPage> {
               ? 'Close Patient history'
               : 'Back to recent emergencies',
           icon: const Icon(Icons.arrow_back),
-          onPressed: detail == null ? widget.onClose : _load,
+          onPressed: () {
+            if (!maybePop()) widget.onClose();
+          },
         ),
       ),
       body: ListView(

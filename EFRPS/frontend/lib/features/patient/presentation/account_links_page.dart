@@ -34,10 +34,12 @@ class AccountLinksPage extends StatefulWidget {
   final void Function(String patientUid, String linkId)? onOpenPatient;
   final String? initialPatientUid, initialLinkId;
   @override
-  State<AccountLinksPage> createState() => _LinksState();
+  AccountLinksPageState createState() => AccountLinksPageState();
 }
 
-class _LinksState extends State<AccountLinksPage> with WidgetsBindingObserver {
+class AccountLinksPageState extends State<AccountLinksPage>
+    with WidgetsBindingObserver {
+  final _historyPage = GlobalKey<PatientEmergencyHistoryPageState>();
   late final HospitalAccessClient _client;
   final _nameQuery = TextEditingController();
   List<Map<String, dynamic>> _searchResults = const [];
@@ -80,9 +82,10 @@ class _LinksState extends State<AccountLinksPage> with WidgetsBindingObserver {
         );
     widget.scope.accountSession.addListener(_changed);
     WidgetsBinding.instance.addObserver(this);
-    _foreground =
-        WidgetsBinding.instance.lifecycleState == null ||
-        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    _foreground = switch (WidgetsBinding.instance.lifecycleState) {
+      null || AppLifecycleState.resumed || AppLifecycleState.inactive => true,
+      _ => false,
+    };
     _load();
     _refreshTimer = Timer.periodic(const Duration(seconds: 15), (_) {
       if (_ready?.profile.role == AccountRole.caretaker &&
@@ -120,7 +123,10 @@ class _LinksState extends State<AccountLinksPage> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    _foreground = state == AppLifecycleState.resumed;
+    if (state == AppLifecycleState.inactive) return;
+    final foreground = state == AppLifecycleState.resumed;
+    if (_foreground == foreground) return;
+    _foreground = foreground;
     _changed();
   }
 
@@ -451,6 +457,23 @@ class _LinksState extends State<AccountLinksPage> with WidgetsBindingObserver {
     _showPatientHistory = openHistory;
   }
 
+  void goBack() {
+    if (_historyPage.currentState?.maybePop() == true) return;
+    if (_showPatientHistory) {
+      _closePatientHistory();
+    } else {
+      widget.onClose();
+    }
+  }
+
+  void _closePatientHistory() {
+    setState(() {
+      _showPatientHistory = false;
+      if (widget.initialPatientUid == null) _selectedPatient = null;
+    });
+    if (widget.initialPatientUid == null) unawaited(_load());
+  }
+
   Widget _dashboard(
     AccountSessionReady? account,
     Map<String, dynamic>? data,
@@ -519,19 +542,13 @@ class _LinksState extends State<AccountLinksPage> with WidgetsBindingObserver {
         identical(_selectedPatient, selection);
     if (_showPatientHistory) {
       return PatientEmergencyHistoryPage(
-        key: ValueKey('linked-history-$caretaker-$patient-$link-$generation'),
+        key: _historyPage,
         uid: patient,
         caretakerUid: caretaker,
         linkId: link,
         client: _client,
         isCurrent: isCurrent,
-        onClose: () {
-          setState(() {
-            _showPatientHistory = false;
-            if (widget.initialPatientUid == null) _selectedPatient = null;
-          });
-          if (widget.initialPatientUid == null) unawaited(_load());
-        },
+        onClose: _closePatientHistory,
       );
     }
     return Scaffold(

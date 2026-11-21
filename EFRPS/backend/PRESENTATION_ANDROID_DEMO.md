@@ -1,5 +1,29 @@
 # Single presentation APK
 
+## Notification shade and Android Back
+
+Temporary Android focus loss keeps the current Patient, Caretaker, or
+Hospital/Admin screen open. Returning after the app actually went into the
+background still rechecks access, and account changes still clear protected
+views.
+
+Android Back closes the innermost screen. In Patient history, it goes from
+**Saved emergency** to **Recent emergencies**, then to the **Patient
+dashboard**, then to the **Demo menu**. Caretaker screens use the same
+one-level behavior. Hospital/Admin Back continues to pop its nested routes.
+
+Automated verification used mocked Android lifecycle and Back events.
+All 141 focused Flutter tests passed and analysis of the changed Dart files
+was clean. The next check is on the Android phone. Pull down and dismiss the
+notification shade on the Patient dashboard and an open history page. Then
+use the phone's Back gesture to verify the history sequence. Repeat the shade
+check in **Admin → Manage accounts** with a search entered.
+
+The debug APK is
+`frontend/build/app/outputs/flutter-apk/app-presentation-navigation-fix-debug.apk`.
+Android build tools verified the package and launcher. Its SHA-256 is
+`2c39d707fe9ab6dc736846444bc3780b5ad17c03834f9362a3d3934da0b027c2`.
+
 ## Admin pages stay open during account checks
 
 The presentation client confirms the account profile every 15 seconds.
