@@ -18,10 +18,11 @@ The debug build produced
 `frontend/build/app/outputs/flutter-apk/app-presentation-admin-back-fix-debug.apk`
 with package `com.example.efrps_mobile` and SHA-256
 `60904b22fa709f6aa76d4f1debace5a58cbe60f6364091f4ac8acb81218f2996`.
-Install it over the current presentation build. In **Admin dashboard →
-Registration approvals**, open **Register a hospital** and use **Back to
-hospital directory**. Confirm the requests list appears, then repeat with
-Android Back. The updated APK's phone check is pending.
+The operator reported completing the phone retest after receiving the updated
+APK and the **Register a hospital** Back checks. The next hardware check is
+timed sitting, standing, and normal walking with the lower-back mount and
+portable USB power, as described in the
+[BLE Patient rehearsal](BLE_PATIENT_PHONE_REHEARSAL.md#physical-upright-bench-check-2026-11-20).
 
 ## FYP prototype layout refresh
 
