@@ -740,3 +740,35 @@ phases cannot be reconstructed from this record. The rehearsal confirms the
 transport and both history writes. Recognition of standing and walking remains
 unverified. The next check is one continuous BLE capture with recorded phase
 times, followed by HAR70+ replay against those times.
+
+### Phase-by-phase HAR70+ replay, 2026-11-21
+
+The first 120-second preview stopped during a BLE status read after 15,788
+samples (78.933 seconds). The saved prefix had continuous sequence numbers
+and zero abnormal intervals. The raw file had no clean STOP, so it was used
+only for the timing check. The retry produced a complete 70.079-second
+preview with 14,017 samples at 200.003 Hz, zero abnormal intervals, zero
+near-range samples, and a matching STOP count.
+
+Offline replay decoded the retry's raw samples with the reviewed BLE mount
+and saved bias. It used the live HAR70+ preprocessing, TFLite model, and
+activity smoother. The scoring intervals follow the operator's 22- and
+44-second cues and leave a margin around transitions. No adjusted phase
+times were supplied.
+
+- Sitting, 12–19 seconds: 5 of 5 windows predicted `SITTING`.
+- Standing, 34–41 seconds: 6 of 6 windows predicted `SITTING`.
+- Walking, 56–67.08 seconds: 9 of 9 windows predicted `SITTING`.
+
+Raw and smoothed labels agree in all three scored intervals. Walking had
+0.0904 g RMS accelerometer variation versus 0.0033 g while sitting, so the
+capture contains a clear difference in motion. It passes transport quality
+and the sitting check, and fails the standing and walking label checks for
+the supplied sequence.
+
+The runtime scaling means and standard deviations matched the exported
+training scaler. The same TFLite model correctly labeled 1,194/1,383 sitting,
+635/823 standing, and 2,549/2,653 walking windows from the project's held-out
+HAR70+ tensors. The raw captures remain local. The next diagnostic is to
+compare the live accelerometer axes and signal distributions with those
+labeled reference windows using the saved capture.
