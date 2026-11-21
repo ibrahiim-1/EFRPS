@@ -14,6 +14,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.location.LocationManager
+import android.net.Uri
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.location.LocationManagerCompat
@@ -37,6 +38,8 @@ internal class DemoHospitalMonitoringService : Service() {
     private val fallAlarm by lazy { DemoFallAlarm(this, handler) }
     private var runId: String? = null
     private var ownerUid: String? = null
+    private var continuousBle = false
+    private var stopRequested = false
     private val authorityLost = AtomicBoolean(false)
     private var announced = false
     private var pendingLocation: Map<String, Any>? = null
@@ -55,7 +58,13 @@ internal class DemoHospitalMonitoringService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == STOP) {
             val requestedOwner = intent.getStringExtra("ownerUid")
-            if (requestedOwner == null || runId == null || requestedOwner == ownerUid) stopSelf()
+            val requestedRun = intent.getStringExtra("runId")
+            if (runId == null || (requestedOwner == ownerUid && (requestedRun == null || requestedRun == runId))) stopSelf()
+            return START_NOT_STICKY
+        }
+        if (intent?.action == USER_STOP) {
+            if (intent.getStringExtra("runId") == runId) requestUserStop()
+            else if (runId == null) stopSelf()
             return START_NOT_STICKY
         }
         if (runId != null) return START_NOT_STICKY
@@ -64,6 +73,9 @@ internal class DemoHospitalMonitoringService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        runId = requested
+        ownerUid = intent?.getStringExtra("ownerUid")
+        continuousBle = ownerUid != null && intent?.getBooleanExtra("continuousBle", false) == true
         try {
             val manager = getSystemService(NotificationManager::class.java)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -75,14 +87,12 @@ internal class DemoHospitalMonitoringService : Service() {
             ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
             wakeLock = getSystemService(PowerManager::class.java)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "efrps:demoMonitoring")
-                .apply { acquire(MAX_SESSION_MS) }
+                .apply { if (continuousBle) acquire() else acquire(MAX_SESSION_MS) }
         } catch (_: SecurityException) {
             stopSelf()
             return START_NOT_STICKY
         }
-        runId = requested
-        ownerUid = intent?.getStringExtra("ownerUid")
-        handler.postDelayed({ stopSelf() }, if (ownerUid == null) SESSION_MS else MAX_SESSION_MS)
+        if (!continuousBle) handler.postDelayed({ stopSelf() }, if (ownerUid == null) SESSION_MS else MAX_SESSION_MS)
         poll()
         return START_NOT_STICKY
     }
@@ -96,9 +106,39 @@ internal class DemoHospitalMonitoringService : Service() {
         .setStyle(NotificationCompat.BigTextStyle().bigText(text))
         .setOngoing(true)
         .addAction(0, "Stop", PendingIntent.getService(
-            this, 0, Intent(this, javaClass).setAction(STOP), PendingIntent.FLAG_IMMUTABLE,
+            this, 0, Intent(this, javaClass).setAction(USER_STOP)
+                .setData(Uri.fromParts("efrps-monitoring", runId, null)).putExtra("runId", runId),
+            PendingIntent.FLAG_IMMUTABLE,
         ))
         .build()
+
+    private fun requestUserStop() {
+        val id = runId ?: return
+        if (!continuousBle || confirmedSensorFall) {
+            stopSelf()
+            return
+        }
+        if (stopRequested) return
+        stopRequested = true
+        handler.removeCallbacks(pollTask)
+        network.execute {
+            val result = post(JSONObject().put("action", "monitoring_stop"))
+            handler.post {
+                if (runId != id) return@post
+                if (authorityLost.get() ||
+                    (result != null && result.optString("runId") == id && result.optString("monitoringStatus") == "stopped")
+                ) {
+                    stopSelf()
+                } else {
+                    stopRequested = false
+                    getSystemService(NotificationManager::class.java).notify(
+                        NOTIFICATION_ID, notification("Stop could not be confirmed. Tap Stop to retry."),
+                    )
+                    schedulePoll()
+                }
+            }
+        }
+    }
 
     private fun showHealth(status: String, confirming: Boolean = false) {
         val text = if (confirming) {
@@ -115,6 +155,7 @@ internal class DemoHospitalMonitoringService : Service() {
 
     private fun poll() {
         val id = runId ?: return
+        if (stopRequested) return
         val now = SystemClock.elapsedRealtime()
         val manager = getSystemService(LocationManager::class.java)
         val enabled = hasDemoLocationPermission() && manager != null && LocationManagerCompat.isLocationEnabled(manager)
@@ -135,19 +176,21 @@ internal class DemoHospitalMonitoringService : Service() {
         // If an earlier readiness response was lost, the run may already be triggered.
         val request = JSONObject().put("actor", "patient").put("action", action)
         if (action != "view") request.put("runId", id)
+        if (action == "monitoring_ready" && continuousBle) request.put("continuousBle", true)
         if (result != null) request.put("location", JSONObject(result))
         else if (health != null) request.put("location", JSONObject(health))
         network.execute {
             val posted = post(request)
             val response = posted ?: if (!authorityLost.get()) post(JSONObject().put("actor", "patient").put("action", "view")) else null
             handler.post {
-                if (runId != id) return@post
+                if (runId != id || stopRequested) return@post
                 if (authorityLost.get()) {
                     stopSelf()
                     return@post
                 }
                 if (response != null) {
                     if (response.optString("runId") != id || response.optString("locationStatus") == "captured" ||
+                        response.optString("monitoringStatus") == "stopped" ||
                         response.optBoolean("monitoringSessionExpired")
                     ) {
                         stopSelf()
@@ -250,8 +293,10 @@ internal class DemoHospitalMonitoringService : Service() {
             val body = outgoing.toString().toByteArray(Charsets.UTF_8)
             connection.setFixedLengthStreamingMode(body.size)
             connection.outputStream.use { it.write(body) }
-            if (owner != null && connection.responseCode in listOf(401, 403, 409)) authorityLost.set(true)
-            if (connection.responseCode != 200) return@runCatching null
+            val status = connection.responseCode
+            if (owner != null && (status in listOf(401, 403) ||
+                    status == 409 && outgoing.optString("action") != "monitoring_stop")) authorityLost.set(true)
+            if (status != 200) return@runCatching null
             val response = connection.inputStream.use { stream ->
                 val bytes = ByteArray(65537)
                 var count = 0
@@ -293,5 +338,6 @@ internal class DemoHospitalMonitoringService : Service() {
         const val NOTIFICATION_ID = 7042
         const val CHANNEL = "efrps_demo_monitoring"
         const val STOP = "efrps.stop_demo_monitoring"
+        const val USER_STOP = "efrps.user_stop_demo_monitoring"
     }
 }

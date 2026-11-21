@@ -73,6 +73,7 @@ class AuthenticatedPatientMonitoring:
             fields = {'session': {'action'}, 'prepare_session': {'action'}, 'preparation_status': {'action'},
                       'prepare_next_session': {'action', 'runId'},
                       'view': {'action', 'runId'},
+                      'monitoring_stop': {'action', 'runId'},
                       'respond_to_fall': {'action', 'runId', 'confirmationId', 'decision'},
                       'recent': {'action'}, 'read_history': {'action', 'fallDocumentId'},
                       'family_contact': {'action'}, 'sensor_risk': {'action'}, 'activity_risk': {'action'},
@@ -80,7 +81,9 @@ class AuthenticatedPatientMonitoring:
                 action: {'action', 'runId', 'location'} for action in
                 ('location', 'monitoring_ready', 'monitoring_health', 'monitoring_location', 'monitoring_location_foreground')
             }}
-            if not isinstance(action, str) or set(body) != fields.get(action):
+            continuous_ble = (action == 'monitoring_ready' and body.get('continuousBle') is True)
+            request_fields = set(body) - ({'continuousBle'} if continuous_ble else set())
+            if not isinstance(action, str) or request_fields != fields.get(action):
                 raise HospitalDemoRefused('invalid_request')
             if action in ('family_contact', 'save_family_contact'):
                 contact = PatientFamilyContact(self.storage)
@@ -114,9 +117,13 @@ class AuthenticatedPatientMonitoring:
             guards[path] = binding
             guarded = _GuardedStorage(self.storage, guards)
             # Physical-source modes reserve monitoring without inventing a fall.
-            from .usb_monitoring_session import SENSOR_SOURCES, pending_usb_view, sensor_path
+            from .usb_monitoring_session import BLE_SOURCE, SENSOR_SOURCES, pending_usb_view, sensor_path
             job_path = f'patientSessionPreparations/{uid}'
             job = self.storage.get(job_path)
+            stop = action == 'monitoring_stop'
+            if (stop or continuous_ble) and (job is None or job.data.get('eventSource') != BLE_SOURCE
+                                             or self.storage.get(f'hospitalDemoRuns/{run}') is not None):
+                raise HospitalDemoRefused('ble_monitoring_control_unavailable', 409)
             if job is not None and job.data.get('eventSource') in SENSOR_SOURCES:
                 # Publication spans several durable writes. A partially-created
                 # case is not yet a readable incident, nor a loss of authority.
@@ -131,9 +138,12 @@ class AuthenticatedPatientMonitoring:
                     guarded.check()
                     raise HospitalDemoRefused('sensor_publication_pending', 503)
             if job is not None and job.data.get('eventSource') in SENSOR_SOURCES and self.storage.get(f'hospitalDemoRuns/{run}') is None:
-                if job.data.get('delivery') != 'fake' or job.data.get('caretakerUid') != caretaker:
+                expected_job = {'ownerUid': uid, 'runId': run, 'linkId': link, 'caretakerUid': caretaker,
+                                'delivery': 'fake', 'eventSource': job.data['eventSource']}
+                if any(job.data.get(key) != value for key, value in expected_job.items()):
                     raise HospitalDemoRefused('access_denied', 403)
-                if not worker_is_ready(self.storage, uid, run, link, self.clock()):
+                stopped = job.data['eventSource'] == BLE_SOURCE and job.data.get('status') == 'stopped'
+                if not (stop or stopped or worker_is_ready(self.storage, uid, run, link, self.clock())):
                     raise HospitalDemoRefused('session_worker_unavailable', 409)
                 # Readiness heartbeats legitimately change the job version. The
                 # exact account/link/binding guards stay atomic; recheck job
@@ -142,9 +152,15 @@ class AuthenticatedPatientMonitoring:
                 for attempt in range(2):
                     guarded = _GuardedStorage(self.storage, guards)
                     try:
+                        if stop:
+                            job = self.storage.get(job_path)
+                            if (job is None or any(job.data.get(key) != value for key, value in expected_job.items())
+                                    or job.data.get('status') not in ('preparing', 'ready', 'stopped')):
+                                raise HospitalDemoRefused('monitoring_stop_unavailable', 409)
                         incident = pending_usb_view(guarded, uid=uid, run=run, link=link,
                             action=action, location=body.get('location'), now=self.clock(), source=job.data['eventSource'],
-                            confirmation_id=body.get('confirmationId'), decision=body.get('decision'))
+                            confirmation_id=body.get('confirmationId'), decision=body.get('decision'),
+                            stop_job=(job_path, job) if stop else None, continuous_ble=continuous_ble)
                         if action != 'respond_to_fall':
                             guarded.check()
                         break
@@ -158,9 +174,10 @@ class AuthenticatedPatientMonitoring:
                             raise
                         guards = refreshed
                 latest = self.storage.get(job_path)
-                keys = ('ownerUid', 'runId', 'linkId', 'caretakerUid', 'eventSource', 'delivery', 'status')
-                if (latest is None or any(latest.data.get(key) != job.data.get(key) for key in keys)
-                        or not worker_is_ready(self.storage, uid, run, link, self.clock())):
+                expected_status = 'stopped' if stop or stopped else job.data.get('status')
+                if (latest is None or any(latest.data.get(key) != value for key, value in expected_job.items())
+                        or latest.data.get('status') != expected_status
+                        or (expected_status != 'stopped' and not worker_is_ready(self.storage, uid, run, link, self.clock()))):
                     raise HospitalDemoRefused('session_worker_unavailable', 409)
                 if action != 'session':
                     return _reply(uid, incident)
@@ -168,6 +185,8 @@ class AuthenticatedPatientMonitoring:
                 return _reply(uid, {'patientId': uid, 'caretakerUid': caretaker, 'linkId': link,
                     'caretakerName': name if isinstance(name, str) and 0 < len(name) <= 100 else caretaker,
                     'runId': run, 'incident': incident, 'workerDelivery': 'fake', 'eventSource': job.data['eventSource']})
+            if stop or continuous_ble:
+                raise HospitalDemoRefused('ble_monitoring_control_unavailable', 409)
             if action == 'respond_to_fall':
                 raise HospitalDemoRefused('fall_confirmation_closed', 409)
             workflow = stored_run_workflow(guarded, run, clock=self.clock)

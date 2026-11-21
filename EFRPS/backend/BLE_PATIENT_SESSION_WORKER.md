@@ -1,5 +1,44 @@
 # Gated BLE Patient session worker
 
+## Continuous BLE monitoring and authenticated Stop — 2026-11-21
+
+The updated presentation app requests continuous BLE monitoring when the
+Patient starts a prepared BLE run and the phone confirms location. The
+10-minute preparation window still applies before arming. The armed
+three-minute limit, 13-minute acquisition cap, and Android service timeout
+are skipped for the opted-in BLE session. Older app versions, USB, and
+recorded demos retain their bounded behavior.
+
+The Patient dashboard and Android notification both send Stop for the
+current authenticated run. The backend checks the active Patient, approved
+link, run binding, and fake BLE source, then atomically marks the job and
+sensor run stopped. An unanswered prompt is cleared. A committed emergency
+response retains its publication and location flow. The worker closes the
+reader and uses a fresh run for the next explicit preparation. A duplicate
+Stop is safe and a stale run cannot stop a newer one. The mount evidence,
+fixed bias, packet checks, heartbeat, and fake-only delivery still apply.
+A confirmed fall still ends that acquisition for the existing incident
+handoff. A BLE disconnect still requires a fresh preparation.
+
+One integrated test passed in 11.8 seconds with synthetic clocks, in-memory storage, fake auth and
+GATT, and the frozen TFLite fall model. It checks continued inference past
+15 minutes, no inference after Stop, reader disconnect, a concurrent
+heartbeat, duplicate and stale Stops, fresh preparation, the legacy
+deadline, and a confirmed fall after the old timer with one fake delivery.
+Flutter static analysis and the Android debug build passed. The APK is
+`frontend/build/app/outputs/flutter-apk/app-presentation-ble-continuous-debug.apk`,
+package `com.example.efrps_mobile`, SHA-256
+`60f5e756c0854beaec48abf6e9487e8feb8a0a7f3a0e65a2949129fbd7b5daf0`.
+Phone and physical BLE verification are pending.
+
+For the phone check, install the updated presentation APK and restart the
+authenticated backend and fake BLE worker. The worker prints
+`preparation_window_seconds=600 armed_monitoring=continuous`. Prepare and
+start one fresh BLE session, lock the phone for 15 minutes, and check the
+session is still ready before pressing Stop. The existing inspector then
+reports `reason=preparation_stopped`. Open **Prepare next demo session** to
+check that a new BLE connection can claim a new run.
+
 ## Separate preparation and armed deadlines — 2026-11-17
 
 User reported Ready to start followed by Patient monitoring unavailable before

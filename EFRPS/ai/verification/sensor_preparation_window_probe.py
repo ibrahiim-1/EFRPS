@@ -40,7 +40,7 @@ class DeadlineReader:
     def close(self): self.closed = True
 
 
-def verify_preparation_windows(test):
+def verify_continuous_monitoring(test):
     base = SessionPreparationTests()
     base.setUp()
     workers, readers = [], []
@@ -73,38 +73,51 @@ def verify_preparation_windows(test):
             test.assertEqual(base.job()['status'], 'ready', worker.last_error)
             test.assertEqual(base.call('session')[0], 200)
         pipeline.process.assert_not_called()
-        test.assertEqual(base.call('monitoring_ready', runId=run, location=FIX)[0], 200)
-        for seconds in (2, 177):  # Cross preparation limit; still inside armed 3 minutes.
+        test.assertEqual(base.call('monitoring_ready', runId=run, location=FIX, continuousBle=True)[0], 200)
+        for seconds in (2, 177, 1, 1, 720):  # Cross 3 min armed, 13 min device, then 15 min armed.
             advance(worker, seconds)
             test.assertEqual(base.job()['status'], 'ready', worker.last_error)
-            test.assertEqual(base.call('session')[0], 200)
-        test.assertEqual(pipeline.process.call_count, 2)
-        output = io.StringIO()
-        with redirect_stdout(output): advance(worker, 1)  # Exactly 180 s since Start.
-        test.assertEqual(base.job()['status'], 'failed')
-        test.assertIn('usb_monitoring_expired', output.getvalue())
+            incident = base.call('session')[1]['result']['incident']
+            test.assertTrue(incident['continuousBleAvailable'])
+            test.assertFalse(incident['monitoringSessionExpired'])
+            test.assertEqual(incident['monitoringStatus'], 'ready')
+        test.assertEqual(pipeline.process.call_count, 5)
+        test.assertEqual(base.call('monitoring_stop', runId='a' * 32)[0], 409)
+        test.assertEqual(base.call('prepare_next_session', runId=run)[0], 409)
+        # Simulate a heartbeat winning the first stop commit's version race.
+        def concurrent_heartbeat(_ops):
+            base.storage.fail_before_commit = None
+            worker._heartbeat(base.storage.get(f'patientSessionPreparations/{fixture.P}'))
+        base.storage.fail_before_commit = concurrent_heartbeat
+        stopped = base.call('monitoring_stop', runId=run)
+        test.assertEqual(stopped[0], 200, stopped)
+        test.assertEqual(stopped[1]['result']['monitoringStatus'], 'stopped')
+        test.assertEqual(base.call('monitoring_stop', runId=run), stopped)
+        test.assertEqual(base.call('monitoring_ready', runId=run, location=FIX, continuousBle=True)[0], 409)
+        test.assertEqual(base.job()['status'], 'stopped')
+        worker.tick(); worker.tick(); worker.shutdown()
         test.assertTrue(readers[-1].closed)
+        test.assertIsNone(worker.active)
+        test.assertEqual(pipeline.process.call_count, 5)
 
         # A new explicit Prepare is required; waiting also has a finite deadline.
         test.assertEqual(base.call('preparation_status')[1]['result']['runId'], run)
         new_run, worker = start()
         test.assertNotEqual(new_run, run)
+        test.assertEqual(base.call('monitoring_stop', runId=run)[0], 409)
         output = io.StringIO()
         with redirect_stdout(output): advance(worker, 600)
         test.assertEqual(base.job()['status'], 'failed')
         test.assertIn('usb_preparation_expired', output.getvalue())
         test.assertTrue(readers[-1].closed)
         test.assertEqual(base.call('session')[0], 409)
-        # Device-time cap still refuses even if the host clock is behind it.
-        bounded_run, worker = start()
-        test.assertEqual(base.call('monitoring_ready', runId=bounded_run, location=FIX)[0], 200)
-        readers[-1].input.parser.first_us = -780000000  # Synthetic clock-skew injection.
-        output = io.StringIO()
-        with redirect_stdout(output): advance(worker, 0)
-        test.assertEqual(base.job()['status'], 'failed')
-        test.assertIn('usb_session_duration_exceeded', output.getvalue())
+
+        legacy_run, worker = start()
+        test.assertEqual(base.call('monitoring_ready', runId=legacy_run, location=FIX)[0], 200)
+        with redirect_stdout(output): advance(worker, 180)
+        test.assertIn('usb_monitoring_expired', output.getvalue())
         test.assertTrue(readers[-1].closed)
-        test.assertEqual(pipeline.process.call_count, 2)  # Refused before another model input.
+        test.assertEqual(base.job()['status'], 'failed')
         test.assertEqual(base.storage.list_documents('hospitalDemoRuns'), [])
         test.assertEqual(base.storage.list_documents(f'patients/{fixture.P}/fallEvents'), [])
         forbidden.assert_not_called()
@@ -112,6 +125,5 @@ def verify_preparation_windows(test):
     finally:
         for worker in workers: worker.close()
         base.doCleanups()
-    print('sensor_preparation_window=passed waiting_181s_and_599s '
-          'armed_179s_ready_180s_expired waiting_600s_expired device_780s_refused '
-          'no_event_or_send synthetic_clock')
+    print('ble_continuous_monitoring=passed waiting_600s_expired legacy_180s_expired armed_over_15_minutes '
+          'stop_idempotent_stale_run_refused reader_closed inference_stopped no_event_or_send synthetic_clock')

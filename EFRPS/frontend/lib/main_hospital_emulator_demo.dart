@@ -210,15 +210,39 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
   }
 
   Future<void> _setMonitoring(String runId, {required bool start}) async {
+    final incident = _incident;
+    final continuousBle = incident?.continuousBleAvailable == true;
+    final durableStop =
+        !start && continuousBle && incident?.monitoringStatus != 'triggered';
     setState(() {
       _startingMonitoring = true;
       _monitoringMessage = null;
     });
     String? message;
+    _Incident? stoppedIncident;
     try {
+      if (durableStop) {
+        final response = await _post({
+          'action': 'monitoring_stop',
+          'runId': runId,
+        });
+        if (response.redirected || response.statusCode != 200) {
+          throw const FormatException('Stop was not confirmed');
+        }
+        final stopped = _Incident.decode(response.bodyBytes);
+        if (stopped.runId != runId ||
+            stopped.id != incident?.id ||
+            stopped.monitoringStatus != 'stopped') {
+          throw const FormatException('Stop was not confirmed');
+        }
+        if (!mounted) return;
+        _requestVersion++;
+        stoppedIncident = stopped;
+      }
       await _locationChannel
           .invokeMethod<void>(start ? 'startMonitoring' : 'stopMonitoring', {
             'runId': runId,
+            if (start && continuousBle) 'continuousBle': true,
             if (widget.monitoringOwnerUid != null)
               'ownerUid': widget.monitoringOwnerUid,
           });
@@ -227,11 +251,18 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
       message = error.message ?? 'Android could not change monitoring.';
     } on MissingPluginException {
       message = 'Monitoring is available in the Android demo APK.';
+    } catch (_) {
+      message =
+          'Could not confirm Stop. Check monitoring status and try again.';
     }
     if (!mounted) return;
     setState(() {
       _startingMonitoring = false;
       _monitoringMessage = message;
+      if (stoppedIncident != null) {
+        _incident = stoppedIncident;
+        _updateFallCountdown(null, Duration.zero);
+      }
     });
   }
 
@@ -517,7 +548,9 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
         incident.acknowledgedAt == null &&
         incident.preparingAt == null &&
         incident.dispatchedAt == null;
+    final sessionStopped = incident?.monitoringStatus == 'stopped';
     final stopped =
+        sessionStopped ||
         _monitoringMessage == 'Monitoring stopped on this phone.' && !emergency;
     final locationReady = incident?.monitoringLocationStatus == 'available';
     final monitoringActive =
@@ -654,7 +687,10 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
             ],
           ),
         if (incident != null && incident.monitoringStatus != null) ...[
-          if (!emergency && !ended && (!monitoringActive || !locationReady))
+          if (!emergency &&
+              !ended &&
+              !sessionStopped &&
+              (!monitoringActive || !locationReady))
             FilledButton.icon(
               onPressed: _startingMonitoring
                   ? null
@@ -670,7 +706,10 @@ class _WorkflowPageState extends State<HospitalEmulatorDemoPage>
                   : () => _setMonitoring(incident.runId, start: false),
               child: const Text('Stop monitoring'),
             ),
-          if ((ended || unanswered || incident.dispatchedAt != null) &&
+          if ((sessionStopped ||
+                  ended ||
+                  unanswered ||
+                  incident.dispatchedAt != null) &&
               widget.onPrepareNextSession != null)
             FilledButton(
               onPressed: _busy || _startingMonitoring
@@ -1198,6 +1237,7 @@ class _Incident {
     required this.monitoringLocationSource,
     required this.monitoringLocationStatus,
     required this.monitoringSessionExpired,
+    required this.continuousBleAvailable,
     required this.patientLocation,
     required this.locationReceivedAt,
     required this.fallPrompt,
@@ -1229,6 +1269,7 @@ class _Incident {
             when const [
               'waiting',
               'ready',
+              'stopped',
             ].contains(body['monitoringStatus']) =>
           'Awaiting sensor event',
         'EMERGENCY_USER_REQUESTED' => 'Help requested',
@@ -1261,6 +1302,7 @@ class _Incident {
       monitoringLocationSource: body['monitoringLocationSource'] as String?,
       monitoringLocationStatus: body['monitoringLocationStatus'] as String?,
       monitoringSessionExpired: body['monitoringSessionExpired'] == true,
+      continuousBleAvailable: body['continuousBleAvailable'] == true,
       patientLocation: body['patientLocation'] as Map<String, dynamic>?,
       locationReceivedAt: body['locationReceivedAt'] as String?,
       fallPrompt: body['fallConfirmation'] == null
@@ -1287,6 +1329,7 @@ class _Incident {
   final String? monitoringLocationSource;
   final String? monitoringLocationStatus;
   final bool monitoringSessionExpired;
+  final bool continuousBleAvailable;
   final Map<String, dynamic>? patientLocation;
   final String? locationReceivedAt;
   final _FallPrompt? fallPrompt;

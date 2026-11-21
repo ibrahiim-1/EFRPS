@@ -12,6 +12,7 @@ from ai.runtime.stream_preprocessing import StreamingPatientPipeline
 from ai.runtime.tflite_runner import PreparedWindowPipeline
 from ai.runtime.mounted_imu_stream import PREFIX, load_mount
 from ai.runtime.records.caretaker_emergency_alert_push import parse_operational_utc
+from ai.runtime.records.caretaker_emergency_alerts import format_alert_created_at
 from ai.runtime.mpu6500_calibration import HEADER
 from ai.runtime.sensor_recordings import CATALOG_FALL_TRAIN, load_catalogued_sisfall_sample
 from ai.runtime.usb_serial_reader import USBSerialReader
@@ -274,8 +275,13 @@ class USBWorkerRehearsal(unittest.TestCase):
             controlled.tick()
             if base.job()['status'] in ('ready', 'failed'): break
         self.assertEqual(base.job()['status'], 'ready', controlled.last_error)
-        controlled.shutdown()  # Graceful Ctrl+C revokes readiness immediately.
-        self.assertEqual(base.job()['status'], 'failed')
+        if controlled.continuous_monitoring:
+            self.assertEqual(base.call('monitoring_stop', runId=stopped_run)[0], 200)
+            controlled.tick()
+            self.assertEqual(base.job()['status'], 'stopped')
+        else:
+            controlled.shutdown()  # Graceful Ctrl+C revokes readiness immediately.
+            self.assertEqual(base.job()['status'], 'failed')
         self.assertTrue(wires[-1].closed)
         self.assertEqual(storage.list_documents(f'patients/{P}/fallEvents'), [])
         renewed = base.call('prepare_next_session', runId=stopped_run)
@@ -305,7 +311,14 @@ class USBWorkerRehearsal(unittest.TestCase):
             storage.fail_before_commit = None
             live._heartbeat(storage.get(f'patientSessionPreparations/{P}'))
         storage.fail_before_commit = concurrent_heartbeat
-        self.assertEqual(base.call('monitoring_ready', runId=run, location=fixture.fixture.FIX)[0], 200)
+        continuous = {'continuousBle': True} if live.continuous_monitoring else {}
+        self.assertEqual(base.call('monitoring_ready', runId=run, location=fixture.fixture.FIX, **continuous)[0], 200)
+        if live.continuous_monitoring:
+            # Simulate an older arm time without jumping the GATT heartbeat clock.
+            path = self.run_path(run)
+            pending = storage.get(path).data
+            base.f.put(path, {**pending, 'monitoring': {**pending['monitoring'],
+                'readyAt': format_alert_created_at(clock.now() - timedelta(minutes=15))}})
         for _ in range(1000):
             live.tick()
             result = base.call('view', runId=run)
@@ -322,6 +335,8 @@ class USBWorkerRehearsal(unittest.TestCase):
                                    confirmationId='0' * 32, decision='IM_OK')[0], 409)
         self.assertEqual(base.call('respond_to_fall', runId=run,
                                    confirmationId=prompt['id'], decision='CALL_FOR_HELP')[0], 200)
+        if live.continuous_monitoring:
+            self.assertEqual(base.call('monitoring_stop', runId=run)[0], 409)
         self.assertEqual(base.call('respond_to_fall', runId=run,
                                    confirmationId=prompt['id'], decision='IM_OK')[0], 409)
         from ai.verification import usb_patient_session_worker as worker_module

@@ -14,7 +14,7 @@ from ai.runtime.records.fall_response import SystemUtcClock
 from ai.runtime.records.usb_monitoring_session import BLE_SOURCE, sensor_path
 from ai.verification.check_mounted_imu_stream import preflight
 from ai.verification.shared_emergency_demo import STATE_ROOT, _FakeFcm
-from ai.verification.usb_patient_session_worker import USBPatientSessionWorker, PREPARATION_WINDOW, MONITORING_WINDOW, model_pipeline
+from ai.verification.usb_patient_session_worker import USBPatientSessionWorker, PREPARATION_WINDOW, model_pipeline
 
 
 class BLEActivityPipeline(StreamingPatientPipeline):
@@ -43,6 +43,7 @@ def ble_pipeline(uid):
 
 class BLEPatientSessionWorker(USBPatientSessionWorker):
     source = BLE_SOURCE
+    continuous_monitoring = True
     default_pipeline = staticmethod(ble_pipeline)
     run_path = staticmethod(lambda run: sensor_path(BLE_SOURCE, run))
     evidence_collection = 'patientBLEInputEvidence'
@@ -123,7 +124,7 @@ def main(argv=None):
         push_factory=lambda: (fake, fake.post), email_factory=lambda: lambda _address, _incident: None)
     print('ble_patient_session_worker_listening delivery=fake storage=local_emulator source=ble_sensor not_patient_ready', flush=True)
     print(f'preparation_window_seconds={int(PREPARATION_WINDOW.total_seconds())} '
-          f'monitoring_window_seconds={int(MONITORING_WINDOW.total_seconds())}', flush=True)
+          'armed_monitoring=continuous', flush=True)
     stopping = Event()
     try:
         while True:

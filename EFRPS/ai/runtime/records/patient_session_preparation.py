@@ -8,8 +8,9 @@ from .authenticated_hospital_access import _GuardedStorage
 from .caretaker_emergency_alert_push import parse_operational_utc
 from .caretaker_emergency_alerts import format_alert_created_at
 from .hospital_demo_directory import HospitalDemoRefused
+from .hospital_demo_workflow import monitoring_window_expired
 from .storage import PreconditionFailed, WriteOp
-from .usb_monitoring_session import SENSOR_SOURCES
+from .usb_monitoring_session import BLE_SOURCE, SENSOR_SOURCES
 
 WORKER_WINDOW = timedelta(seconds=15)
 
@@ -22,7 +23,7 @@ def valid_job(uid, job):
     data = job.data
     if (data.get('ownerUid') != uid or data.get('schemaVersion') != 1
             or not isinstance(data.get('runId'), str) or re.fullmatch(r'[a-f0-9]{32}', data['runId']) is None
-            or data.get('status') not in ('queued', 'preparing', 'ready', 'failed')):
+            or data.get('status') not in ('queued', 'preparing', 'ready', 'failed', 'stopped')):
         raise HospitalDemoRefused('preparation_conflict', 409)
     return data
 
@@ -80,12 +81,16 @@ class PatientSessionPreparation:
                     and data.get('delivery') == 'fake')
             # An explicit Prepare tap can recover a failed sensor run. The
             # pending and published paths below enforce their own end conditions.
-            if previous_run is None and create and failed_sensor:
+            stopped_ble = (data is not None and data['status'] == 'stopped'
+                           and data.get('eventSource') == BLE_SOURCE and data.get('delivery') == 'fake')
+            if previous_run is None and create and (failed_sensor or stopped_ble):
                 previous_run = data['runId']
             if previous_run is not None:
                 usb_pending = (data is not None and data.get('eventSource') in SENSOR_SOURCES
                                and self.storage.get(f'hospitalDemoRuns/{previous_run}') is None)
                 allowed = ('ready', 'failed') if usb_pending or failed_sensor else ('ready',)
+                if usb_pending and stopped_ble:
+                    allowed += ('stopped',)
                 if data is not None and (data['runId'] != previous_run or data['status'] not in allowed or data.get('linkId') != link):
                     raise HospitalDemoRefused('session_changed_reload', 409)
                 old_binding = self.storage.get(f'patientMonitoringBindings/{uid}')
@@ -102,8 +107,8 @@ class PatientSessionPreparation:
                     if old is None or old.data.get('patientAccountUid') != uid or old.data.get('sourceLinkId') != link:
                         raise HospitalDemoRefused('access_denied', 403)
                     monitoring = old.data.get('monitoring', {})
-                    expired = (monitoring.get('status') in ('ready', 'triggered') and parse_operational_utc(
-                        monitoring.get('readyAt'), field='readyAt') <= self.clock() - timedelta(minutes=3))
+                    expired = (monitoring.get('status') in ('ready', 'triggered')
+                               and monitoring_window_expired(monitoring, self.clock()))
                     if failed_sensor and not (expired and _unlocated_routing_finished(old.data)):
                         raise HospitalDemoRefused('current_session_not_finished', 409)
                     ended = expired and (monitoring['status'] == 'ready' or

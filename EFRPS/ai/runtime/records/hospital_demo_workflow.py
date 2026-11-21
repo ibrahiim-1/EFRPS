@@ -29,6 +29,14 @@ _HOSPITAL_LOCATIONS = {
 }
 
 
+def monitoring_window_expired(monitoring, now):
+    if monitoring.get('continuous') is True:
+        return (monitoring.get('status') == 'triggered'
+                and monitoring['deadline'] <= format_alert_created_at(now))
+    return ('readyAt' in monitoring
+            and monitoring['readyAt'] <= format_alert_created_at(now - MONITORING_WINDOW))
+
+
 def closest_demo_hospitals(
     latitude: float, longitude: float, hospitals: dict | None = None,
 ) -> tuple[str, ...]:
@@ -148,7 +156,9 @@ class HospitalDemoWorkflow:
                 raise HospitalDemoRefused('monitoring_not_ready', 409)
             ready_at = parse_operational_utc(monitoring['readyAt'], field='readyAt')
             detection = now if confirmed_detection_at is None else confirmed_detection_at
-            if not ready_at <= detection < ready_at + MONITORING_WINDOW or detection > now:
+            continuous_sensor = confirmed_detection_at is not None and monitoring.get('continuous') is True
+            if (not ready_at <= detection <= now
+                    or (not continuous_sensor and detection >= ready_at + MONITORING_WINDOW)):
                 raise HospitalDemoRefused('monitoring_not_ready', 409)
             updated = {**current, 'monitoring': {
                 **monitoring, 'status': 'triggered',
@@ -436,8 +446,7 @@ class HospitalDemoWorkflow:
                     else 'unavailable'
                 )
                 result['monitoringSessionExpired'] = (
-                    'readyAt' in saved_monitoring
-                    and saved_monitoring['readyAt'] <= format_alert_created_at(now - MONITORING_WINDOW)
+                    monitoring_window_expired(saved_monitoring, now)
                     and not (saved_monitoring.get('confirmedSensorFall') is True
                              and saved_location and saved_location['status'] == 'pending'
                              and format_alert_created_at(now) < saved_monitoring['deadline'])

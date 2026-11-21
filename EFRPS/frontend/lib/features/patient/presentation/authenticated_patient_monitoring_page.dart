@@ -214,12 +214,14 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
             'preparing',
             'ready',
             'failed',
+            'stopped',
           ].contains(data['preparationStatus']) ||
           data['workerReady'] is! bool ||
           !const [null, 'fake', 'live'].contains(data['deliveryMode']) ||
           data['workerReady'] == true && data['preparationStatus'] != 'ready') {
         throw const FormatException('Invalid session preparation');
       }
+      final stopped = data['preparationStatus'] == 'stopped';
       setState(() {
         _busy = false;
         _inactivePreparationRun =
@@ -229,7 +231,8 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
         _waitingPreparation =
             _inactivePreparationRun == null &&
             data['workerReady'] != true &&
-            data['preparationStatus'] != 'failed';
+            data['preparationStatus'] != 'failed' &&
+            !stopped;
         _preparationMessage = _inactivePreparationRun != null
             ? 'The previous session worker is inactive. If that session has ended, prepare the next demo session. The backend checks eligibility.'
             : data['preparationStatus'] == 'failed'
@@ -238,7 +241,7 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
             ? 'Session prepared. Worker connected. Start monitoring to check current location.'
             : 'Session preparation pending. Waiting for the session worker; monitoring is not ready.';
       });
-      if (data['workerReady'] == true) await _refresh();
+      if (data['workerReady'] == true || stopped) await _refresh();
     } catch (error) {
       if (!_current(generation, uid)) return;
       setState(() {
@@ -363,7 +366,11 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
       );
     } on HospitalAccessFailure catch (error) {
       if (_current(generation, account.uid) &&
-          !(body['action'] == 'respond_to_fall' && error.status == 409) &&
+          !(const [
+                'respond_to_fall',
+                'monitoring_stop',
+              ].contains(body['action']) &&
+              error.status == 409) &&
           (error.status == 401 || error.status == 403 || error.status == 409)) {
         unawaited(_stop());
         setState(() {

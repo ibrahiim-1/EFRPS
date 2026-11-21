@@ -21,13 +21,17 @@ internal class DemoPatientLocation(private val activity: Activity, messenger: Bi
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "currentLocation" -> requestPermissionOrCapture(result)
-                "startMonitoring" -> startMonitoring(call.argument<String>("runId"), call.argument<String>("ownerUid"), result)
+                "startMonitoring" -> startMonitoring(
+                    call.argument<String>("runId"), call.argument<String>("ownerUid"),
+                    call.argument<Boolean>("continuousBle") == true, result,
+                )
                 "stopMonitoring" -> {
                     val owner = call.argument<String>("ownerUid")
                     try {
                         val intent = Intent(activity, DemoHospitalMonitoringService::class.java)
                         if (owner == null) activity.stopService(intent)
-                        else activity.startService(intent.setAction("efrps.stop_demo_monitoring").putExtra("ownerUid", owner))
+                        else activity.startService(intent.setAction("efrps.stop_demo_monitoring")
+                            .putExtra("ownerUid", owner).putExtra("runId", call.argument<String>("runId")))
                         result.success(null)
                     } catch (_: IllegalStateException) {
                         result.error("stop_unavailable", "Monitoring will stop when its account check completes.", null)
@@ -57,7 +61,7 @@ internal class DemoPatientLocation(private val activity: Activity, messenger: Bi
         }
     }
 
-    private fun startMonitoring(runId: String?, ownerUid: String?, result: MethodChannel.Result) {
+    private fun startMonitoring(runId: String?, ownerUid: String?, continuousBle: Boolean, result: MethodChannel.Result) {
         val manager = activity.getSystemService(LocationManager::class.java)
         if (runId == null || !DEMO_RUN_ID.matches(runId)) {
             result.error("invalid_run", "Start a fresh demo monitoring run.", null)
@@ -72,7 +76,7 @@ internal class DemoPatientLocation(private val activity: Activity, messenger: Bi
                 ContextCompat.startForegroundService(
                     activity,
                     Intent(activity, DemoHospitalMonitoringService::class.java).putExtra("runId", runId)
-                        .putExtra("ownerUid", ownerUid),
+                        .putExtra("ownerUid", ownerUid).putExtra("continuousBle", continuousBle),
                 )
                 result.success(null)
             } catch (_: IllegalStateException) {

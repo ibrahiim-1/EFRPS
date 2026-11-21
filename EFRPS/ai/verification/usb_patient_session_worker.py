@@ -19,14 +19,15 @@ from ai.runtime.records.hospital_demo_directory import HospitalDemoRefused
 from ai.runtime.records.hospital_demo_workflow import stored_run_workflow, MONITORING_WINDOW
 from ai.runtime.records.patient_session_preparation import preparation_path, valid_job
 from ai.runtime.records.storage import PreconditionFailed, WriteOp
-from ai.runtime.records.usb_monitoring_session import FALL_CONFIRMATION_WINDOW, USB_SOURCE, usb_path, reserved_incident
+from ai.runtime.records.usb_monitoring_session import (
+    FALL_CONFIRMATION_WINDOW, USB_SOURCE, pending_monitoring_expired, reserved_incident, usb_path,
+)
 from ai.runtime.records.validation import require_safe_patient_id
 from ai.verification.check_mounted_imu_stream import preflight
 from ai.verification.shared_emergency_demo import AutomaticSharedDispatch, STATE_ROOT, _FakeFcm, prepare_shared_run
 
 
-# Preparation must not consume the phone's armed monitoring window. Both are
-# bounded; these are demo acquisition limits, not lease/health grace periods.
+# Preparation has its own limit. The acquisition cap applies to bounded demos.
 PREPARATION_WINDOW = timedelta(minutes=10)
 MAX_ACQUISITION_WINDOW = PREPARATION_WINDOW + MONITORING_WINDOW
 
@@ -39,6 +40,7 @@ def model_pipeline(uid, *, stream_type=StreamingPatientPipeline):
 
 
 class USBPatientSessionWorker:
+    continuous_monitoring = False
     source = USB_SOURCE
     run_path = staticmethod(usb_path)
     evidence_collection = 'patientUSBInputEvidence'
@@ -94,6 +96,11 @@ class USBPatientSessionWorker:
                 expected_version=None if binding is None else binding.version),
         ])
         engine, pipeline = self.pipeline_factory(self.uid)
+        current = self.storage.get(path)
+        if (current is None or current.data.get('runId') != run
+                or current.data.get('workerId') != self.worker_id or current.data.get('status') != 'preparing'):
+            pipeline.disconnect()
+            return
         reader = self.reader_factory(run)
         self.active = {'run': run, 'reader': reader, 'engine': engine, 'pipeline': pipeline,
                        'candidate': None, 'confirmation': None}
@@ -125,14 +132,19 @@ class USBPatientSessionWorker:
         data = observed.data
         if (current is None or current.version != observed.version or current.data.get('runId') != data.get('runId')
                 or current.data.get('workerId') != data.get('workerId')
-                or current.data.get('eventSource') != self.source):
+                or current.data.get('eventSource') != self.source
+                or current.data.get('status') == 'stopped'):
             return
         pending = self.storage.get(self.run_path(data['runId']))
         ops = [WriteOp(preparation_path(self.uid), {**current.data, 'status': 'failed', 'workerCheckedAt': None},
                        expected_version=current.version)]
         if pending is not None and pending.data.get('state') == 'streaming':
             ops.append(WriteOp(self.run_path(data['runId']), {**pending.data, 'state': 'failed'}, expected_version=pending.version))
-        self.storage.commit(ops)
+        try:
+            self.storage.commit(ops)
+        except PreconditionFailed:
+            # A newer version owns the outcome (for example, a concurrent Stop).
+            return
 
     def _publish(self, job, pending):
         data, run = job.data, job.data['runId']
@@ -201,7 +213,7 @@ class USBPatientSessionWorker:
             pending = self.storage.get(path)
             monitoring = pending.data['monitoring']
             if (pending.data['state'] != 'streaming' or monitoring['status'] != 'ready'
-                    or detected >= parse_operational_utc(monitoring['readyAt'], field='readyAt') + MONITORING_WINDOW
+                    or pending_monitoring_expired(monitoring, detected, self.source)
                     or pending.data.get('fallConfirmation') is not None):
                 raise ValueError('usb_monitoring_not_ready')
             try:
@@ -264,9 +276,7 @@ class USBPatientSessionWorker:
         reader = self.active['reader']
         monitoring = pending.data['monitoring']
         self._update_confirmation(pending, observed)
-        if (self.active['candidate'] is None and monitoring.get('readyAt')
-                and parse_operational_utc(monitoring['readyAt'], field='readyAt')
-                <= self.clock.now() - MONITORING_WINDOW):
+        if self.active['candidate'] is None and pending_monitoring_expired(monitoring, self.clock.now(), self.source):
             raise ValueError('usb_monitoring_expired')
         if self.active['confirmation'] is not None and reader.input.parser.last_us - reader.input.parser.first_us >= 2000000:
             reader.request_stop()
@@ -288,7 +298,8 @@ class USBPatientSessionWorker:
             max_window = MAX_ACQUISITION_WINDOW
             if self.active['candidate'] is not None:
                 max_window += FALL_CONFIRMATION_WINDOW
-            if elapsed_us >= max_window.total_seconds() * 1000000:
+            if (not (self.continuous_monitoring and monitoring.get('continuous') is True)
+                    and elapsed_us >= max_window.total_seconds() * 1000000):
                 raise ValueError('usb_session_duration_exceeded')
             if monitoring['status'] == 'ready' and self.active['candidate'] is None:
                 self.active['pipeline'].process(*frame)
@@ -302,6 +313,9 @@ class USBPatientSessionWorker:
         self._authority(current.data)
         if current.data.get('runId') != self.active['run'] or current.data.get('workerId') != self.worker_id:
             raise ValueError('usb_session_changed')
+        if current.data['status'] == 'stopped':
+            self.close()
+            return
         if reader.completed:
             self._publish(current, self.storage.get(self.run_path(current.data['runId'])))
         elif (self.clock.now() - parse_operational_utc(current.data['workerCheckedAt'], field='workerCheckedAt')).total_seconds() >= 1:
@@ -324,7 +338,7 @@ class USBPatientSessionWorker:
             if data.get('eventSource') != self.source or data.get('delivery') != 'fake':
                 self.close()
                 return  # Never relabel a manual/recorded/live-delivery run.
-            if data['status'] == 'failed':
+            if data['status'] in ('failed', 'stopped'):
                 self.close()
                 return
             pending = self.storage.get(self.run_path(data['runId']))
@@ -361,8 +375,11 @@ class USBPatientSessionWorker:
             elif self.active is not None and observed.data['workerId'] == self.worker_id:
                 self._pump(observed, pending)
         except Exception as exc:
-            self._record_failure(exc)
             latest = self.storage.get(preparation_path(self.uid))
+            if latest is not None and latest.data.get('status') == 'stopped':
+                self.close()
+                return
+            self._record_failure(exc)
             if latest is not None and latest.data.get('workerId') == self.worker_id:
                 self._fail(latest)
             else:
