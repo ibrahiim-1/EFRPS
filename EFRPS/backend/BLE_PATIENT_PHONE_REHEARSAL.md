@@ -772,3 +772,36 @@ training scaler. The same TFLite model correctly labeled 1,194/1,383 sitting,
 HAR70+ tensors. The raw captures remain local. The next diagnostic is to
 compare the live accelerometer axes and signal distributions with those
 labeled reference windows using the saved capture.
+
+### HAR70+ input comparison, 2026-11-21
+
+Reused the clean 70-second powerbank capture and the same scored windows.
+Compared the inputs after live axis mapping and resampling, before z-score
+normalization, against the project's held-out HAR70+ tensors converted back
+to g with the saved scaler. The reference set contains 1,383 sitting, 823
+standing, and 2,653 walking windows from three held-out subjects.
+
+- Standing median `[X, Y, Z]` was `[-1.029, +0.157, +0.073]` g on
+  the wearable and `[-0.956, -0.101, -0.344]` g in the reference. The sitting
+  and standing mean vectors were 15.9° apart in the capture and 38.7–57.9°
+  apart when calculated separately for each held-out subject. A fixed
+  27.8° rotation aligning the wearable standing vector restored `STANDING`
+  in 6/6 windows and changed the 5 seated windows to `STANDING` as well.
+- Walking median `[X, Y, Z]` was `[-1.022, +0.180, +0.032]` g on the
+  wearable and `[-0.934, -0.107, -0.397]` g in the reference. Median centered
+  walking RMS was 0.0859 g before and after resampling at the reported
+  precision. The held-out walking median was 0.2476 g and its 10th percentile
+  was 0.1405 g.
+- In offline counterfactuals, replacing only the walking mean vector or only
+  its per-axis motion amplitude with pooled reference medians recovered
+  1/9 `WALKING` windows each. Replacing both recovered 9/9 with pooled walking
+  medians and 3–7/9 using individual subject medians. These probes use known
+  phase labels to select reference values. They demonstrate model sensitivity
+  to input orientation and motion amplitude on this capture.
+
+The evidence identifies differences in the wearable inputs that affect
+classification. The causes of those differences, including the attachment
+angle, posture, and gait, remain unresolved by this single recording. All
+probes ran offline. The next check can use this capture and the existing
+held-out windows to evaluate rotation-invariant movement features and an
+uncertain-activity outcome before considering a runtime change.
