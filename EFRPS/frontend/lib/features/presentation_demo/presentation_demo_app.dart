@@ -12,6 +12,7 @@ import '../hospital/presentation/authenticated_hospital_admin_page.dart';
 import '../patient/presentation/authenticated_patient_monitoring_page.dart';
 import '../patient/presentation/patient_monitoring_session.dart';
 import '../patient/presentation/account_links_page.dart';
+import 'presentation_registration_page.dart';
 
 /// Borrows the Caretaker scope; owns separate Patient/Hospital login entries.
 class PresentationDemoApp extends StatefulWidget {
@@ -68,6 +69,17 @@ class _PresentationDemoAppState extends State<PresentationDemoApp>
       _selected = index;
       _visited.add(index);
     });
+  }
+
+  void _register(AccountRole role) {
+    _navigator.currentState!.push<void>(
+      MaterialPageRoute(
+        builder: (_) => PresentationRegistrationPage(
+          transport: widget.hospitalTransport,
+          initialRole: role,
+        ),
+      ),
+    );
   }
 
   void _caretakerAccountChanged() {
@@ -160,6 +172,10 @@ class _PresentationDemoAppState extends State<PresentationDemoApp>
                 onTap: () => _select(index),
               ),
             ),
+          TextButton(
+            onPressed: () => _register(AccountRole.patient),
+            child: const Text('Create account or register a hospital'),
+          ),
         ],
       ),
     ),
@@ -231,12 +247,16 @@ class _PresentationDemoAppState extends State<PresentationDemoApp>
                             scope: widget.patientSession!,
                             transport: widget.hospitalTransport,
                             active: _selected == 1,
+                            onCreateAccount: () =>
+                                _register(AccountRole.patient),
                           )
                         : PatientMonitoringEntry(
                             key: const ValueKey('presentation-patient'),
                             config: widget.scope.config,
                             transport: widget.hospitalTransport,
                             active: _selected == 1,
+                            onCreateAccount: () =>
+                                _register(AccountRole.patient),
                           )
                   else
                     const SizedBox.shrink(),
@@ -251,17 +271,23 @@ class _PresentationDemoAppState extends State<PresentationDemoApp>
                             scope: widget.hospitalSession!,
                             transport: widget.hospitalTransport,
                             active: _selected == 3,
+                            onCreateAccount: () =>
+                                _register(AccountRole.hospital),
                           )
                         : DemoAccountEntry(
                             key: const ValueKey('presentation-hospital'),
                             config: widget.scope.config,
                             area: DemoAccountArea.hospital,
+                            presentationAccountsTransport:
+                                widget.hospitalTransport,
                             builder: (session) =>
                                 AuthenticatedHospitalAdminPage(
                                   key: _hospitalPage,
                                   scope: session,
                                   transport: widget.hospitalTransport,
                                   active: _selected == 3,
+                                  onCreateAccount: () =>
+                                      _register(AccountRole.hospital),
                                 ),
                           )
                   else
@@ -307,6 +333,7 @@ class _PresentationDemoAppState extends State<PresentationDemoApp>
             scope: widget.scope,
             embedded: true,
             dashboard: true,
+            onCreateAccount: () => _register(AccountRole.caretaker),
             linkedPatients: eligible
                 ? AccountLinksPage(
                     key: ValueKey('caretaker-roster-${state.identity.uid}'),

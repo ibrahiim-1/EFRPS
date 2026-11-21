@@ -4,10 +4,12 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../../../core/accounts/account_profile_schema.dart';
+import '../../../core/accounts/presentation_accounts.dart';
 import '../../../core/hospital_access/authenticated_hospital_client.dart';
 import '../../../core/push/push_bridge_transport.dart';
 import '../../../main_hospital_emulator_demo.dart';
 import '../../admin/presentation/hospital_emulator_directory_page.dart';
+import '../../admin/presentation/presentation_account_directory.dart';
 
 /// Bounded discovery only. Opening and every response obtain fresh server access.
 class HospitalCaseInbox extends StatefulWidget {
@@ -15,9 +17,11 @@ class HospitalCaseInbox extends StatefulWidget {
     super.key,
     required this.account,
     required this.send,
+    this.accounts,
   });
   final HospitalAccessContext account;
   final Future<PushBridgeResponse> Function(Map<String, Object?>) send;
+  final PresentationAccounts? accounts;
 
   @override
   State<HospitalCaseInbox> createState() => _HospitalCaseInboxState();
@@ -198,6 +202,23 @@ class _HospitalCaseInboxState extends State<HospitalCaseInbox> {
               subtitle: const Text('Manage hospital registrations'),
               trailing: const Icon(Icons.chevron_right),
               onTap: _directory,
+            ),
+          ),
+        if (widget.accounts case final accounts? when _admin)
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.manage_accounts_outlined),
+              title: const Text('Manage accounts'),
+              subtitle: const Text('Patients and Caretakers'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => PresentationAccountDirectory(
+                    accounts: accounts,
+                    adminUid: widget.account.uid,
+                  ),
+                ),
+              ),
             ),
           ),
         if (_error == null && (!_busy || _cases.isNotEmpty))

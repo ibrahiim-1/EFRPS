@@ -52,7 +52,10 @@ enum AccountRole {
 
 /// Account lifecycle status stored on `users/{uid}`.
 enum AccountStatus {
-  active;
+  active,
+  inactive,
+  pending,
+  rejected;
 
   String get wireValue => name;
 

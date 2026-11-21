@@ -14,6 +14,7 @@ from pathlib import Path
 from ai.runtime.records.authenticated_hospital_access import AuthenticatedHospitalAccess
 from ai.runtime.records.authenticated_patient_monitoring import AuthenticatedPatientMonitoring
 from ai.runtime.records.authenticated_account_links import AuthenticatedAccountLinks
+from ai.runtime.records.authenticated_demo_accounts import AuthenticatedDemoAccounts
 from ai.runtime.records.emulator_storage import EmulatorFirestoreStorage
 from ai.runtime.records.fall_response import SystemUtcClock
 from ai.runtime.records.hospital_demo_workflow import HospitalDemoWorkflow
@@ -26,6 +27,7 @@ PORT = 18275
 PATH = '/v1/hospital-access'
 PATIENT_PATH = '/v1/patient-monitoring'
 LINKS_PATH = '/v1/account-links'
+ACCOUNTS_PATH = '/v1/demo-accounts'
 
 
 @dataclass(frozen=True)
@@ -62,7 +64,9 @@ class HospitalAccessHandler(BaseHTTPRequestHandler):
         self._send(404, {'error': 'not_found'})
 
     def do_POST(self):
-        if self.path not in (PATH, PATIENT_PATH, LINKS_PATH):
+        handlers = {PATH: 'service', PATIENT_PATH: 'patient_service',
+                    LINKS_PATH: 'links_service', ACCOUNTS_PATH: 'accounts_service'}
+        if self.path not in handlers:
             self._send(404, {'error': 'not_found'})
             return
         try:
@@ -80,8 +84,7 @@ class HospitalAccessHandler(BaseHTTPRequestHandler):
             body = json.loads(raw)
             if len(raw) != length or not isinstance(body, dict):
                 raise ValueError
-            service = (self.server.service if self.path == PATH else
-                       getattr(self.server, 'patient_service' if self.path == PATIENT_PATH else 'links_service', None))
+            service = getattr(self.server, handlers[self.path], None)
             if service is None:
                 self._send(404, {'error': 'not_found'})
                 return
@@ -152,6 +155,7 @@ def main(argv=None):
             if plan.run is None:
                 server.patient_service = AuthenticatedPatientMonitoring(storage, verifier, clock=clock.now)
                 server.links_service = AuthenticatedAccountLinks(storage, verifier, clock=clock.now)
+                server.accounts_service = AuthenticatedDemoAccounts(storage, verifier)
             print(f'authenticated_hospital_ready port={PORT} run_id={plan.run or "all"}', flush=True)
             print('identity=real_firebase role_source=operator_emulator_fixture not_production_role_verification no_send', flush=True)
             try:

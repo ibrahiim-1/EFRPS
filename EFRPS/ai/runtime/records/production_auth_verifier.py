@@ -81,6 +81,7 @@ class VerifiedDirectoryIdentity(VerifiedFirebaseIdentity):
     """
 
     email: str | None = None
+    email_verified: bool = False
 
 
 def _emulator_configured() -> bool:
@@ -144,7 +145,9 @@ class ProductionFirebaseIdTokenVerifier:
         if (not isinstance(email, str) or not 0 < len(email) <= 254 or email != email.strip()
                 or any(char.isspace() or ord(char) < 32 for char in email)):
             email = None
-        return VerifiedDirectoryIdentity(uid=identity.uid, email=email)
+        return VerifiedDirectoryIdentity(
+            uid=identity.uid, email=email, email_verified=claims.get('email_verified') is True,
+        )
 
     def _verify_claims(self, id_token: str):
         _reject_emulator_configuration()

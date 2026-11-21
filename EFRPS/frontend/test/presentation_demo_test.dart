@@ -149,6 +149,22 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      final registration = find.text('Create account or register a hospital');
+      await tester.ensureVisible(registration);
+      await tester.pumpAndSettle();
+      await tester.tap(registration);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 21));
+      await tester.pumpAndSettle();
+      expect(find.text('Account registration'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(
+        h.scope.authSession.currentIdentity?.uid,
+        'presentation-caretaker',
+      );
+      await tester.ensureVisible(find.text('Patient monitoring'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Patient monitoring'));
       await tester.pumpAndSettle();
       expect(

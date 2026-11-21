@@ -19,6 +19,7 @@ class LoginScreen extends StatefulWidget {
     super.key,
     this.authSession,
     this.allowAccountActions = true,
+    this.onCreateAccount,
     this.header,
   });
 
@@ -26,6 +27,7 @@ class LoginScreen extends StatefulWidget {
   /// Null retains the normal AppSessionScope behavior.
   final AuthSessionController? authSession;
   final bool allowAccountActions;
+  final VoidCallback? onCreateAccount;
   final Widget? header;
 
   @override
@@ -309,7 +311,12 @@ class _LoginScreenState extends State<LoginScreen> {
                                 : const Text('Sign in'),
                           ),
                           const SizedBox(height: 28),
-                          if (widget.allowAccountActions)
+                          if (widget.onCreateAccount case final open?)
+                            TextButton(
+                              onPressed: _submitting ? null : open,
+                              child: const Text('Create account'),
+                            )
+                          else if (widget.allowAccountActions)
                             TextButton(
                               onPressed: _submitting
                                   ? null

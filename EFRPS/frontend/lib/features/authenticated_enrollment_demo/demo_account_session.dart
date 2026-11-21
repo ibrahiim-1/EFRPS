@@ -5,9 +5,11 @@ import 'package:flutter/material.dart';
 
 import '../../core/accounts/account_session_controller.dart';
 import '../../core/accounts/firestore_account_profile_service.dart';
+import '../../core/accounts/presentation_accounts.dart';
 import '../../core/auth/auth_session_controller.dart';
 import '../../core/auth/firebase_auth_service.dart';
 import '../../core/push/push_registration_credentials.dart';
+import '../../core/push/push_bridge_transport.dart';
 import '../../firebase_options.dart';
 import 'authenticated_enrollment_demo_config.dart';
 import 'authenticated_enrollment_demo_scope.dart';
@@ -36,6 +38,7 @@ class DemoAccountSession {
     FirebaseApp app,
     AuthenticatedEnrollmentDemoConfig config, {
     required DemoAccountArea area,
+    PushBridgeTransport? presentationAccountsTransport,
   }) : _owned = true {
     if (app.name != area.appName ||
         app.options.projectId != 'efrps-development-35b58' ||
@@ -53,13 +56,15 @@ class DemoAccountSession {
         FirebaseAuthService(firebaseAuth: auth),
       ),
     );
+    credentials = credentialsFromFirebaseAuth(auth);
     accountSession = AccountSessionController(
       authSession: authSession,
       profileService: ReadOnlyEnrollmentProfileService(
-        FirestoreAccountProfileService(firestore: firestore),
+        presentationAccountsTransport == null
+            ? FirestoreAccountProfileService(firestore: firestore)
+            : PresentationAccounts(credentials, presentationAccountsTransport),
       ),
     );
-    credentials = credentialsFromFirebaseAuth(auth);
   }
 
   late final AuthSessionController authSession;
@@ -82,10 +87,12 @@ class DemoAccountEntry extends StatefulWidget {
     required this.config,
     required this.area,
     required this.builder,
+    this.presentationAccountsTransport,
   });
   final AuthenticatedEnrollmentDemoConfig config;
   final DemoAccountArea area;
   final Widget Function(DemoAccountSession) builder;
+  final PushBridgeTransport? presentationAccountsTransport;
   @override
   State<DemoAccountEntry> createState() => _DemoAccountEntryState();
 }
@@ -115,6 +122,7 @@ class _DemoAccountEntryState extends State<DemoAccountEntry> {
         app,
         widget.config,
         area: area,
+        presentationAccountsTransport: widget.presentationAccountsTransport,
       );
       setState(() => _session = session);
     } catch (_) {

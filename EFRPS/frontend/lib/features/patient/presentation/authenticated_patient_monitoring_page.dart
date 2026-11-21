@@ -27,8 +27,10 @@ class AuthenticatedPatientMonitoringPage extends StatefulWidget {
     this.active = true,
     this.transport = const IoPushBridgeTransport(),
     this.client,
+    this.onCreateAccount,
   });
   final PatientMonitoringSession scope;
+  final VoidCallback? onCreateAccount;
   final bool active;
   final PushBridgeTransport transport;
   final HospitalAccessClient? client;
@@ -516,7 +518,12 @@ class _PatientMonitoringState extends State<AuthenticatedPatientMonitoringPage>
       return LoginScreen(
         authSession: widget.scope.authSession,
         allowAccountActions: false,
-        header: const Text('Patient login — existing accounts only'),
+        onCreateAccount: widget.onCreateAccount,
+        header: Text(
+          widget.onCreateAccount == null
+              ? 'Patient login — existing accounts only'
+              : 'Patient sign-in',
+        ),
       );
     }
     final account = _account;

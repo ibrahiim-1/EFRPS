@@ -1,5 +1,59 @@
 # Single presentation APK
 
+## Self-registration and Admin account management — 2026-11-21
+
+The presentation menu and role sign-in screens open **Account registration**.
+The setup screen uses its own Firebase Auth session. The operator creates an
+account, requests and opens the email-verification link, then checks account
+status and selects Patient, Caretaker, or Hospital. App profiles are written
+to the existing local Firestore emulator by the authenticated port-18275
+backend. The verifier requires a verified email for new profiles. Role
+workspaces keep separate sign-ins and read the same local account status as
+the backend. Existing fixture profiles stay in place.
+
+- Patient and Caretaker can complete their own profiles. The existing
+  approved Patient–Caretaker link still controls access to Patient records.
+- A Hospital representative submits the existing form under their verified
+  account email. The request stays pending until Admin reviews it. Approval
+  updates the directory, account profile and account-to-hospital binding in
+  one storage transaction. A rejected applicant sees the review status.
+- Admin can use **Manage accounts** to deactivate or reactivate Patients and
+  Caretakers. **Registration approvals** manages Hospitals. Inactive or
+  rejected Hospitals can be archived and restored. A restored hospital
+  remains inactive until Admin activates it. Past incident references remain
+  available. Permanent deletion is outside this milestone.
+
+The integrated in-memory rehearsal covered email-verification requirements,
+role restrictions, reactivation, Hospital binding on approval, and archive
+and restore. All 47 focused Python checks and 98 Flutter widget and account
+checks passed. Scoped Flutter analysis was clean. A read-only check of the
+running Firestore emulator confirmed the existing Patient, Caretaker and an
+active Admin fixture. Physical-phone account creation, verification email
+receipt and the full Admin rehearsal remain pending.
+
+The debug build is
+`frontend/build/app/outputs/flutter-apk/app-presentation-registration-admin-debug.apk`.
+SHA-256:
+`7b4c60ae41b0bbedd472bb05341e18717657cb956e985c2648f4ac0e45d70e0b`.
+
+### One-phone rehearsal
+
+Keep the saved Firestore emulator and existing ADB reverse for 18275. Install
+the registration APK and restart the existing CMD 3 authenticated backend
+with its usual `--real-auth --all-runs` options. The role screens require the
+updated backend for their account-profile check.
+
+1. Open **Create account or register a hospital**. Use controlled test inboxes
+   with separate Firebase accounts for Patient, Caretaker, and Hospital. Link
+   the Patient and Caretaker through the existing approval flow.
+2. Submit the Hospital request and check that the Hospital account is pending.
+   Switch the Hospital/Admin workspace to the existing Admin account, approve
+   the request, and sign back into the Hospital account to check access.
+3. Use the Admin workspace to deactivate and reactivate a test Patient or
+   Caretaker. Deactivate and archive the test Hospital, then verify it appears
+   under **Archived** and is outside the active directory. These checks do not
+   require the wearable or a BLE emergency.
+
 ## Admin registration Back fix — 2026-11-21
 
 The user reported a black screen after opening **Register a hospital** from

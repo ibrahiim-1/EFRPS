@@ -20,12 +20,14 @@ class AuthenticatedEnrollmentDemoApp extends StatefulWidget {
     this.embedded = false,
     this.dashboard = false,
     this.linkedPatients,
+    this.onCreateAccount,
     super.key,
   });
   final AuthenticatedEnrollmentDemoScope scope;
   final bool embedded;
   final bool dashboard;
   final Widget? linkedPatients;
+  final VoidCallback? onCreateAccount;
 
   @override
   State<AuthenticatedEnrollmentDemoApp> createState() =>
@@ -72,6 +74,7 @@ class _AuthenticatedEnrollmentDemoAppState
           return LoginScreen(
             authSession: scope.authSession,
             allowAccountActions: false,
+            onCreateAccount: widget.onCreateAccount,
             header: widget.dashboard ? const Text('Caretaker sign-in') : header,
           );
         }

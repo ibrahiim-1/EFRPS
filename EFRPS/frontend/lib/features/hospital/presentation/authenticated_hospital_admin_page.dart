@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../../../core/accounts/account_profile_schema.dart';
+import '../../../core/accounts/account_profile_models.dart';
+import '../../../core/accounts/presentation_accounts.dart';
 import '../../../core/accounts/account_session_state.dart';
 import '../../../core/hospital_access/authenticated_hospital_client.dart';
 import '../../../core/push/io_push_bridge_transport.dart';
@@ -20,12 +22,14 @@ class AuthenticatedHospitalAdminPage extends StatefulWidget {
     this.active = true,
     this.transport = const IoPushBridgeTransport(),
     this.client,
+    this.onCreateAccount,
     super.key,
   });
   final DemoAccountSession scope;
   final bool active;
   final PushBridgeTransport transport;
   final HospitalAccessClient? client;
+  final VoidCallback? onCreateAccount;
   @override
   AuthenticatedHospitalAdminPageState createState() =>
       AuthenticatedHospitalAdminPageState();
@@ -193,7 +197,12 @@ class AuthenticatedHospitalAdminPageState
       return LoginScreen(
         authSession: widget.scope.authSession,
         allowAccountActions: false,
-        header: const Text('Hospital / Admin login — existing accounts only'),
+        onCreateAccount: widget.onCreateAccount,
+        header: Text(
+          widget.onCreateAccount == null
+              ? 'Hospital / Admin login — existing accounts only'
+              : 'Hospital / Admin sign-in',
+        ),
       );
     }
     final session = _context;
@@ -238,10 +247,13 @@ class AuthenticatedHospitalAdminPageState
                 ),
               ),
             if (_ready == null)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.all(12),
                 child: Text(
-                  'An existing active Hospital or Admin account with a verified live profile is required. No role is created or changed here.',
+                  state is AccountSessionBlocked &&
+                          state.cause is AccountProfileException
+                      ? (state.cause as AccountProfileException).message
+                      : 'An existing active Hospital or Admin account is required.',
                 ),
               ),
             if (_busy)
@@ -267,7 +279,16 @@ class AuthenticatedHospitalAdminPageState
                   key: _navigator,
                   onGenerateRoute: (_) => MaterialPageRoute<void>(
                     builder: (_) => _caseDiscovery
-                        ? HospitalCaseInbox(account: session, send: _send)
+                        ? HospitalCaseInbox(
+                            account: session,
+                            send: _send,
+                            accounts: widget.onCreateAccount == null
+                                ? null
+                                : PresentationAccounts(
+                                    widget.scope.credentials,
+                                    widget.transport,
+                                  ),
+                          )
                         : HospitalEmulatorDemoPage(
                             hospitalDashboard: true,
                             fixedActor: session.role == AccountRole.admin

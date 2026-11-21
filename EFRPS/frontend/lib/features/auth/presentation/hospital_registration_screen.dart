@@ -24,10 +24,12 @@ class HospitalRegistrationScreen extends StatefulWidget {
     super.key,
     this.backLabel = 'Back to sign in',
     this.submitWithCoordinates,
+    this.initialOfficialEmail,
   });
 
   final String backLabel;
   final SubmitHospitalWithCoordinates? submitWithCoordinates;
+  final String? initialOfficialEmail;
 
   @override
   State<HospitalRegistrationScreen> createState() =>
@@ -38,7 +40,9 @@ class _HospitalRegistrationScreenState
     extends State<HospitalRegistrationScreen> {
   final _formKey = GlobalKey<FormState>();
   final _hospitalNameController = TextEditingController();
-  final _emailController = TextEditingController();
+  late final _emailController = TextEditingController(
+    text: widget.initialOfficialEmail,
+  );
   final _contactController = TextEditingController();
   final _addressController = TextEditingController();
   final _latitudeController = TextEditingController();

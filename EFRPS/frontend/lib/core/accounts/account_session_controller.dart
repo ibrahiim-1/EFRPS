@@ -197,9 +197,14 @@ class AccountSessionController extends ChangeNotifier {
       _setState(
         AccountSessionBlocked(
           identity: identity,
-          cause: const AccountProfileException(
+          cause: AccountProfileException(
             AccountProfileFailureCode.malformedProfile,
-            'Account profile is not active.',
+            switch (profile.status) {
+              AccountStatus.pending =>
+                'Hospital registration is pending Admin approval.',
+              AccountStatus.rejected => 'Hospital registration was rejected.',
+              _ => 'Account profile is not active.',
+            },
           ),
         ),
       );

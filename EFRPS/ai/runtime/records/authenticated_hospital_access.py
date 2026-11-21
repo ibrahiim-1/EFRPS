@@ -144,7 +144,8 @@ class AuthenticatedHospitalAccess:
                 except HospitalDemoRefused:
                     raise HospitalDemoRefused('access_denied', 403) from None
                 registration = self.storage.get(registration_path)
-                if registration is None or registration.data.get('status') != 'approved':
+                if (registration is None or registration.data.get('status') != 'approved'
+                        or registration.data.get('active') is not True):
                     raise HospitalDemoRefused('access_denied', 403)
                 name = registration.data.get('name')
                 if not isinstance(name, str) or not 0 < len(name.strip()) <= 100:

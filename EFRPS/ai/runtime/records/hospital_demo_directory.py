@@ -37,7 +37,7 @@ class HospitalDemoDirectory:
     def eligibility_guard(self, hospital_id, stored):
         return WriteOp(self._path(hospital_id), stored.data, expected_version=stored.version)
 
-    def submit(self, hospital_id, details):
+    def submit(self, hospital_id, details, *, owner_uid=None, profile_path=None):
         limits = {'name': 100, 'email': 150, 'contact': 40, 'address': 250}
         if not isinstance(details, dict) or set(details) != {*limits, 'latitude', 'longitude'}:
             raise HospitalDemoRefused('invalid_registration')
@@ -53,11 +53,19 @@ class HospitalDemoDirectory:
         if not valid_coordinates(latitude, longitude):
             raise HospitalDemoRefused('invalid_coordinates')
         normalized.update(latitude=latitude, longitude=longitude)
+        if owner_uid is not None:
+            normalized['ownerUid'] = owner_uid
         path = self._path(hospital_id)
+        ops = [WriteOp(
+            path, {**normalized, 'status': 'pending', 'active': False}, require_absent=True,
+        )]
+        if profile_path is not None:
+            ops.append(WriteOp(profile_path, {
+                'role': 'hospital', 'status': 'pending',
+                'displayName': normalized['name'], 'email': normalized['email'],
+            }, require_absent=True))
         try:
-            self.storage.commit([WriteOp(
-                path, {**normalized, 'status': 'pending', 'active': False}, require_absent=True,
-            )])
+            self.storage.commit(ops)
         except PreconditionFailed:
             existing = self.storage.get(path)
             if existing is None or any(existing.data.get(key) != value for key, value in normalized.items()):
@@ -71,6 +79,7 @@ class HospitalDemoDirectory:
                 raise HospitalDemoRefused('registration_not_found', 404)
             current = stored.data
             status = current['status']
+            archived = current.get('archived') is True
             if action == 'review' and value in ('approved', 'rejected'):
                 if status == value:
                     return
@@ -78,15 +87,37 @@ class HospitalDemoDirectory:
                     raise HospitalDemoRefused('registration_reviewed', 409)
                 updated = {**current, 'status': value, 'active': value == 'approved'}
             elif action == 'availability' and value in ('active', 'inactive'):
-                if status != 'approved':
+                if status != 'approved' or archived:
                     raise HospitalDemoRefused('registration_not_approved', 409)
                 updated = {**current, 'active': value == 'active'}
+            elif action == 'availability' and value in ('archive', 'restore'):
+                if status == 'pending' or current.get('active') is True:
+                    raise HospitalDemoRefused('deactivate_before_archiving', 409)
+                if archived == (value == 'archive'):
+                    return
+                updated = {**current, 'archived': value == 'archive'}
             else:
                 raise HospitalDemoRefused('invalid_registration_action')
             if updated == current:
                 return
+            ops = [WriteOp(path, updated, expected_version=stored.version)]
+            if (owner := current.get('ownerUid')) is not None:
+                profile_path = f'users/{owner}'
+                profile = self.storage.get(profile_path)
+                if profile is None or profile.data.get('role') != 'hospital':
+                    raise HospitalDemoRefused('registration_owner_unavailable', 409)
+                profile_status = 'active' if updated['active'] else (
+                    'rejected' if updated['status'] == 'rejected' else 'inactive'
+                )
+                ops.append(WriteOp(profile_path, {'status': profile_status},
+                                    expected_version=profile.version, merge_fields=('status',)))
+                if action == 'review' and value == 'approved':
+                    ops.append(WriteOp(f'hospitalAccountBindings/{owner}', {
+                        'schemaVersion': 1, 'ownerUid': owner,
+                        'hospitalId': hospital_id, 'active': True,
+                    }, require_absent=True))
             try:
-                self.storage.commit([WriteOp(path, updated, expected_version=stored.version)])
+                self.storage.commit(ops)
                 return
             except PreconditionFailed:
                 continue

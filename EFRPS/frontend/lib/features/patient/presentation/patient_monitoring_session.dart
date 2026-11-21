@@ -15,19 +15,23 @@ class PatientMonitoringEntry extends StatelessWidget {
     required this.config,
     required this.transport,
     required this.active,
+    this.onCreateAccount,
   });
   final AuthenticatedEnrollmentDemoConfig config;
   final PushBridgeTransport transport;
   final bool active;
+  final VoidCallback? onCreateAccount;
 
   @override
   Widget build(BuildContext context) => DemoAccountEntry(
     config: config,
     area: DemoAccountArea.patient,
+    presentationAccountsTransport: transport,
     builder: (session) => AuthenticatedPatientMonitoringPage(
       scope: session,
       active: active,
       transport: transport,
+      onCreateAccount: onCreateAccount,
     ),
   );
 }

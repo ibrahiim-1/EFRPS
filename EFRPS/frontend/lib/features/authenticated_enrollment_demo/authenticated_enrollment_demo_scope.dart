@@ -5,6 +5,7 @@ import 'package:firebase_core/firebase_core.dart';
 import '../../core/accounts/account_profile_service.dart';
 import '../../core/accounts/account_session_controller.dart';
 import '../../core/accounts/firestore_account_profile_service.dart';
+import '../../core/accounts/presentation_accounts.dart';
 import '../../core/auth/auth_service.dart';
 import '../../core/auth/auth_session_controller.dart';
 import '../../core/auth/firebase_auth_service.dart';
@@ -97,6 +98,7 @@ class AuthenticatedEnrollmentDemoScope {
     required Stream<Map<String, String>> messages,
     PushBridgeTransport transport = const IoPushBridgeTransport(),
     PushMessagingAdapter? messaging,
+    bool usePresentationAccounts = false,
   }) {
     for (final boundApp in [app, auth.app, firestore.app]) {
       config.requireFirebaseApp(
@@ -113,7 +115,9 @@ class AuthenticatedEnrollmentDemoScope {
     return AuthenticatedEnrollmentDemoScope.inject(
       config: config,
       authService: FirebaseAuthService(firebaseAuth: auth),
-      profileService: FirestoreAccountProfileService(firestore: firestore),
+      profileService: usePresentationAccounts
+          ? PresentationAccounts(credentials, transport)
+          : FirestoreAccountProfileService(firestore: firestore),
       credentials: credentials,
       tokens: tokens,
       messages: messages,

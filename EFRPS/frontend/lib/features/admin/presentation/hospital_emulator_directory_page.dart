@@ -168,6 +168,7 @@ class _HospitalEmulatorDirectoryPageState
     final id = registration['id'] as String;
     final status = registration['status'] as String;
     final active = registration['active'] == true;
+    final archived = registration['archived'] == true;
     return Card(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -178,7 +179,9 @@ class _HospitalEmulatorDirectoryPageState
               style: const TextStyle(fontWeight: FontWeight.w700),
             ),
             subtitle: Text(
-              status == 'pending'
+              archived
+                  ? 'Archived'
+                  : status == 'pending'
                   ? 'Pending review'
                   : status == 'approved'
                   ? (active ? 'Approved and active' : 'Approved and inactive')
@@ -236,7 +239,7 @@ class _HospitalEmulatorDirectoryPageState
                   ],
                 ),
               ],
-              if (status == 'approved')
+              if (status == 'approved' && !archived)
                 OutlinedButton(
                   onPressed: _busy
                       ? null
@@ -246,6 +249,17 @@ class _HospitalEmulatorDirectoryPageState
                           value: active ? 'inactive' : 'active',
                         ),
                   child: Text(active ? 'Deactivate' : 'Activate'),
+                ),
+              if (status != 'pending' && !active)
+                OutlinedButton(
+                  onPressed: _busy
+                      ? null
+                      : () => _update(
+                          action: 'availability',
+                          id: id,
+                          value: archived ? 'restore' : 'archive',
+                        ),
+                  child: Text(archived ? 'Restore' : 'Archive'),
                 ),
             ],
           ),
@@ -257,7 +271,12 @@ class _HospitalEmulatorDirectoryPageState
   @override
   Widget build(BuildContext context) {
     final visible = widget.readable
-        ? _registrations.where((row) => row['status'] == _statusFilter)
+        ? _registrations.where((row) {
+            final archived = row['archived'] == true;
+            return _statusFilter == 'archived'
+                ? archived
+                : !archived && row['status'] == _statusFilter;
+          })
         : _registrations;
     final pending = _registrations
         .where((row) => row['status'] == 'pending')
@@ -281,6 +300,7 @@ class _HospitalEmulatorDirectoryPageState
                     ('pending', 'Pending ($pending)'),
                     ('approved', 'Approved'),
                     ('rejected', 'Rejected'),
+                    ('archived', 'Archived'),
                   ])
                     ChoiceChip(
                       label: Text(label),

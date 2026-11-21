@@ -23,6 +23,7 @@ void main() => startAuthenticatedEnrollmentDemo();
 
 void startAuthenticatedEnrollmentDemo({
   bool emergencyDemo = false,
+  bool usePresentationAccounts = false,
   Widget Function(AuthenticatedEnrollmentDemoScope)? appBuilder,
 }) {
   WidgetsFlutterBinding.ensureInitialized();
@@ -41,15 +42,26 @@ void startAuthenticatedEnrollmentDemo({
       ),
       emergencyDemo: emergencyDemo,
     );
-    runApp(_Startup(config: config, appBuilder: appBuilder));
+    runApp(
+      _Startup(
+        config: config,
+        appBuilder: appBuilder,
+        usePresentationAccounts: usePresentationAccounts,
+      ),
+    );
   } on AuthenticatedEnrollmentDemoRefused catch (error) {
     runApp(_Status(code: error.code));
   }
 }
 
 class _Startup extends StatefulWidget {
-  const _Startup({required this.config, this.appBuilder});
+  const _Startup({
+    required this.config,
+    required this.usePresentationAccounts,
+    this.appBuilder,
+  });
   final AuthenticatedEnrollmentDemoConfig config;
+  final bool usePresentationAccounts;
   final Widget Function(AuthenticatedEnrollmentDemoScope)? appBuilder;
   @override
   State<_Startup> createState() => _StartupState();
@@ -100,6 +112,7 @@ class _StartupState extends State<_Startup> {
           (message) => Map<String, String>.from(message.data),
         ),
         messaging: config.emergencyDemo ? FirebasePushMessagingAdapter() : null,
+        usePresentationAccounts: widget.usePresentationAccounts,
       );
       final lifecycle = WidgetsBinding.instance.lifecycleState;
       scope.emergency?.setForeground(
