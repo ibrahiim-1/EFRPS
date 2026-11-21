@@ -20,8 +20,8 @@ fixed bias, packet checks, heartbeat, and fake-only delivery still apply.
 A confirmed fall still ends that acquisition for the existing incident
 handoff. A BLE disconnect still requires a fresh preparation.
 
-One integrated test passed in 11.8 seconds with synthetic clocks, in-memory storage, fake auth and
-GATT, and the frozen TFLite fall model. It checks continued inference past
+One integrated test passed in 11.8 seconds with synthetic clocks, in-memory
+storage, fake auth and GATT, and the frozen TFLite fall model. It checks continued inference past
 15 minutes, no inference after Stop, reader disconnect, a concurrent
 heartbeat, duplicate and stale Stops, fresh preparation, the legacy
 deadline, and a confirmed fall after the old timer with one fake delivery.
@@ -29,7 +29,6 @@ Flutter static analysis and the Android debug build passed. The APK is
 `frontend/build/app/outputs/flutter-apk/app-presentation-ble-continuous-debug.apk`,
 package `com.example.efrps_mobile`, SHA-256
 `60f5e756c0854beaec48abf6e9487e8feb8a0a7f3a0e65a2949129fbd7b5daf0`.
-Phone and physical BLE verification are pending.
 
 For the phone check, install the updated presentation APK and restart the
 authenticated backend and fake BLE worker. The worker prints
@@ -38,6 +37,23 @@ start one fresh BLE session, lock the phone for 15 minutes, and check the
 session is still ready before pressing Stop. The existing inspector then
 reports `reason=preparation_stopped`. Open **Prepare next demo session** to
 check that a new BLE connection can claim a new run.
+
+### Physical locked-phone check — 2026-11-21
+
+The operator reported locking the phone for the 15-minute rehearsal and
+posted inspector output showing the same BLE run `772a3468…` was still
+streaming and ready with fake delivery. A read-only emulator check confirmed
+continuous BLE was enabled and the worker was fresh 1,069 seconds after the
+run was armed. The operator then reported `FAIL preparation_stopped` after
+pressing Stop. The run and preparation were both stored as stopped, 1,092
+seconds after arming, with no published incident.
+
+The operator prepared and armed `520dac0e…`. A read-only emulator check
+confirmed it was streaming and ready with a fresh worker, fake delivery,
+and the same worker ID as the stopped run. The original run stayed stopped
+and neither run had a published incident. The next workflow change is to
+launch the worker under the Windows user's saved pairing context and combine
+preparation and arming into one Patient action.
 
 ## Separate preparation and armed deadlines — 2026-11-17
 
