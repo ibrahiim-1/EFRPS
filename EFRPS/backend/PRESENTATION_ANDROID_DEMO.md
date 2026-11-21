@@ -57,9 +57,10 @@ with package `com.example.efrps_mobile` and SHA-256
 
 The user reported completing the phone check for the named APK after the
 Linked patients, Patient details, 7-day history, and return-to-roster steps.
-The next phone check opens a saved case from **Hospital / Admin → Assigned
-emergencies** and compares its incident ID and dispatch timestamp with the
-same record in Caretaker or Patient history.
+The user then reported that the incident ID and dispatch time for the saved
+case matched in the Hospital and Caretaker views on the phone. The next check
+opens **Admin dashboard → Registration approvals** to verify the request
+list, status filters, and request details on this APK.
 
 ## Inactive session recovery APK — 2026-11-16
 
