@@ -55,10 +55,11 @@ The debug build produced
 with package `com.example.efrps_mobile` and SHA-256
 `d30719831f2bc2cace476190929e785cac1ea7c23a7196af0492b2513bf64bb0`.
 
-For the phone check, install `app-presentation-caretaker-details-debug.apk`
-with `adb install -r` and use the running demo services. In **Caretaker
-alerts → Linked patients**, open a Patient, expand the 7-day history, then
-return to the roster. Verification of this build on the phone is pending.
+The user reported completing the phone check for the named APK after the
+Linked patients, Patient details, 7-day history, and return-to-roster steps.
+The next phone check opens a saved case from **Hospital / Admin → Assigned
+emergencies** and compares its incident ID and dispatch timestamp with the
+same record in Caretaker or Patient history.
 
 ## Inactive session recovery APK — 2026-11-16
 
