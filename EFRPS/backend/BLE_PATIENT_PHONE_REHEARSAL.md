@@ -723,3 +723,20 @@ not write activity history or send alerts.
 
 Timed sitting, standing, and normal walking with secure portable power are
 still needed to verify activity recognition at the lower-back mount in use.
+
+### Portable-power activity rehearsal, 2026-11-21
+
+The operator reported completing the sitting, standing, and walking sequence
+during the portable USB power rehearsal. The supplied session inspector output
+showed BLE run `c22e9937…` streaming with a fresh worker, monitoring ready,
+fake delivery, and `incidentPublished=False`. A later read-only emulator check
+found that the run had been cancelled and still had no published incident.
+
+The November 21 UTC Patient and linked Caretaker activity documents matched.
+Both showed 186.9 seconds of `SITTING` as the only saved label, last observed at
+`08:45:06.958495` UTC. These are daily totals across sessions. The storage
+format retains the latest label and daily durations, so the three individual
+phases cannot be reconstructed from this record. The rehearsal confirms the
+transport and both history writes. Recognition of standing and walking remains
+unverified. The next check is one continuous BLE capture with recorded phase
+times, followed by HAR70+ replay against those times.
