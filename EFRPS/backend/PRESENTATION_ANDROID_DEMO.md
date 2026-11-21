@@ -33,8 +33,10 @@ verification, and sign-in on the phone. Read-only checks confirmed one
 active Patient profile and one active Caretaker profile in the fresh
 emulator. The operator accepted the first link and saw the Patient in
 **Linked Patients**. A read-only check confirmed the active relationship.
-The next manual check is a new Hospital's self-registration and Admin
-approval.
+The operator submitted the PAF Hospital Unit 2 registration, saw it pending,
+and approved it from Admin. A read-only check confirmed an approved and
+active registration and an active account bound to that registration. The
+next manual check is adding a second Hospital.
 
 ## Permanent account deletion
 
