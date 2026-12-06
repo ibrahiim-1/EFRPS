@@ -19,8 +19,8 @@ FINAL_STATUSES = {STATUS_DISMISSED, STATUS_EMERGENCY_USER, STATUS_EMERGENCY_NO_R
 class ConfirmableFallEvent:
     event_id: str
     started_at: datetime
-    peak_fall_probability: float
-    positive_window_count: int
+    peak_fall_probability: float | None
+    positive_window_count: int | None
     status: str = STATUS_POSSIBLE_FALL
     resolved_at: Optional[datetime] = None
     confirmation_result: Optional[str] = None

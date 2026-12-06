@@ -9,7 +9,8 @@ from threading import Event
 
 from ai.runtime.records.wearable_activity import WearableActivity, activity_writes
 from ai.runtime.stream_preprocessing import StreamingPatientPipeline
-from ai.runtime.ble_model_reader import BLEModelReader
+from ai.runtime.ble_bench_impact import BLEBenchImpact
+from ai.runtime.ble_model_reader import BLEModelQualityError, BLEModelReader
 from ai.runtime.ble_pairing import PAIRING_ERRORS, add_pairing_arguments, select_pair_code
 from ai.runtime.records.fall_response import SystemUtcClock
 from ai.runtime.records.family_email_alerts import FamilyEmailRefused, require_email_address
@@ -96,6 +97,48 @@ class BLEPatientSessionWorker(USBPatientSessionWorker):
         if activity:
             activity.pending.clear()
 
+    def _process_frame(self, frame, *, armed):
+        timestamp, values = frame
+        active = self.active
+        if values is None:
+            parser = active['reader'].input.parser
+            near_range = BLEModelQualityError('ble_model_sensor_near_range', parser)
+            if self.test_email_factory is not None:
+                raise near_range
+            previous = active.get('near_range_axes')
+            axes = parser.last_near_acceleration, parser.last_near_gyro
+            if axes != previous:
+                print('ble_worker_signal=' + json.dumps({
+                    'reason': str(near_range), 'action': 'quarantined', **near_range.details,
+                }, sort_keys=True), flush=True)
+            if previous is None:
+                active['pipeline'].disconnect()
+            active['near_range_axes'] = axes
+        else:
+            active['near_range_axes'] = None
+        if not armed:
+            return
+        impact = active.get('bench_impact')
+        if impact is not None:
+            impact_at = impact.observe(timestamp, values, near_acceleration=(
+                values is None and parser.last_near_acceleration
+            ))
+            if impact_at is not None:
+                self.mount.require_model_ready()
+                active['engine'].create_possible_bench_impact_event(event_id='PFE_0001', started_at=impact_at)
+                print('ble_worker_signal={"reason":"bench_impact_corroborated","action":"possible_fall_prompt"}',
+                      flush=True)
+                return
+        elif self.test_email_factory is None and values is not None:
+            active['bench_impact'] = BLEBenchImpact()
+            active['bench_impact'].observe(timestamp, values)
+        if values is not None:
+            super()._process_frame(frame, armed=True)
+
+    def _offer_confirmation(self, job):
+        self.active.pop('bench_impact', None)
+        super()._offer_confirmation(job)
+
     def _record_failure(self, exc):
         super()._record_failure(exc)
         from ai.verification.stream_mpu6500_ble import safe_failure
@@ -104,15 +147,22 @@ class BLEPatientSessionWorker(USBPatientSessionWorker):
         detail = safe_failure(exc, 'worker_backend' if transport is None else transport.stage)
         if str(exc) in {'ble_model_host_queue_full', 'ble_model_open_timeout',
                         'ble_model_receive_incomplete', 'ble_model_shutdown_timeout',
-                        'ble_model_timing_or_range_refused', 'ble_model_completion_quality_refused',
+                        'ble_model_completion_quality_refused',
                         'usb_preparation_expired', 'usb_monitoring_expired', 'usb_session_duration_exceeded'}:
             detail['reason'] = str(exc)
+        if isinstance(exc, BLEModelQualityError):
+            detail.update(exc.details, reason=str(exc), error_stage='ble_model_sample_validation',
+                          error_type='BLEModelQualityError')
         detail.update(samples=0 if transport is None else transport.preview.count,
                       host_queue_high_water=0 if reader is None else reader.queue_high_water)
         print('ble_worker_failed=' + json.dumps(detail, sort_keys=True), flush=True)
 
     def _publish(self, job, pending):
         self.mount.require_model_ready()  # Revoke if reviewed files changed during acquisition.
+        if (self.active['candidate'].events[0].peak_fall_probability is None
+                and (self.test_email_factory is not None or job.data.get('testFamilyEmailWorkerId') is not None
+                     or not self.active['reader'].quality['near_range_samples'])):
+            raise ValueError('ble_bench_impact_requires_fake_delivery_and_sensor_evidence')
         return super()._publish(job, pending)
 
 
@@ -166,7 +216,7 @@ def main(argv=None):
     def reader_factory(_run):
         return BLEModelReader(device=None, pair_code=code, mount=mount, bias=bias.values,
                               origin=lambda: clock.now().replace(tzinfo=None), configuration=configuration,
-                              device_factory=selected_device)
+                              device_factory=selected_device, quarantine_near_range=args.fake_delivery)
     worker = BLEPatientSessionWorker(EmulatorFirestoreStorage(project_id=EMULATOR_PROJECT, emulator_host=host),
         uid=args.patient_uid, mount=mount, clock=clock, state_root=STATE_ROOT, reader_factory=reader_factory,
         push_factory=lambda: (fake, fake.post), email_factory=lambda: lambda _address, _incident: None,

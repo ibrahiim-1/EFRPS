@@ -4,6 +4,39 @@ For the controlled real family email rehearsal, see
 [Real test email from a confirmed BLE event](FAMILY_EMAIL_ALERT_DEMO.md#real-test-email-from-a-confirmed-ble-event--2026-11-21).
 The ordinary `--fake-delivery` command remains the default rehearsal path.
 
+## Sharp-impact bench rehearsal — 2026-12-06
+
+- The worker reports `ble_model_timing_gap` for a device sample interval outside
+  2.5–7.5 ms. The diagnostic includes the sample index and interval. It reports
+  `ble_model_sensor_near_range` separately, with acceleration and gyroscope flags.
+  Packet loss, clock resets, heartbeat failures and disconnects still refuse the
+  run. Operator preparation starts a new run after a refusal.
+- In `--fake-delivery` mode, the worker quarantines near-range samples and resets
+  both model windows and activity tracking across them. The original packets still
+  count towards the STOP check and evidence hash. A near-range acceleration
+  sample can open the existing 20-second possible-fall prompt when the mounted,
+  armed sensor had a stable pose before it and settles at least 35° away within
+  one second. Each stable pose requires 200 ms. Near-range gyro alone or a pulse
+  without the change in pose leaves monitoring armed.
+- Dismissal continues the same session. Help or timeout can release a fake-delivery
+  incident after a quality-checked STOP. Its proof identifies `bench_impact_rule`
+  and leaves SisFall metrics empty. It is excluded from the verified fall count
+  on the risk dashboard. The live-family-email worker retains strict range
+  validation and uses SisFall for its confirmation prompts.
+- Automated verification passed 29 Python tests spanning fake GATT, the reviewed
+  mount policy, the frozen SisFall model, and the confirmation processor. The
+  impact test supplied synthetic samples and used in-memory records. It checked
+  that a gyro-only sample and an impact with unchanged pose open no prompt, that a
+  corroborated impact opens the prompt, and that dismissal keeps the stream alive.
+  A second impact exercised Help, exact packet hashing, STOP and one fake send
+  per delivery channel. The reviewed-mount test used mocked SMTP.
+- Physical verification uses a fresh fake-delivery run with the enclosure upright
+  and still for a second. Tip it quickly onto its side on a padded surface, with
+  the power cable secured, then leave it still. Compare the console's diagnostic
+  and prompt with a separate run for a power/BLE interruption. This heuristic
+  needs valid readings on both sides of the impact. Physical sharp-impact
+  detection and its false-alarm rate remain unverified.
+
 ## Continuous BLE monitoring and authenticated Stop — 2026-11-21
 
 The updated presentation app requests continuous BLE monitoring when the
@@ -236,7 +269,7 @@ Only fake delivery is available. Do not trigger a person fall to create an event
   `patientBLEMonitoringRuns/{run}` and `patientBLEInputEvidence/{run}`.
 - Preparation reserves no fall/alert. First valid packet permits readiness;
   app must arm monitoring with location before model input can release an event.
-  Revocation, stale worker, changed binding, disconnect, timing/range error or
+  Revocation, stale worker, changed binding, disconnect, timing error or
   bad STOP refuses. Failed run needs explicit Prepare/new session; no auto resume.
 - `BLEModelReader` owns one background asyncio runner for selected-device
   discovery, connection, polling/PING, STOP and disconnect. Bleak imported only
@@ -246,11 +279,11 @@ Only fake delivery is available. Do not trigger a person fall to create an event
   after the scheduling correction has the short-check result above; sustained
   operation remains unverified.
 - Preview values are discarded. Strict BLE raw-chip parser uses actual device
-  time, fixed gyro bias and axis mapping once for model frames, rejecting bad
-  timing/range BEFORE preprocessing. No fitting, fabricated clock or reuse after
+  time, fixed gyro bias and axis mapping once for model frames. Bad timing refuses
+  the run. Near-range handling is described above. No fitting, fabricated clock or reuse after
   failure/completion. Hashes cover exact little-endian 20-byte packets, labelled
   `hashEncoding=ble_v1_little_endian_20_byte_packets`, unlike USB text hashing.
-- Genuine model event and quality-checked STOP required for publication. Reserved
+- A SisFall or eligible fake bench impact event and quality-checked STOP are required for publication. Reserved
   deterministic incident ID joins fake push/email, approved closest hospital and
   saved response/history. Response remains **scripted Call for Help demo**.
 - Patient API accepts pending/released BLE with fake delivery, exact approved

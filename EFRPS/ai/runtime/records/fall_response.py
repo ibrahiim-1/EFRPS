@@ -297,8 +297,8 @@ class FallResponseWorkflow:
     install_id: str
     allocation_epoch: str
     clinical_started_at: str
-    peak_fall_probability: float
-    positive_window_count: int
+    peak_fall_probability: float | None
+    positive_window_count: int | None
     armed_at: str
     deadline_at: str
     response_window_seconds: float
@@ -354,8 +354,8 @@ class FallResponseWorkflow:
             install_id=str(data['install_id']),
             allocation_epoch=str(data['allocation_epoch']),
             clinical_started_at=str(data['clinical_started_at']),
-            peak_fall_probability=float(data['peak_fall_probability']),
-            positive_window_count=int(data['positive_window_count']),
+            peak_fall_probability=None if data['peak_fall_probability'] is None else float(data['peak_fall_probability']),
+            positive_window_count=None if data['positive_window_count'] is None else int(data['positive_window_count']),
             armed_at=str(data['armed_at']),
             deadline_at=str(data['deadline_at']),
             response_window_seconds=float(data['response_window_seconds']),

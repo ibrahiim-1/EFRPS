@@ -9,22 +9,38 @@ from .ble_imu_reader import BLEPreviewReader
 from .mounted_imu_stream import StreamPreview
 
 
+class BLEModelQualityError(ValueError):
+    def __init__(self, reason, parser):
+        super().__init__(reason)
+        self.details = {
+            'sample_index': parser.count - 1,
+            'sample_interval_ms': parser.last_interval_ms,
+            'acceleration_near_range': parser.last_near_acceleration,
+            'gyro_near_range': parser.last_near_gyro,
+        }
+
+
 class BLEModelInput:
-    def __init__(self, *, session, mount, bias, origin):
+    def __init__(self, *, session, mount, bias, origin, quarantine_near_range=False):
         mount.require_model_ready()
         if hasattr(mount, 'require_ble_input'): mount.require_ble_input(bias)
         if not isinstance(origin, datetime) or origin.tzinfo is not None:
             raise ValueError('explicit_naive_acquisition_origin_required')
         self.parser, self.origin = StreamPreview(session, mount, bias), origin
+        self.quarantine_near_range = quarantine_near_range
         self.state = 'active'
 
     def feed(self, raw_chip_line):
         if self.state != 'active': raise ValueError('ble_model_session_cannot_resume')
         try:
             sample = self.parser.accept(raw_chip_line)
-            if self.parser.abnormal or self.parser.near_range:
-                raise ValueError('ble_model_timing_or_range_refused')
-            return self.origin + timedelta(microseconds=sample.t_us - self.parser.first_us), sample.values
+            if self.parser.abnormal:
+                raise BLEModelQualityError('ble_model_timing_gap', self.parser)
+            near_range = self.parser.last_near_acceleration or self.parser.last_near_gyro
+            if near_range and not self.quarantine_near_range:
+                raise BLEModelQualityError('ble_model_sensor_near_range', self.parser)
+            timestamp = self.origin + timedelta(microseconds=sample.t_us - self.parser.first_us)
+            return timestamp, None if near_range else sample.values
         except (ValueError, OverflowError):
             self.state = 'refused'; raise
 
@@ -33,7 +49,9 @@ class BLEModelInput:
         try:
             result = self.parser.finish(marker)
             if result['status'] != 'preview_completed':
-                raise ValueError('ble_model_completion_quality_refused')
+                if not (self.quarantine_near_range and result['timing_ok'] and result['near_range_samples']):
+                    raise ValueError('ble_model_completion_quality_refused')
+                result['status'] = 'completed_with_quarantined_samples'
         except ValueError:
             self.state = 'refused'; raise
         self.state = 'complete'
@@ -53,10 +71,11 @@ class BLEModelReader:
 
     def __init__(self, *, device, pair_code, mount, bias, origin, client_factory=None,
                  configuration=None, monotonic=None, device_factory=None, runner_factory=asyncio.Runner,
-                 buffer_size=2048):
+                 buffer_size=2048, quarantine_near_range=False):
         mount.require_model_ready()  # Before loop creation, SDK import or device I/O.
         if hasattr(mount, 'require_ble_input'): mount.require_ble_input(bias)
         self.mount, self.bias, self.origin = mount, bias, origin
+        self.quarantine_near_range = quarantine_near_range
         self.device_factory = device_factory
         self.runner_factory = runner_factory
         if type(buffer_size) is not int or not 1 <= buffer_size <= 4096:
@@ -128,7 +147,8 @@ class BLEModelReader:
             if not self.opened.wait(40): raise ValueError('ble_model_open_timeout')
             if self.failure is not None: raise self.failure
             self.input = BLEModelInput(session=self.session, mount=self.mount, bias=self.bias,
-                                      origin=self.origin() if callable(self.origin) else self.origin)
+                                      origin=self.origin() if callable(self.origin) else self.origin,
+                                      quarantine_near_range=self.quarantine_near_range)
         except BaseException:
             self.close(); raise
 

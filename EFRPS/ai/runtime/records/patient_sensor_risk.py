@@ -57,6 +57,7 @@ def read_patient_sensor_risk(storage, uid, *, now, activity=False, link=None):
                     and evidence.get('ownerUid') == uid and evidence.get('eventSource') == source
                     and evidence.get('linkId') == sensor.data.get('linkId')
                     and (link is None or link == evidence.get('linkId'))
+                    and evidence.get('detectionMethod') != 'bench_impact_rule'
                     and evidence.get('fallDocumentId') == fall_id and evidence.get('delivery') == 'fake'
                     and isinstance(quality, dict) and quality.get('timing_ok') is True):
                 verified_sensor = True

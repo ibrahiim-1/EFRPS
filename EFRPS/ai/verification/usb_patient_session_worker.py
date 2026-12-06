@@ -182,10 +182,13 @@ class USBPatientSessionWorker:
         reader = self.active['reader']
         workflow = stored_run_workflow(guarded, run, clock=self.clock.now)
         saved = guarded.get(workflow.path)
+        event = engine.events[0]
+        detection = ({'model': 'real_sisfall'} if event.peak_fall_probability is not None
+                     else {'model': None, 'detectionMethod': 'bench_impact_rule'})
         guarded.commit([
             WriteOp(f'{self.evidence_collection}/{run}', {'schemaVersion': 1, 'eventSource': self.source,
                 'ownerUid': self.uid, 'runId': run, 'linkId': link, 'fallDocumentId': manifest['fallDocumentId'],
-                'runtimeEventId': engine.events[0].event_id, 'model': 'real_sisfall',
+                'runtimeEventId': event.event_id, **detection,
                 'transport': getattr(reader, 'transport_kind', 'usb_serial'), 'session': reader.session,
                 'samples': reader.input.parser.count, 'packetsSha256': reader.hash.hexdigest(),
                 'quality': reader.quality, 'configuration': reader.configuration,
@@ -279,6 +282,10 @@ class USBPatientSessionWorker:
                     if decision == 'CALL_FOR_HELP' else None,
                 }
 
+    def _process_frame(self, frame, *, armed):
+        if armed:
+            self.active['pipeline'].process(*frame)
+
     def _pump(self, observed, pending):
         reader = self.active['reader']
         monitoring = pending.data['monitoring']
@@ -295,7 +302,7 @@ class USBPatientSessionWorker:
                 break
             if frame is None:
                 break
-            if observed.data['status'] == 'preparing':
+            if observed.data['status'] == 'preparing' and frame[1] is not None:
                 self._heartbeat(observed, ready=True)  # First valid fresh packet, no invented event.
                 return
             parser = reader.input.parser
@@ -308,12 +315,12 @@ class USBPatientSessionWorker:
             if (not (self.continuous_monitoring and monitoring.get('continuous') is True)
                     and elapsed_us >= max_window.total_seconds() * 1000000):
                 raise ValueError('usb_session_duration_exceeded')
-            if monitoring['status'] == 'ready' and self.active['candidate'] is None:
-                self.active['pipeline'].process(*frame)
-                if self.active['engine'].events:
-                    self.active['candidate'] = EFRPSPatientDecisionEngine.from_state(self.active['engine'].export_state())
-                    self._offer_confirmation(observed)
-                    break
+            armed = monitoring['status'] == 'ready' and self.active['candidate'] is None
+            self._process_frame(frame, armed=armed)
+            if armed and self.active['engine'].events:
+                self.active['candidate'] = EFRPSPatientDecisionEngine.from_state(self.active['engine'].export_state())
+                self._offer_confirmation(observed)
+                break
             if self.active['confirmation'] is not None and elapsed_us >= 2000000:
                 reader.request_stop()
         current = self.storage.get(preparation_path(self.uid))

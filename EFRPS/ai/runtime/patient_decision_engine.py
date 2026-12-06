@@ -36,13 +36,19 @@ class EFRPSPatientDecisionEngine:
         return observation
 
     def create_possible_fall_event(self, *, event_id, started_at, peak_probability, positive_window_count):
-        if any((event.event_id == event_id for event in self.events)):
-            raise ValueError(f'Duplicate event ID: {event_id}')
         if not 0.0 <= peak_probability <= 1.0:
             raise ValueError('peak_probability must be in [0,1].')
         if positive_window_count < 1:
             raise ValueError('positive_window_count must be >= 1.')
-        event = ConfirmableFallEvent(event_id=event_id, started_at=started_at, peak_fall_probability=float(peak_probability), positive_window_count=int(positive_window_count))
+        return self._add_possible_event(event_id, started_at, float(peak_probability), int(positive_window_count))
+
+    def create_possible_bench_impact_event(self, *, event_id, started_at):
+        return self._add_possible_event(event_id, started_at, None, None)
+
+    def _add_possible_event(self, event_id, started_at, peak, positive_count):
+        if any(event.event_id == event_id for event in self.events):
+            raise ValueError(f'Duplicate event ID: {event_id}')
+        event = ConfirmableFallEvent(event_id, started_at, peak, positive_count)
         self.events.append(event)
         return event
 
@@ -80,7 +86,12 @@ class EFRPSPatientDecisionEngine:
         for item in state['activity_segments']:
             engine.add_activity_segment(activity=item['activity'], start_time=datetime.fromisoformat(item['start_time']), end_time=datetime.fromisoformat(item['end_time']))
         for item in state['fall_events']:
-            event = ConfirmableFallEvent(event_id=item['event_id'], started_at=datetime.fromisoformat(item['started_at']), peak_fall_probability=float(item['peak_fall_probability']), positive_window_count=int(item['positive_window_count']), status=item['status'], resolved_at=datetime.fromisoformat(item['resolved_at']) if item['resolved_at'] is not None else None, confirmation_result=item['confirmation_result'])
+            peak, positive_count = item['peak_fall_probability'], item['positive_window_count']
+            event = ConfirmableFallEvent(event_id=item['event_id'], started_at=datetime.fromisoformat(item['started_at']),
+                peak_fall_probability=None if peak is None else float(peak),
+                positive_window_count=None if positive_count is None else int(positive_count),
+                status=item['status'], resolved_at=datetime.fromisoformat(item['resolved_at']) if item['resolved_at'] is not None else None,
+                confirmation_result=item['confirmation_result'])
             engine.events.append(event)
         for item in state['shuffling_observations']:
             engine.add_shuffling_observation(timestamp=datetime.fromisoformat(item['timestamp']), locomotion_observation=item['locomotion_observation'], persistent_shuffling=item['persistent_shuffling'])

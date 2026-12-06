@@ -66,6 +66,8 @@ class StreamPreview:
         self.first_us = self.last_us = None
         self.minimum_ms = self.maximum_ms = None
         self.abnormal = self.near_range = 0
+        self.last_interval_ms = None
+        self.last_near_acceleration = self.last_near_gyro = False
         self.means = [0.0] * 6
 
     def accept(self, line):
@@ -83,6 +85,7 @@ class StreamPreview:
             gap = (timestamp - self.last_us) / 1000
             if gap <= 0:
                 raise ValueError('stream_clock_reset_or_duplicate')
+            self.last_interval_ms = gap
             self.abnormal += not 2.5 <= gap <= 7.5
             self.minimum_ms = gap if self.minimum_ms is None else min(gap, self.minimum_ms)
             self.maximum_ms = gap if self.maximum_ms is None else max(gap, self.maximum_ms)
@@ -90,7 +93,9 @@ class StreamPreview:
             self.first_us = timestamp
         if any(abs(v) > 4.1 for v in values[:3]) or any(abs(v) > math.radians(510) for v in values[3:]):
             raise ValueError('stream_values_exceed_declared_range')
-        self.near_range += any(abs(v) >= 3.9 for v in values[:3]) or any(abs(v) >= math.radians(490) for v in values[3:])
+        self.last_near_acceleration = any(abs(v) >= 3.9 for v in values[:3])
+        self.last_near_gyro = any(abs(v) >= math.radians(490) for v in values[3:])
+        self.near_range += self.last_near_acceleration or self.last_near_gyro
         self.last_us = timestamp
         self.count += 1
         preview = self.mount.preview(values, self.bias)

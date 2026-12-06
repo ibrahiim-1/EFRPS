@@ -95,13 +95,14 @@ class PatientRecordProjector:
         started_at = format_naive_timestamp(event.started_at)
         validate_naive_timestamp_text(started_at, field='startedAt')
         document_id, envelope = self._identity_fields(event_id)
+        peak, count = event.peak_fall_probability, event.positive_window_count
         data = {
             **envelope,
             'runtimeEventId': event_id,
             'startedAt': started_at,
             'status': str(event.status),
-            'peakFallProbability': float(event.peak_fall_probability),
-            'positiveWindowCount': int(event.positive_window_count),
+            'peakFallProbability': None if peak is None else float(peak),
+            'positiveWindowCount': None if count is None else int(count),
         }
         if event.status == STATUS_POSSIBLE_FALL:
             if event.resolved_at is not None or event.confirmation_result is not None:
